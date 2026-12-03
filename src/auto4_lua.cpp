@@ -158,30 +158,6 @@ namespace {
 		return Automation4::DefaultServices().SetClipboard(str);
 	}
 
-	char *clipboard_get()
-	{
-		std::string data = Automation4::DefaultServices().GetClipboard();
-		if (data.empty())
-			return nullptr;
-		return strndup(data);
-	}
-
-	bool clipboard_set(const char *str)
-	{
-		bool succeeded = false;
-
-		agi::dispatch::Main().Sync([&] {
-			wxClipboard &cb = *wxTheClipboard;
-			if (cb.Open()) {
-				succeeded = cb.SetData(new wxTextDataObject(wxString::FromUTF8(str)));
-				cb.Close();
-				cb.Flush();
-			}
-		});
-
-		return succeeded;
-	}
-
 	int clipboard_init(lua_State *L)
 	{
 		agi::lua::register_lib_table(L, {}, "get", clipboard_get, "set", clipboard_set);
@@ -865,7 +841,7 @@ namespace {
 		subsobj->ProcessingComplete();
 
 		if (err) {
-			host.Warning(from_wx(fmt_tl("Runtime error in Lua macro validation function:\n%s", get_wxstring(L, -1))));
+			host.Warn(from_wx(fmt_tl("Runtime error in Lua macro validation function:\n%s", get_wxstring(L, -1))));
 			lua_pop(L, 2);
 			return false;
 		}
@@ -1011,7 +987,7 @@ namespace {
 
 		bool result = false;
 		if (err)
-			host.Warning(from_wx(fmt_tl("Runtime error in Lua macro IsActive function:\n%s", get_wxstring(L, -1))));
+			host.Warn(from_wx(fmt_tl("Runtime error in Lua macro IsActive function:\n%s", get_wxstring(L, -1))));
 		else
 			result = !!lua_toboolean(L, -1);
 
@@ -1118,7 +1094,7 @@ namespace {
 		subsobj->ProcessingComplete();
 
 		if (err) {
-			host.Warning(from_wx(fmt_tl("Runtime error in Lua config dialog function:\n%s", get_wxstring(L, -1))));
+			host.Warn(from_wx(fmt_tl("Runtime error in Lua config dialog function:\n%s", get_wxstring(L, -1))));
 			lua_pop(L, 1); // remove error message
 		} else {
 			// Create config dialogue from table on top of stack
