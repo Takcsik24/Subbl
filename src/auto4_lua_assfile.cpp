@@ -696,7 +696,7 @@ namespace Automation4 {
 			PendingCommit& back = pending_commits.back();
 
 			back.modification_type = modification_type;
-			back.mesage = to_wx(check_string(L, 1));
+			back.mesage = check_string(L, 1);
 			back.lines = lines;
 			modification_type = 0;
 		}
@@ -712,7 +712,7 @@ namespace Automation4 {
 		return laf;
 	}
 
-	std::vector<AssEntry *> LuaAssFile::ProcessingComplete(wxString const& undo_description)
+	std::vector<AssEntry *> LuaAssFile::ProcessingComplete(std::string const& undo_description)
 	{
 		auto apply_lines = [&](std::vector<AssEntry *> const& lines) {
 			if (script_info_copied)
@@ -733,14 +733,14 @@ namespace Automation4 {
 		// Apply any pending commits
 		for (auto const& pc : pending_commits) {
 			apply_lines(pc.lines);
-			ass->Commit(pc.mesage, pc.modification_type);
+			if (commit_fn) commit_fn(pc.mesage, pc.modification_type);
 		}
 
 		// Commit any changes after the last undo point was set
 		if (modification_type)
 			apply_lines(lines);
 		if (modification_type && can_set_undo && !undo_description.empty())
-			ass->Commit(undo_description, modification_type);
+			if (commit_fn) commit_fn(undo_description, modification_type);
 
 		lines_to_delete.clear();
 
@@ -758,12 +758,13 @@ namespace Automation4 {
 		if (!references) delete this;
 	}
 
-	LuaAssFile::LuaAssFile(lua_State *L, AssFile *ass, bool can_modify, bool can_set_undo)
+	LuaAssFile::LuaAssFile(lua_State *L, AssFile *ass, bool can_modify, bool can_set_undo, CommitFn commit)
 	: ass(ass)
 	, L(L)
 	, can_modify(can_modify)
 	, can_set_undo(can_set_undo)
 	{
+		commit_fn = std::move(commit);
 		for ([[maybe_unused]] auto& line : ass->Info)
 			lines.push_back(nullptr);
 		for (auto& line : ass->Styles)

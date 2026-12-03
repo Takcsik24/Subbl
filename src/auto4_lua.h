@@ -33,7 +33,8 @@
 
 #include <deque>
 #include <vector>
-#include <wx/string.h>
+#include <functional>
+#include <string>
 
 class AssEntry;
 class wxControl;
@@ -45,7 +46,7 @@ namespace Automation4 {
 	/// @brief Object wrapping an AssFile object for modification through Lua
 	class LuaAssFile {
 		struct PendingCommit {
-			wxString mesage;
+			std::string mesage;
 			int modification_type;
 			std::vector<AssEntry*> lines;
 		};
@@ -75,6 +76,9 @@ namespace Automation4 {
 		/// Set of subtitle lines being modified; initially a shallow copy of ass->Line
 		std::vector<AssEntry*> lines;
 		bool script_info_copied = false;
+
+		/// Records undo points; unset when the script may not set undo points
+		CommitFn commit_fn;
 
 		/// Commits to apply once processing completes successfully
 		std::deque<PendingCommit> pending_commits;
@@ -128,7 +132,7 @@ namespace Automation4 {
 		/// @param undo_description If there's any uncommitted changes to the
 		///                         file, they will be automatically committed
 		///                         with this description
-		std::vector<AssEntry *> ProcessingComplete(wxString const& undo_description = wxString());
+		std::vector<AssEntry *> ProcessingComplete(std::string const& undo_description = std::string());
 
 		/// End processing without applying any changes made
 		void Cancel();
@@ -138,7 +142,10 @@ namespace Automation4 {
 		/// @param ass File to wrap
 		/// @param can_modify Is modifying the file allowed?
 		/// @param can_set_undo Is setting undo points allowed?
-		LuaAssFile(lua_State *L, AssFile *ass, bool can_modify = false, bool can_set_undo = false);
+		/// Callback used to record undo points: (description, modification type)
+		using CommitFn = std::function<void(std::string const&, int)>;
+
+		LuaAssFile(lua_State *L, AssFile *ass, bool can_modify = false, bool can_set_undo = false, CommitFn commit = {});
 	};
 
 	class LuaProgressSink {
@@ -175,7 +182,7 @@ namespace Automation4 {
 		virtual wxControl *Create(wxWindow *parent) = 0;
 
 		/// Get the default flags to use when inserting this control into a sizer
-		virtual int GetSizerFlags() const { return wxEXPAND; }
+		virtual int GetSizerFlags() const;
 
 		/// Push the current value of the control onto the lua stack. Must not
 		/// touch the GUI as this may be called on a background thread.

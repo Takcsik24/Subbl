@@ -873,7 +873,9 @@ namespace {
 		stackcheck.check_stack(0);
 
 		GetFeatureFunction("run");
-		auto subsobj = new LuaAssFile(L, c->ass.get(), true, true);
+		auto subsobj = new LuaAssFile(L, c->ass.get(), true, true, [c](std::string const& desc, int type) {
+			c->ass->Commit(to_wx(desc), type);
+		});
 
 		int original_offset = c->ass->Info.size() + c->ass->Styles.size() + 1;
 		auto original_sel = selected_rows(c);
@@ -893,7 +895,7 @@ namespace {
 			return;
 		}
 
-		auto lines = subsobj->ProcessingComplete(StrDisplay(c));
+		auto lines = subsobj->ProcessingComplete(from_wx(StrDisplay(c)));
 
 		AssDialogue *active_line = nullptr;
 		int active_idx = original_active;
