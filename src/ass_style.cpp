@@ -35,7 +35,7 @@
 #include "ass_style.h"
 
 #include "subtitle_format.h"
-#include "utils.h"
+#include "utils_core.h"
 
 #include <libaegisub/format.h>
 #include <libaegisub/split.h>

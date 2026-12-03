@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include "utils_core.h"
+
 #include <libaegisub/fs.h>
 
 #include <cstdint>
@@ -50,13 +52,6 @@ namespace agi { struct Context; }
 
 wxString PrettySize(int bytes);
 
-std::string float_to_string(double val, int precision = 3);
-
-/// @brief Get the smallest power of two that is greater or equal to x
-///
-/// Algorithm from http://bob.allegronetwork.com/prog/tricks.html
-int SmallestPowerOf2(int x);
-
 /// @brief Launch a new copy of Aegisub.
 ///
 /// Contrary to what the name suggests, this does not close the currently
@@ -73,22 +68,6 @@ void SetFloatOnParent(wxWindow *window);
 /// @param evt The event
 /// @return Should the calling code process the event?
 bool ForwardMouseWheelEvent(wxWindow *source, wxMouseEvent &evt);
-
-/// Clean up the given cache directory, limiting the size to max_size
-/// @param directory Directory to clean
-/// @param file_type Wildcard pattern for files to clean up
-/// @param max_size Maximum size of directory in MB
-/// @param max_files Maximum number of files
-void CleanCache(agi::fs::path const& directory, std::string const& file_type, uint64_t max_size, uint64_t max_files = -1);
-
-/// @brief Templated abs() function
-template <typename T> T tabs(T x) { return x < 0 ? -x : x; }
-
-/// Get the middle value of a, b, and c (i.e. clamp b to [a,c])
-/// @precondition a <= c
-template<typename T> inline T mid(T a, T b, T c) {
-	return a > b ? a : (b > c ? c : b);
-}
 
 /// Get the text contents of the clipboard, or empty string on failure
 std::string GetClipboard();
