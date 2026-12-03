@@ -1,3 +1,5 @@
+> Superseded by HOSTCONTEXT.md, which is based on the compile results from CI. The member list below came from an early grep.
+
 # Context members used by the automation host (from grep, UNVERIFIED by compile)
 
 Counts are occurrences in `auto4_lua.cpp`, `auto4_base.cpp`, `auto4_lua_assfile.cpp`, `ass_file.cpp`.
