@@ -33,6 +33,7 @@ aegisub_src = files(
     'auto4_base.cpp',
     'auto4_host_wx.cpp',
     'auto4_lua.cpp',
+    'auto4_lua_api.cpp',
     'auto4_lua_assfile.cpp',
     'auto4_lua_dialog.cpp',
     'auto4_lua_progresssink.cpp',

@@ -219,7 +219,7 @@ lua_State *load_script(std::string const& script, std::string const& include_dir
 	lua_State *L = luaL_newstate();
 	if (!L) { error = "could not create Lua state"; return nullptr; }
 
-	agi::fs::path cache = std::filesystem::temp_directory_path() / "subbl-lua-cache";
+	agi::fs::path cache(std::filesystem::temp_directory_path() / "subbl-lua-cache");
 	preload_modules(L);
 	if (!Install(L, {include_dir}, include_dir, cache)) {
 		error = get_string_or_default(L, -1);
