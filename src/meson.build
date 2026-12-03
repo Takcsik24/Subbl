@@ -14,6 +14,7 @@ aegisub_src = files(
     'ass_parser.cpp',
     'ass_style.cpp',
     'ass_style_gui.cpp',
+    'host_hooks.cpp',
     'ass_style_storage.cpp',
     'async_video_provider.cpp',
     'audio_box.cpp',

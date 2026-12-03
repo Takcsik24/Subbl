@@ -34,7 +34,7 @@
 
 #include "subtitles_provider_libass.h"
 
-#include "compat.h"
+#include "host_hooks.h"
 #include "include/aegisub/subtitles_provider.h"
 #include "video_frame.h"
 
@@ -48,9 +48,6 @@
 #include <boost/gil.hpp>
 #include <memory>
 #include <mutex>
-
-#include <wx/intl.h>
-#include <wx/thread.h>
 
 extern "C" {
 #include <ass/ass.h>
@@ -99,15 +96,15 @@ class LibassSubtitlesProvider final : public SubtitlesProvider {
 			if (shared->ready)
 				return;
 			br->Run([this](agi::ProgressSink *ps) {
-				ps->SetTitle(from_wx(_("Updating font index")));
-				ps->SetMessage(from_wx(_("This may take several minutes")));
+				ps->SetTitle(subbl::translate("Updating font index"));
+				ps->SetMessage(subbl::translate("This may take several minutes"));
 				ps->SetIndeterminate();
 				while (!shared->ready && !ps->IsCancelled())
 					agi::util::sleep_for(250);
 			});
 		};
 
-		if (wxThread::IsMain())
+		if (subbl::is_main_thread())
 			block();
 		else
 			agi::dispatch::Main().Sync(block);
