@@ -54,6 +54,14 @@ jobs:
           if ldd build/subbl-lua | grep -i wx; then echo "links wx"; exit 1; fi
           echo "wx symbols in binary: $(nm -C build/subbl-lua | grep -c ' wx')"
 
+      - name: Backtrace if the smoke test crashed
+        if: failure()
+        run: |
+          sudo apt-get install -y gdb >/dev/null 2>&1 || true
+          T=docs/subbl/spike-headless/test
+          mkdir -p out
+          gdb -batch -ex run -ex bt --args build/subbl-lua $T/sample.ass $T/macros.lua Uppercase out/upper.ass automation/include 2>&1 | tail -40 || true
+
       - name: Include closure report
         if: always()
         run: |
