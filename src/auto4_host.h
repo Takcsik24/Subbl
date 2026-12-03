@@ -30,7 +30,7 @@
 /// @file auto4_host.h
 /// @brief wx-free interface between the Automation host and the application (Subbl headless spike)
 ///
-/// Step 1 of docs/subbl/spike-headless/HOSTCONTEXT.md. Not used by the Lua host yet.
+/// See docs/subbl/spike-headless/HOSTCONTEXT.md.
 
 #pragma once
 
@@ -59,9 +59,26 @@ struct VideoInfo {
 	int aspect_ratio_type = 0;
 };
 
-struct Host {
-	virtual ~Host() = default;
+/// Services that do not depend on an open document. Always available.
+struct Services {
+	virtual ~Services() = default;
 
+	virtual void Warn(std::string const& message) = 0;
+	virtual void Error(std::string const& message) = 0;
+	/// Ask an OK/Cancel question. Returns true for OK. Headless hosts may return false.
+	virtual bool Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) = 0;
+	virtual std::string Translate(std::string const& msgid) const { return msgid; }
+	virtual std::string GetClipboard() { return {}; }
+	virtual bool SetClipboard(std::string const& text) { (void)text; return false; }
+	virtual bool TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) = 0;
+};
+
+/// Services used when no document is available. Set once at startup by the application.
+Services& DefaultServices();
+void SetDefaultServices(Services *services);
+
+/// Everything a script can reach in the open document and editor.
+struct Host : Services {
 	// Document
 	virtual AssFile& Ass() = 0;
 	virtual agi::Path& Paths() = 0;
@@ -73,17 +90,10 @@ struct Host {
 	virtual std::set<AssDialogue *> const& SelectedLines() const = 0;
 	virtual void SetSelection(std::set<AssDialogue *> selection, AssDialogue *active) = 0;
 
-	// Messages
-	virtual void Warn(std::string const& message) = 0;
-	virtual void Error(std::string const& message) = 0;
-	/// Ask an OK/Cancel question. Returns true for OK. Headless hosts may return false.
-	virtual bool Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) = 0;
-	virtual void Status(std::string const& text, int timeout_ms) { (void)text; (void)timeout_ms; }
-
-	// Services
-	virtual std::string Translate(std::string const& msgid) const { return msgid; }
-	virtual bool SetClipboard(std::string const& text) { (void)text; return false; }
-	virtual bool TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) = 0;
+	/// Record an undo point for changes made to Ass()
+	virtual void Commit(std::string const& description, int modification_type) = 0;
+	/// Show text in the status bar. Returns false if there is no status bar.
+	virtual bool Status(std::string const& text, int timeout_ms) { (void)text; (void)timeout_ms; return false; }
 
 	// Optional capabilities. The defaults mean "not available", which is what
 	// Aegisub already reports to Lua scripts when no video or audio is loaded.

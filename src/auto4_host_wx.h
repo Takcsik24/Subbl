@@ -37,8 +37,21 @@
 namespace agi { struct Context; }
 
 namespace Automation4 {
+/// Context-free services on top of wxWidgets
+class WxServices : public Services {
+public:
+	void Warn(std::string const& message) override;
+	void Error(std::string const& message) override;
+	bool Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) override;
+	std::string Translate(std::string const& msgid) const override;
+	std::string GetClipboard() override;
+	bool SetClipboard(std::string const& text) override;
+	bool TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) override;
+};
+
 class WxHost final : public Host {
 	agi::Context *c;
+	WxServices svc;
 
 public:
 	explicit WxHost(agi::Context *c) : c(c) { }
@@ -50,15 +63,16 @@ public:
 	AssDialogue *ActiveLine() const override;
 	std::set<AssDialogue *> const& SelectedLines() const override;
 	void SetSelection(std::set<AssDialogue *> selection, AssDialogue *active) override;
+	void Commit(std::string const& description, int modification_type) override;
+	bool Status(std::string const& text, int timeout_ms) override;
 
-	void Warn(std::string const& message) override;
-	void Error(std::string const& message) override;
-	bool Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) override;
-	void Status(std::string const& text, int timeout_ms) override;
-
-	std::string Translate(std::string const& msgid) const override;
-	bool SetClipboard(std::string const& text) override;
-	bool TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) override;
+	void Warn(std::string const& message) override { svc.Warn(message); }
+	void Error(std::string const& message) override { svc.Error(message); }
+	bool Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) override { return svc.Confirm(title, message, ok_label, cancel_label); }
+	std::string Translate(std::string const& msgid) const override { return svc.Translate(msgid); }
+	std::string GetClipboard() override { return svc.GetClipboard(); }
+	bool SetClipboard(std::string const& text) override { return svc.SetClipboard(text); }
+	bool TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) override { return svc.TextExtents(style, text, width, height, descent, extlead); }
 
 	std::optional<VideoInfo> Video() const override;
 	bool HasTimecodes() const override;
@@ -67,4 +81,8 @@ public:
 	std::vector<int> Keyframes() const override;
 	std::optional<std::pair<int, int>> AudioSelection() const override;
 };
+
+/// One persistent WxHost per Context. The Lua state keeps a pointer to it, as it
+/// previously kept a pointer to the Context, so it must outlive any single call.
+WxHost& WxHostFor(agi::Context *c);
 }

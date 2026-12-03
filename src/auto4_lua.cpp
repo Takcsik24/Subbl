@@ -34,6 +34,8 @@
 
 #include "auto4_lua.h"
 
+#include "auto4_host_wx.h"
+
 #include "ass_dialogue.h"
 #include "ass_file.h"
 #include "ass_info.h"
@@ -87,30 +89,37 @@ namespace {
 		return to_wx(check_string(L, idx));
 	}
 
-	void set_context(lua_State *L, const agi::Context *c)
+	void set_host(lua_State *L, Automation4::Host *host)
 	{
-		// Explicit cast is needed to discard the const
-		push_value(L, (void *)c);
+		push_value(L, (void *)host);
 		lua_setfield(L, LUA_REGISTRYINDEX, "project_context");
 	}
 
-	const agi::Context *get_context(lua_State *L)
+	/// The host for the current document, or null if no document is set (e.g. at load time)
+	Automation4::Host *get_host(lua_State *L)
 	{
 		lua_getfield(L, LUA_REGISTRYINDEX, "project_context");
 		if (!lua_islightuserdata(L, -1)) {
 			lua_pop(L, 1);
 			return nullptr;
 		}
-		const agi::Context * c = static_cast<const agi::Context *>(lua_touserdata(L, -1));
+		auto host = static_cast<Automation4::Host *>(lua_touserdata(L, -1));
 		lua_pop(L, 1);
-		return c;
+		return host;
+	}
+
+	/// Services for the current document if there is one, otherwise the defaults
+	Automation4::Services& services(lua_State *L)
+	{
+		if (auto host = get_host(L)) return *host;
+		return Automation4::DefaultServices();
 	}
 
 	int get_file_name(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
-		if (c && !c->subsController->Filename().empty())
-			push_value(L, c->subsController->Filename().filename());
+		auto host = get_host(L);
+		if (host && !host->SubtitleFilename().empty())
+			push_value(L, host->SubtitleFilename().filename());
 		else
 			lua_pushnil(L);
 		return 1;
@@ -132,15 +141,26 @@ namespace {
 
 	int get_translation(lua_State *L)
 	{
-		wxString str(check_wxstring(L, 1));
-		push_value(L, wxGetTranslation(str).utf8_str());
+		push_value(L, services(L).Translate(check_string(L, 1)));
 		return 1;
 	}
 
 	char *clipboard_get()
 	{
-		std::string data;
-		agi::dispatch::Main().Sync([&] { data = GetClipboard(); });
+		std::string data = Automation4::DefaultServices().GetClipboard();
+		if (data.empty())
+			return nullptr;
+		return strndup(data);
+	}
+
+	bool clipboard_set(const char *str)
+	{
+		return Automation4::DefaultServices().SetClipboard(str);
+	}
+
+	char *clipboard_get()
+	{
+		std::string data = Automation4::DefaultServices().GetClipboard();
 		if (data.empty())
 			return nullptr;
 		return strndup(data);
@@ -192,17 +212,17 @@ namespace {
 		std::string filename = check_string(L, -1);
 		lua_pop(L, 1);
 
-		wxLogWarning(fmt_tl("Warning in Automation script '%s':\n%s", filename, message));
+		services(L).Warn(from_wx(fmt_tl("Warning in Automation script '%s':\n%s", filename, message)));
 		return 0;
 	}
 
 	int frame_from_ms(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
+		auto host = get_host(L);
 		int ms = lua_tointeger(L, -1);
 		lua_pop(L, 1);
-		if (c && c->project->Timecodes().IsLoaded())
-			push_value(L, c->videoController->FrameAtTime(ms, agi::vfr::START));
+		if (host && host->HasTimecodes())
+			push_value(L, host->FrameAtTime(ms, agi::vfr::START));
 		else
 			lua_pushnil(L);
 
@@ -211,11 +231,11 @@ namespace {
 
 	int ms_from_frame(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
+		auto host = get_host(L);
 		int frame = lua_tointeger(L, -1);
 		lua_pop(L, 1);
-		if (c && c->project->Timecodes().IsLoaded())
-			push_value(L, c->videoController->TimeAtFrame(frame, agi::vfr::START));
+		if (host && host->HasTimecodes())
+			push_value(L, host->TimeAtFrame(frame, agi::vfr::START));
 		else
 			lua_pushnil(L);
 		return 1;
@@ -223,13 +243,12 @@ namespace {
 
 	int video_size(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
-		if (c && c->project->VideoProvider()) {
-			auto provider = c->project->VideoProvider();
-			push_value(L, provider->GetWidth());
-			push_value(L, provider->GetHeight());
-			push_value(L, c->videoController->GetAspectRatioValue());
-			push_value(L, (int)c->videoController->GetAspectRatioType());
+		auto host = get_host(L);
+		if (auto video = host ? host->Video() : std::nullopt) {
+			push_value(L, video->width);
+			push_value(L, video->height);
+			push_value(L, video->aspect_ratio_value);
+			push_value(L, video->aspect_ratio_type);
 			return 4;
 		}
 		else {
@@ -240,8 +259,8 @@ namespace {
 
 	int get_keyframes(lua_State *L)
 	{
-		if (const agi::Context *c = get_context(L))
-			push_value(L, c->project->Keyframes());
+		if (auto host = get_host(L))
+			push_value(L, host->Keyframes());
 		else
 			lua_pushnil(L);
 		return 1;
@@ -251,8 +270,8 @@ namespace {
 	{
 		std::string path = check_string(L, 1);
 		lua_pop(L, 1);
-		if (const agi::Context *c = get_context(L))
-			push_value(L, c->path->Decode(path));
+		if (auto host = get_host(L))
+			push_value(L, host->Paths().Decode(path));
 		else
 			push_value(L, config::path->Decode(path));
 		return 1;
@@ -291,9 +310,7 @@ namespace {
 		double width, height, descent, extlead;
 		int result;
 
-		agi::dispatch::Main().Sync([&]() {
-			result = Automation4::CalculateTextExtents(static_cast<AssStyle*>(etp), check_string(L, 2), width, height, descent, extlead);
-		});
+		result = services(L).TextExtents(static_cast<AssStyle*>(etp), check_string(L, 2), width, height, descent, extlead);
 		if (!result)
 			return error(L, "Some internal error occurred calculating text_extents");
 
@@ -306,38 +323,37 @@ namespace {
 
 	int lua_get_audio_selection(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
-		if (!c || !c->audioController || !c->audioController->GetTimingController()) {
+		auto host = get_host(L);
+		auto range = host ? host->AudioSelection() : std::nullopt;
+		if (!range) {
 			lua_pushnil(L);
 			return 1;
 		}
-		const TimeRange range = c->audioController->GetTimingController()->GetActiveLineRange();
-		push_value(L, range.begin());
-		push_value(L, range.end());
+		push_value(L, range->first);
+		push_value(L, range->second);
 		return 2;
 	}
 
 	int lua_set_status_text(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
-		if (!c || !c->frame) {
+		auto host = get_host(L);
+		std::string text = check_string(L, 1);
+		lua_pop(L, 1);
+		if (!host || !host->Status(text, 10000)) {
 			lua_pushnil(L);
 			return 1;
 		}
-		std::string text = check_string(L, 1);
-		lua_pop(L, 1);
-		agi::dispatch::Main().Async([=] { c->frame->StatusTimeout(to_wx(text)); });
 		return 0;
 	}
 
 	int project_properties(lua_State *L)
 	{
-		const agi::Context *c = get_context(L);
-		if (!c)
+		auto host = get_host(L);
+		if (!host)
 			lua_pushnil(L);
 		else {
 			lua_createtable(L, 0, 14);
-#define PUSH_FIELD(name) set_field(L, #name, c->ass->Properties.name)
+#define PUSH_FIELD(name) set_field(L, #name, host->Ass().Properties.name)
 			PUSH_FIELD(automation_scripts);
 			PUSH_FIELD(export_filters);
 			PUSH_FIELD(export_encoding);
@@ -349,10 +365,10 @@ namespace {
 			PUSH_FIELD(ar_mode);
 			PUSH_FIELD(video_position);
 #undef PUSH_FIELD
-			set_field(L, "audio_file", c->path->MakeAbsolute(c->ass->Properties.audio_file, "?script"));
-			set_field(L, "video_file", c->path->MakeAbsolute(c->ass->Properties.video_file, "?script"));
-			set_field(L, "timecodes_file", c->path->MakeAbsolute(c->ass->Properties.timecodes_file, "?script"));
-			set_field(L, "keyframes_file", c->path->MakeAbsolute(c->ass->Properties.keyframes_file, "?script"));
+			set_field(L, "audio_file", host->Paths().MakeAbsolute(host->Ass().Properties.audio_file, "?script"));
+			set_field(L, "video_file", host->Paths().MakeAbsolute(host->Ass().Properties.video_file, "?script"));
+			set_field(L, "timecodes_file", host->Paths().MakeAbsolute(host->Ass().Properties.timecodes_file, "?script"));
+			set_field(L, "keyframes_file", host->Paths().MakeAbsolute(host->Ass().Properties.keyframes_file, "?script"));
 		}
 		return 1;
 	}
@@ -814,10 +830,10 @@ namespace {
 		LuaScript::GetScriptObject(L)->UnregisterCommand(this);
 	}
 
-	static std::vector<int> selected_rows(const agi::Context *c)
+	static std::vector<int> selected_rows(Automation4::Host &host)
 	{
-		auto const& sel = c->selectionController->GetSelectedSet();
-		int offset = c->ass->Info.size() + c->ass->Styles.size();
+		auto const& sel = host.SelectedLines();
+		int offset = host.Ass().Info.size() + host.Ass().Styles.size();
 		std::vector<int> rows;
 		rows.reserve(sel.size());
 		for (auto line : sel)
@@ -830,17 +846,18 @@ namespace {
 	{
 		if (!(cmd_type & cmd::COMMAND_VALIDATE)) return true;
 
-		set_context(L, c);
+		Automation4::Host &host = Automation4::WxHostFor(const_cast<agi::Context *>(c));
+		set_host(L, &host);
 
 		// Error handler goes under the function to call
 		lua_pushcclosure(L, add_stack_trace, 0);
 
 		GetFeatureFunction("validate");
-		auto subsobj = new LuaAssFile(L, c->ass.get());
+		auto subsobj = new LuaAssFile(L, &host.Ass());
 
-		push_value(L, selected_rows(c));
-		if (auto active_line = c->selectionController->GetActiveLine())
-			push_value(L, active_line->Row + c->ass->Info.size() + c->ass->Styles.size() + 1);
+		push_value(L, selected_rows(host));
+		if (auto active_line = host.ActiveLine())
+			push_value(L, active_line->Row + host.Ass().Info.size() + host.Ass().Styles.size() + 1);
 		else
 			lua_pushnil(L);
 
@@ -848,7 +865,7 @@ namespace {
 		subsobj->ProcessingComplete();
 
 		if (err) {
-			wxLogWarning(fmt_tl("Runtime error in Lua macro validation function:\n%s", get_wxstring(L, -1)));
+			host.Warning(from_wx(fmt_tl("Runtime error in Lua macro validation function:\n%s", get_wxstring(L, -1))));
 			lua_pop(L, 2);
 			return false;
 		}
@@ -869,18 +886,19 @@ namespace {
 	void LuaCommand::operator()(agi::Context *c)
 	{
 		LuaStackcheck stackcheck(L);
-		set_context(L, c);
+		Automation4::Host &host = Automation4::WxHostFor(const_cast<agi::Context *>(c));
+		set_host(L, &host);
 		stackcheck.check_stack(0);
 
 		GetFeatureFunction("run");
-		auto subsobj = new LuaAssFile(L, c->ass.get(), true, true, [c](std::string const& desc, int type) {
-			c->ass->Commit(to_wx(desc), type);
+		auto subsobj = new LuaAssFile(L, &host.Ass(), true, true, [&host](std::string const& desc, int type) {
+			host.Commit(desc, type);
 		});
 
-		int original_offset = c->ass->Info.size() + c->ass->Styles.size() + 1;
-		auto original_sel = selected_rows(c);
+		int original_offset = host.Ass().Info.size() + host.Ass().Styles.size() + 1;
+		auto original_sel = selected_rows(host);
 		int original_active = 0;
-		if (auto active_line = c->selectionController->GetActiveLine())
+		if (auto active_line = host.ActiveLine())
 			original_active = active_line->Row + original_offset;
 
 		push_value(L, original_sel);
@@ -904,7 +922,7 @@ namespace {
 		if (lua_isnumber(L, -1)) {
 			active_idx = lua_tointeger(L, -1);
 			if (active_idx < 1 || active_idx > (int)lines.size()) {
-				wxLogError(fmt_tl("Active row %d is out of bounds (must be 1-%u)", active_idx, lines.size()));
+				host.Error(from_wx(fmt_tl("Active row %d is out of bounds (must be 1-%u)", active_idx, lines.size())));
 				active_idx = original_active;
 			}
 		}
@@ -920,13 +938,13 @@ namespace {
 					return;
 				int cur = lua_tointeger(L, -1);
 				if (cur < 1 || cur > (int)lines.size()) {
-					wxLogError(fmt_tl("Selected row %d is out of bounds (must be 1-%u)", cur, lines.size()));
+					host.Error(from_wx(fmt_tl("Selected row %d is out of bounds (must be 1-%u)", cur, lines.size())));
 					throw LuaForEachBreak();
 				}
 
 				AssEntry *curline = lines[cur - 1];
 				if (typeid(*curline) != typeid(AssDialogue)) {
-					wxLogError(fmt_tl("Selected row %d is not a dialogue line", cur));
+					host.Error(from_wx(fmt_tl("Selected row %d is not a dialogue line", cur)));
 					throw LuaForEachBreak();
 				}
 
@@ -936,12 +954,12 @@ namespace {
 					active_line = diag;
 			});
 
-			AssDialogue *new_active = c->selectionController->GetActiveLine();
+			AssDialogue *new_active = host.ActiveLine();
 			if (active_line && (active_idx > 0 || !sel.count(new_active)))
 				new_active = active_line;
 			if (sel.empty())
 				sel.insert(new_active);
-			c->selectionController->SetSelectionAndActive(std::move(sel), new_active);
+			host.SetSelection(std::move(sel), new_active);
 		}
 		else {
 			lua_pop(L, 1);
@@ -950,23 +968,23 @@ namespace {
 			AssDialogue *new_active = nullptr;
 
 			int prev = original_offset;
-			auto it = c->ass->Events.begin();
+			auto it = host.Ass().Events.begin();
 			for (int row : original_sel) {
-				while (row > prev && it != c->ass->Events.end()) {
+				while (row > prev && it != host.Ass().Events.end()) {
 					++prev;
 					++it;
 				}
-				if (it == c->ass->Events.end()) break;
+				if (it == host.Ass().Events.end()) break;
 				new_sel.insert(&*it);
 				if (row == original_active)
 					new_active = &*it;
 			}
 
-			if (new_sel.empty() && !c->ass->Events.empty())
-				new_sel.insert(&c->ass->Events.front());
+			if (new_sel.empty() && !host.Ass().Events.empty())
+				new_sel.insert(&host.Ass().Events.front());
 			if (!new_sel.count(new_active))
 				new_active = *new_sel.begin();
-			c->selectionController->SetSelectionAndActive(std::move(new_sel), new_active);
+			host.SetSelection(std::move(new_sel), new_active);
 		}
 
 		stackcheck.check_stack(0);
@@ -978,21 +996,22 @@ namespace {
 
 		LuaStackcheck stackcheck(L);
 
-		set_context(L, c);
+		Automation4::Host &host = Automation4::WxHostFor(const_cast<agi::Context *>(c));
+		set_host(L, &host);
 		stackcheck.check_stack(0);
 
 		GetFeatureFunction("isactive");
-		auto subsobj = new LuaAssFile(L, c->ass.get());
-		push_value(L, selected_rows(c));
-		if (auto active_line = c->selectionController->GetActiveLine())
-			push_value(L, active_line->Row + c->ass->Info.size() + c->ass->Styles.size() + 1);
+		auto subsobj = new LuaAssFile(L, &host.Ass());
+		push_value(L, selected_rows(host));
+		if (auto active_line = host.ActiveLine())
+			push_value(L, active_line->Row + host.Ass().Info.size() + host.Ass().Styles.size() + 1);
 
 		int err = lua_pcall(L, 3, 1, 0);
 		subsobj->ProcessingComplete();
 
 		bool result = false;
 		if (err)
-			wxLogWarning(fmt_tl("Runtime error in Lua macro IsActive function:\n%s", get_wxstring(L, -1)));
+			host.Warning(from_wx(fmt_tl("Runtime error in Lua macro IsActive function:\n%s", get_wxstring(L, -1))));
 		else
 			result = !!lua_toboolean(L, -1);
 
@@ -1084,12 +1103,13 @@ namespace {
 		if (!has_config)
 			return nullptr;
 
-		set_context(L, c);
+		Automation4::Host &host = Automation4::WxHostFor(const_cast<agi::Context *>(c));
+		set_host(L, &host);
 
 		GetFeatureFunction("config");
 
 		// prepare function call
-		auto subsobj = new LuaAssFile(L, c->ass.get());
+		auto subsobj = new LuaAssFile(L, &host.Ass());
 		// stored options
 		lua_newtable(L); // TODO, nothing for now
 
@@ -1098,7 +1118,7 @@ namespace {
 		subsobj->ProcessingComplete();
 
 		if (err) {
-			wxLogWarning(fmt_tl("Runtime error in Lua config dialog function:\n%s", get_wxstring(L, -1)));
+			host.Warning(from_wx(fmt_tl("Runtime error in Lua config dialog function:\n%s", get_wxstring(L, -1))));
 			lua_pop(L, 1); // remove error message
 		} else {
 			// Create config dialogue from table on top of stack

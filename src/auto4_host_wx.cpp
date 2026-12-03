@@ -44,10 +44,14 @@
 #include "selection_controller.h"
 #include "subs_controller.h"
 #include "time_range.h"
+#include "utils.h"
 #include "video_controller.h"
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/path.h>
+
+#include <map>
+#include <memory>
 
 #include <wx/clipbrd.h>
 #include <wx/intl.h>
@@ -55,36 +59,50 @@
 #include <wx/msgdlg.h>
 
 namespace Automation4 {
-AssFile& WxHost::Ass() { return *c->ass; }
-agi::Path& WxHost::Paths() { return *c->path; }
-agi::fs::path WxHost::SubtitleFilename() const { return c->subsController->Filename(); }
-
-AssDialogue *WxHost::ActiveLine() const { return c->selectionController->GetActiveLine(); }
-std::set<AssDialogue *> const& WxHost::SelectedLines() const { return c->selectionController->GetSelectedSet(); }
-void WxHost::SetSelection(std::set<AssDialogue *> selection, AssDialogue *active) {
-	c->selectionController->SetSelectionAndActive(std::move(selection), active);
+namespace {
+struct NullServices final : Services {
+	void Warn(std::string const&) override { }
+	void Error(std::string const&) override { }
+	bool Confirm(std::string const&, std::string const&, std::string const&, std::string const&) override { return false; }
+	bool TextExtents(AssStyle *, std::string const&, double&, double&, double&, double&) override { return false; }
+};
+Services *default_services = nullptr;
 }
 
-void WxHost::Warn(std::string const& message) { wxLogWarning("%s", to_wx(message)); }
-void WxHost::Error(std::string const& message) { wxLogError("%s", to_wx(message)); }
+Services& DefaultServices() {
+	static NullServices null_services;
+	return default_services ? *default_services : null_services;
+}
+void SetDefaultServices(Services *services) { default_services = services; }
 
-bool WxHost::Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) {
+namespace {
+// Registers the wx services for use when no document is open
+struct RegisterWxServices {
+	WxServices services;
+	RegisterWxServices() { SetDefaultServices(&services); }
+} register_wx_services;
+}
+
+void WxServices::Warn(std::string const& message) { wxLogWarning("%s", to_wx(message)); }
+void WxServices::Error(std::string const& message) { wxLogError("%s", to_wx(message)); }
+
+bool WxServices::Confirm(std::string const& title, std::string const& message, std::string const& ok_label, std::string const& cancel_label) {
 	wxMessageDialog dlg(nullptr, to_wx(message), to_wx(title), wxICON_WARNING | wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxCENTRE);
 	dlg.SetOKCancelLabels(to_wx(ok_label), to_wx(cancel_label));
 	return dlg.ShowModal() == wxID_OK;
 }
 
-void WxHost::Status(std::string const& text, int timeout_ms) {
-	if (!c->frame) return;
-	auto *ctx = c;
-	agi::dispatch::Main().Async([=] { ctx->frame->StatusTimeout(to_wx(text), timeout_ms); });
-}
-
-std::string WxHost::Translate(std::string const& msgid) const {
+std::string WxServices::Translate(std::string const& msgid) const {
 	return from_wx(wxGetTranslation(wxString::FromUTF8(msgid.c_str())));
 }
 
-bool WxHost::SetClipboard(std::string const& text) {
+std::string WxServices::GetClipboard() {
+	std::string data;
+	agi::dispatch::Main().Sync([&] { data = ::GetClipboard(); });
+	return data;
+}
+
+bool WxServices::SetClipboard(std::string const& text) {
 	bool succeeded = false;
 	agi::dispatch::Main().Sync([&] {
 		wxClipboard &cb = *wxTheClipboard;
@@ -97,8 +115,39 @@ bool WxHost::SetClipboard(std::string const& text) {
 	return succeeded;
 }
 
-bool WxHost::TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) {
-	return CalculateTextExtents(style, text, width, height, descent, extlead);
+bool WxServices::TextExtents(AssStyle *style, std::string const& text, double& width, double& height, double& descent, double& extlead) {
+	bool result = false;
+	agi::dispatch::Main().Sync([&] {
+		result = CalculateTextExtents(style, text, width, height, descent, extlead);
+	});
+	return result;
+}
+
+WxHost& WxHostFor(agi::Context *c) {
+	static std::map<agi::Context *, std::unique_ptr<WxHost>> hosts;
+	auto& host = hosts[c];
+	if (!host) host = std::make_unique<WxHost>(c);
+	return *host;
+}
+
+AssFile& WxHost::Ass() { return *c->ass; }
+agi::Path& WxHost::Paths() { return *c->path; }
+agi::fs::path WxHost::SubtitleFilename() const { return c->subsController->Filename(); }
+
+AssDialogue *WxHost::ActiveLine() const { return c->selectionController->GetActiveLine(); }
+std::set<AssDialogue *> const& WxHost::SelectedLines() const { return c->selectionController->GetSelectedSet(); }
+void WxHost::SetSelection(std::set<AssDialogue *> selection, AssDialogue *active) {
+	c->selectionController->SetSelectionAndActive(std::move(selection), active);
+}
+void WxHost::Commit(std::string const& description, int modification_type) {
+	c->ass->Commit(to_wx(description), modification_type);
+}
+
+bool WxHost::Status(std::string const& text, int timeout_ms) {
+	if (!c->frame) return false;
+	auto *ctx = c;
+	agi::dispatch::Main().Async([=] { ctx->frame->StatusTimeout(to_wx(text), timeout_ms); });
+	return true;
 }
 
 std::optional<VideoInfo> WxHost::Video() const {
