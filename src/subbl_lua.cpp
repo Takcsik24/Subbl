@@ -219,7 +219,7 @@ lua_State *load_script(std::string const& script, std::string const& include_dir
 	lua_State *L = luaL_newstate();
 	if (!L) { error = "could not create Lua state"; return nullptr; }
 
-	auto cache = std::filesystem::temp_directory_path() / "subbl-lua-cache";
+	agi::fs::path cache = std::filesystem::temp_directory_path() / "subbl-lua-cache";
 	preload_modules(L);
 	if (!Install(L, {include_dir}, include_dir, cache)) {
 		error = get_string_or_default(L, -1);
@@ -297,7 +297,7 @@ int main(int argc, char **argv) {
 	agi::Path path;
 	config::path = &path;
 
-	HeadlessHost host(std::filesystem::path(argv[1]).filename());
+	HeadlessHost host(agi::fs::path(std::filesystem::path(argv[1]).filename()));
 	if (!read_ass(argv[1], &host.Ass())) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
 	host.SelectAll();
 

@@ -34,6 +34,7 @@
 
 #include "auto4_lua_api.h"
 
+#include "ass_file.h"
 #include "ass_style.h"
 #include "auto4_host.h"
 #include "auto4_lua.h"
