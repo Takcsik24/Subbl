@@ -1,0 +1,51 @@
+name: Subbl headless spike
+
+# Experimental. Runs only on the spike branch or by hand. Not part of Aegisub's own CI (ci.yml).
+on:
+  push:
+    branches: [ claude/headless-spike ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Baseline Aegisub build and include closure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (same package list as ci.yml, Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build build-essential libx11-dev libfreetype6-dev pkg-config libfontconfig1-dev libass-dev libasound2-dev libffms2-dev intltool libboost-all-dev libhunspell-dev libcurl4-openssl-dev libuchardet-dev libgtest-dev libgmock-dev libwxgtk3.2-dev libportal-gtk3-dev meson
+          sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks
+          sudo luarocks --lua-version=5.1 install busted
+
+      - name: Configure
+        run: meson setup build -Db_pch=false -Dbuildtype=debugoptimized
+
+      - name: Build
+        run: meson compile -C build
+
+      - name: Aegisub test suite (baseline)
+        run: meson test -C build --verbose --suite Aegisub
+
+      - name: Include closure report
+        if: always()
+        run: |
+          python3 -I docs/subbl/spike-headless/closure.py "$PWD" \
+            src/ass_dialogue.cpp src/ass_parser.cpp src/ass_override.cpp src/ass_file.cpp \
+            src/subtitle_format_ass.cpp src/subtitle_format_txt.cpp \
+            src/subtitles_provider_libass.cpp \
+            src/auto4_lua_assfile.cpp src/auto4_base.cpp src/auto4_lua.cpp \
+            | tee closure-report.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike-reports
+          path: |
+            closure-report.txt
+            build/meson-logs/testlog.txt
