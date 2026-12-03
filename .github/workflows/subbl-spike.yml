@@ -42,10 +42,26 @@ jobs:
             src/auto4_lua_assfile.cpp src/auto4_base.cpp src/auto4_lua.cpp \
             | tee closure-report.txt
 
+      - name: Compile core candidates without wxWidgets flags
+        if: always()
+        run: |
+          python3 -I docs/subbl/spike-headless/compile_without_wx.py build \
+            src/ass_attachment.cpp src/ass_dialogue.cpp src/ass_entry.cpp src/ass_file.cpp \
+            src/ass_karaoke.cpp src/ass_override.cpp src/ass_parser.cpp src/ass_style.cpp \
+            src/ass_style_storage.cpp src/subtitle_format.cpp src/subtitle_format_ass.cpp \
+            src/subtitle_format_ssa.cpp src/subtitle_format_txt.cpp src/subtitles_provider.cpp \
+            src/subtitles_provider_libass.cpp src/auto4_base.cpp src/auto4_lua.cpp \
+            src/auto4_lua_assfile.cpp \
+            libaegisub/ass/dialogue_parser.cpp libaegisub/common/charset_conv.cpp \
+            libaegisub/common/fs.cpp libaegisub/common/option.cpp libaegisub/common/path.cpp \
+            libaegisub/lua/modules.cpp libaegisub/lua/utils.cpp \
+            | tee compile-without-wx.txt
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: spike-reports
           path: |
             closure-report.txt
+            compile-without-wx.txt
             build/meson-logs/testlog.txt
