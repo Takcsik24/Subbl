@@ -48,7 +48,9 @@
 #include "auto4_lua_api.h"
 #include "options.h"
 
+#include <libaegisub/dispatch.h>
 #include <libaegisub/fs.h>
+#include <libaegisub/log.h>
 #include <libaegisub/lua/modules.h>
 #include <libaegisub/lua/script_reader.h>
 #include <libaegisub/lua/utils.h>
@@ -281,6 +283,9 @@ bool run_macro(lua_State *L, Macro const& m, HeadlessHost &host, std::string &er
 }
 
 int main(int argc, char **argv) {
+	agi::dispatch::Init([](agi::dispatch::Thunk) { });
+	agi::log::log = new agi::log::LogSink;
+
 	std::string error;
 	if (argc == 4 && std::string(argv[1]) == "--list") {
 		lua_State *L = load_script(argv[2], argv[3], error);
