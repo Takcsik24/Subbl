@@ -140,6 +140,7 @@ aegisub_src = files(
     'toolbar.cpp',
     'tooltip_binding.cpp',
     'utils.cpp',
+    'utils_core.cpp',
     'validators.cpp',
     'vector2d.cpp',
     'version.cpp',

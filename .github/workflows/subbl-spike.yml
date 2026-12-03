@@ -32,6 +32,28 @@ jobs:
       - name: Aegisub test suite (baseline)
         run: meson test -C build --verbose --suite Aegisub
 
+      - name: Build the headless Lua host (subbl-lua)
+        if: always()
+        run: meson compile -C build subbl-lua
+
+      - name: Headless Lua host smoke test
+        run: |
+          set -e
+          T=docs/subbl/spike-headless/test
+          INC=automation/include
+          mkdir -p out
+          build/subbl-lua --list $T/macros.lua $INC
+          build/subbl-lua $T/sample.ass $T/macros.lua Uppercase out/upper.ass $INC
+          cat out/upper.ass
+          grep -q "HELLO WORLD" out/upper.ass
+          grep -qF 'SECOND\NLINE' out/upper.ass
+          grep -q "^Style: Default" out/upper.ass
+          build/subbl-lua $T/sample.ass $T/macros.lua Probe out/probe.ass $INC
+          grep -q "probe|nil|nil|nil|sample.ass|2sel|" out/probe.ass
+          echo "--- no wx at runtime or in symbols"
+          if ldd build/subbl-lua | grep -i wx; then echo "links wx"; exit 1; fi
+          echo "wx symbols in binary: $(nm -C build/subbl-lua | grep -c ' wx')"
+
       - name: Include closure report
         if: always()
         run: |
