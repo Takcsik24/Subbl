@@ -98,7 +98,7 @@ agi::vfr::Framerate SubtitleFormat::AskForFPS(bool allow_vfr, bool show_smpte, a
 	if (fps.IsLoaded()) {
 		vidLoaded = true;
 		if (!fps.IsVFR())
-			choices.push_back(agi::format(subbl::translate("From video (%g)"), fps.FPS()));
+			choices.push_back(agi::format(subbl::translate("From video (%g)").c_str(), fps.FPS()));
 		else if (allow_vfr)
 			choices.push_back(subbl::translate("From video (VFR)"));
 		else
