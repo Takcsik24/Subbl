@@ -60,22 +60,6 @@
 
 namespace Automation4 {
 namespace {
-struct NullServices final : Services {
-	void Warn(std::string const&) override { }
-	void Error(std::string const&) override { }
-	bool Confirm(std::string const&, std::string const&, std::string const&, std::string const&) override { return false; }
-	bool TextExtents(AssStyle *, std::string const&, double&, double&, double&, double&) override { return false; }
-};
-Services *default_services = nullptr;
-}
-
-Services& DefaultServices() {
-	static NullServices null_services;
-	return default_services ? *default_services : null_services;
-}
-void SetDefaultServices(Services *services) { default_services = services; }
-
-namespace {
 // Registers the wx services for use when no document is open
 struct RegisterWxServices {
 	WxServices services;
