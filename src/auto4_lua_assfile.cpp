@@ -39,7 +39,6 @@
 #include "ass_file.h"
 #include "ass_karaoke.h"
 #include "ass_style.h"
-#include "compat.h"
 
 #include <libaegisub/ass/karaoke.h>
 #include <libaegisub/exception.h>
@@ -758,7 +757,7 @@ namespace Automation4 {
 		if (!references) delete this;
 	}
 
-	LuaAssFile::LuaAssFile(lua_State *L, AssFile *ass, bool can_modify, bool can_set_undo, CommitFn commit)
+	LuaAssFile::LuaAssFile(lua_State *L, AssFile *ass, bool can_modify, bool can_set_undo, LuaCommitFn commit)
 	: ass(ass)
 	, L(L)
 	, can_modify(can_modify)

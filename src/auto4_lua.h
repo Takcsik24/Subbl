@@ -42,6 +42,9 @@ class wxWindow;
 struct lua_State;
 
 namespace Automation4 {
+	/// Callback used by LuaAssFile to record undo points: (description, modification type)
+	using LuaCommitFn = std::function<void(std::string const&, int)>;
+
 	/// @class LuaAssFile
 	/// @brief Object wrapping an AssFile object for modification through Lua
 	class LuaAssFile {
@@ -78,7 +81,7 @@ namespace Automation4 {
 		bool script_info_copied = false;
 
 		/// Records undo points; unset when the script may not set undo points
-		CommitFn commit_fn;
+		LuaCommitFn commit_fn;
 
 		/// Commits to apply once processing completes successfully
 		std::deque<PendingCommit> pending_commits;
@@ -142,10 +145,7 @@ namespace Automation4 {
 		/// @param ass File to wrap
 		/// @param can_modify Is modifying the file allowed?
 		/// @param can_set_undo Is setting undo points allowed?
-		/// Callback used to record undo points: (description, modification type)
-		using CommitFn = std::function<void(std::string const&, int)>;
-
-		LuaAssFile(lua_State *L, AssFile *ass, bool can_modify = false, bool can_set_undo = false, CommitFn commit = {});
+		LuaAssFile(lua_State *L, AssFile *ass, bool can_modify = false, bool can_set_undo = false, LuaCommitFn commit = {});
 	};
 
 	class LuaProgressSink {
