@@ -100,3 +100,16 @@ Notes:
 - Lua strings crossing as `wxString`/UTF-8 in many places; `check_wxstring`/`get_wxstring` helpers are used widely.
 - Translation extraction: strings moved from `_()` to `Host::Translate` or `subbl::translate` are not found by Aegisub's string extraction (already noted for `host_hooks`).
 - Threading: `LuaThreadedCall` and `Main().Async/Sync` assume a wx event loop; the headless host needs a main-thread runner.
+
+## Progress and finding after steps 1 to 4 (CI-verified)
+
+Done: `Host`/`Services` interfaces and `WxHost`; `LuaAssFile` is wx-free and compiles in the wx-free check; the `aegisub.*` functions and the macro run/validate/is-active code in `auto4_lua.cpp` go through `Host`/`Services`. 23 of 25 candidate files compile without wx; the baseline Aegisub build and its tests still pass.
+
+Step 4c ("move `LuaCommand` and `LuaThreadedCall` into a GUI file") turned out not to be a file move:
+- `Script::GetMacros()` returns `cmd::Command*` throughout `auto4_base.h` (`Script`, `ScriptManager`, `UnknownScript`), and `LuaScript` registers and unregisters macros with `cmd::reg/unreg`. The command system is the macro abstraction.
+- `LuaThreadedCall` runs the Lua function inside `BackgroundScriptRunner`, which is a wx progress dialog. Running a script needs a `Host` method for background execution (`LuaProgressSink` and the dialog model are part of the same split).
+
+So the remaining work is a design change, not mechanical: a core `Macro` type independent of `cmd::Command`, a registration callback, and a background-run hook, plus the dialog/progress split (steps 5 and 6).
+
+### Alternative: a lean core host in Subbl
+Because `LuaAssFile` and the `aegisub.*` functions are now wx-free, Subbl could skip refactoring Aegisub's `Script`/`ScriptManager`/`cmd` machinery and write a small new host: load a script, register macros and filters as plain data, run `process_macros` with a `Host`, and reuse `LuaAssFile` and the API functions as they are. Aegisub keeps its own host untouched. Cost: a few hundred new lines, plus keeping the shared pieces in step with upstream. Benefit: no risk to Aegisub's behaviour and no need to move the command system.
