@@ -19,9 +19,11 @@
 #include "ass_dialogue.h"
 #include "ass_file.h"
 #include "ass_style.h"
+#include "async_video_provider.h"
 #include "compat.h"
 #include "include/aegisub/context.h"
 #include "options.h"
+#include "project.h"
 #include "selection_controller.h"
 #include "video_controller.h"
 #include "video_display.h"
@@ -57,7 +59,10 @@ VisualToolBase::VisualToolBase(VideoDisplay *parent, agi::Context *context)
 void VisualToolBase::SetResolutions() {
 	int script_w, script_h, layout_w, layout_h;
 	c->ass->GetResolution(script_w, script_h);
-	c->ass->GetEffectiveLayoutResolution(c, layout_w, layout_h);
+	std::optional<std::pair<int, int>> display_size;
+	if (auto *provider = c->project->VideoProvider())
+		display_size = std::make_pair(provider->GetWidth(), provider->GetHeight());
+	c->ass->GetEffectiveLayoutResolution(display_size, layout_w, layout_h);
 	script_res = Vector2D(script_w, script_h);
 	layout_res = Vector2D(layout_w, layout_h);
 }

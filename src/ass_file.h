@@ -37,6 +37,8 @@
 
 #include <boost/intrusive/list.hpp>
 #include <map>
+#include <optional>
+#include <utility>
 #include <set>
 #include <vector>
 
@@ -130,7 +132,8 @@ public:
 	/// @brief Get the effective layout resolution (i.e. falling back to the video resolution, if present)
 	/// @param[out] w Width
 	/// @param[in] h Height
-	void GetEffectiveLayoutResolution(agi::Context *c, int &w,int &h) const;
+	/// @param display_size Size of the displayed image (video frame or page), if any
+	void GetEffectiveLayoutResolution(std::optional<std::pair<int, int>> display_size, int &w, int &h) const;
 	/// Get the value in a [Script Info] key as int, or 0 if it is not present
 	int GetScriptInfoAsInt(std::string_view key) const;
 	/// Get the value in a [Script Info] key as string.
