@@ -3,7 +3,7 @@ name: Subbl headless spike
 # Subbl checks: baseline build and tests, headless Lua host, core tests. Runs on master, the Subbl branches and by hand. Separate from Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document ]
+    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell ]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
       - name: Install dependencies (same package list as ci.yml, Ubuntu)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build build-essential libx11-dev libfreetype6-dev pkg-config libfontconfig1-dev libass-dev libasound2-dev libffms2-dev intltool libboost-all-dev libhunspell-dev libcurl4-openssl-dev libuchardet-dev libgtest-dev libgmock-dev libwxgtk3.2-dev libportal-gtk3-dev meson
+          sudo apt-get install -y ninja-build build-essential libx11-dev libfreetype6-dev pkg-config libfontconfig1-dev libass-dev libasound2-dev libffms2-dev intltool libboost-all-dev libhunspell-dev libcurl4-openssl-dev libuchardet-dev libgtest-dev libgmock-dev libwxgtk3.2-dev libportal-gtk3-dev meson qt6-base-dev
           sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks
           sudo luarocks --lua-version=5.1 install busted
 
@@ -35,6 +35,15 @@ jobs:
       - name: Build the headless Lua host (subbl-lua)
         if: always()
         run: meson compile -C build subbl-lua
+
+      - name: Build and run the Qt shell (subbl, subbl-qt-test), offscreen
+        run: |
+          meson configure build -Dsubbl_qt=enabled
+          meson compile -C build subbl subbl-qt-test
+          QT_QPA_PLATFORM=offscreen build/subbl-qt-test -v1
+          if ldd build/subbl | grep -i "libwx"; then echo "subbl links wx"; exit 1; fi
+          # Starts and closes by itself: quit after 2 seconds.
+          QT_QPA_PLATFORM=offscreen timeout 2 build/subbl; test $? -eq 124
 
       - name: Build and run the Subbl core tests (subbl-core-test)
         run: |
