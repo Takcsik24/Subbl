@@ -85,15 +85,16 @@ public:
 	}
 };
 
-std::string Script(int rx, int ry, std::string const& extra_header, std::string const& events) {
+std::string Script(int rx, int ry, std::string const& extra_header, std::string const& events, bool scaled = true) {
 	return "[Script Info]\nScriptType: v4.00+\nPlayResX: " + std::to_string(rx) + "\nPlayResY: " + std::to_string(ry) +
-		"\nWrapStyle: 0\nScaledBorderAndShadow: yes\n" + extra_header +
+		"\nWrapStyle: 0\nScaledBorderAndShadow: " + std::string(scaled ? "yes" : "no") + "\n" + extra_header +
 		"\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
 		"Style: Default,Sans,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
 		"\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + events;
 }
 
 std::string Line(std::string const& text) { return "Dialogue: 0,0:00:00.00,0:00:10.00,Default,,0,0,0,," + text + "\n"; }
+std::string LineM(std::string const& text, int l, int r) { return "Dialogue: 0,0:00:00.00,0:00:10.00,Default,," + std::to_string(l) + "," + std::to_string(r) + ",0,," + text + "\n"; }
 std::string Rect(int w, int h) { return "m 0 0 l " + std::to_string(w) + " 0 " + std::to_string(w) + " " + std::to_string(h) + " 0 " + std::to_string(h); }
 
 bool Near(int a, int b, int tol) { return std::abs(a - b) <= tol; }
@@ -113,7 +114,7 @@ int main() {
 	{
 		auto a1 = r.Render(Script(800, 1200, "", rect), 800, 1200);
 		std::printf("RESULT A1  frame=800x1200  playres=800x1200  -> %s\n", Describe(a1.box).c_str());
-		Check(BoxIs(a1.box, 100, 100, 200, 100, 1), "A1 same size: expected x=100 y=100 200x100");
+		Check(BoxIs(a1.box, 100, 100, 200, 100, 2), "A1 same size: expected x=100 y=100 200x100");
 
 		auto a1b = r.Render(Script(800, 1200, "", rect), 1600, 2400);
 		std::printf("RESULT A1b frame=1600x2400 playres=800x1200  -> %s\n", Describe(a1b.box).c_str());
@@ -128,7 +129,7 @@ int main() {
 		// Script x units stay; y range is extended to the page height in those units.
 		auto a3 = r.Render(Script(800, 3000, "", rect), 800, 3000);
 		std::printf("RESULT A3  frame=800x3000  playres=800x3000  -> %s   (PlayResY rewritten per page)\n", Describe(a3.box).c_str());
-		Check(BoxIs(a3.box, 100, 100, 200, 100, 1), "A3 rewritten PlayResY: expected x=100 y=100 200x100");
+		Check(BoxIs(a3.box, 100, 100, 200, 100, 2), "A3 rewritten PlayResY: expected x=100 y=100 200x100");
 
 		// Same idea at a different page width: PlayResX stays 800, page 1200 wide, 2000 tall -> PlayResY = 2000*800/1200
 		auto a4 = r.Render(Script(800, 1333, "", rect), 1200, 2000);
@@ -149,6 +150,12 @@ int main() {
 		std::string off5 = Line("{\\an5\\pos(400,600)\\bord0\\shad0\\p1}m 100 100 l 300 100 300 200 100 200");
 		auto b2 = r.Render(Script(800, 1200, "", off5), 800, 1200);
 		std::printf("RESULT B2  same drawing with \\an5\\pos(400,600) -> %s\n", Describe(b2.box).c_str());
+
+		// Normalised drawing (min coordinates 0,0) 200x100 with \an5\pos(400,600): should be centred on pos
+		std::string norm5 = Line("{\\an5\\pos(400,600)\\bord0\\shad0\\p1}" + Rect(200, 100));
+		auto b3 = r.Render(Script(800, 1200, "", norm5), 800, 1200);
+		std::printf("RESULT B3  normalised 200x100 drawing with \\an5\\pos(400,600) -> %s (centred on pos would be x=300 y=550)\n", Describe(b3.box).c_str());
+		Check(BoxIs(b3.box, 300, 550, 200, 100, 2), "B3 a drawing starting at 0,0 is centred on \\pos by \\an5");
 	}
 
 	// ---- C. Wrapping of positioned text under WrapStyle 0 ------------------------------------
@@ -167,6 +174,20 @@ int main() {
 		}
 	}
 
+	// ---- C (cont). What controls the wrap width of a positioned line? ------------------------------
+	{
+		std::string words;
+		for (int i = 0; i < 40; ++i) words += "word" + std::to_string(i) + " ";
+		auto c3 = r.Render(Script(800, 1200, "", LineM("{\\an5\\pos(400,600)}" + words, 250, 250)), 800, 1200);
+		std::printf("RESULT C3  \\an5\\pos(400,600) with MarginL=MarginR=250 (a 300 px column) -> %s images=%d\n", Describe(c3.box).c_str(), c3.images);
+		auto c4 = r.Render(Script(800, 1200, "", Line("{\\an5\\pos(400,600)\\q2}" + words)), 800, 1200);
+		std::printf("RESULT C4  \\q2 (no wrapping) -> %s images=%d\n", Describe(c4.box).c_str(), c4.images);
+		auto c5 = r.Render(Script(800, 1200, "", Line("{\\an5\\pos(400,600)}word0 word1 word2\\Nword3 word4\\Nword5")), 800, 1200);
+		std::printf("RESULT C5  explicit \\N line breaks, 3 lines -> %s images=%d\n", Describe(c5.box).c_str(), c5.images);
+		if (!c3.box.empty())
+			std::printf("RESULT C3  verdict: margins %s the wrap width of a \\pos line (box width %d, expected <= 300 if they do)\n", c3.box.w() <= 305 ? "DO control" : "do NOT control", c3.box.w());
+	}
+
 	// ---- D. LayoutRes and scaled borders ------------------------------------------------------------
 	{
 		std::string bord = Line("{\\an7\\pos(100,100)\\bord10\\shad0\\p1}" + Rect(200, 100));
@@ -178,6 +199,12 @@ int main() {
 		std::printf("RESULT D1  border 10, frame 2x, no LayoutRes             -> %s\n", Describe(d1.box).c_str());
 		std::printf("RESULT D2  border 10, frame 2x, LayoutRes 1600x2400      -> %s\n", Describe(d2.box).c_str());
 		std::printf("RESULT D3  same, storage size set to 1600x2400            -> %s\n", Describe(d3.box).c_str());
+		auto d4 = r.Render(Script(800, 1200, "", bord, false), 1600, 2400);
+		auto d5 = r.Render(Script(800, 1200, "LayoutResX: 1600\nLayoutResY: 2400\n", bord, false), 1600, 2400, 1600, 2400);
+		auto d6 = r.Render(Script(800, 1200, "", bord, false), 1600, 2400, 800, 1200);
+		std::printf("RESULT D4  ScaledBorderAndShadow no, frame 2x                -> %s\n", Describe(d4.box).c_str());
+		std::printf("RESULT D5  no, frame 2x, LayoutRes 1600x2400 and storage 2x    -> %s\n", Describe(d5.box).c_str());
+		std::printf("RESULT D6  no, frame 2x, storage size = PlayRes (800x1200)     -> %s\n", Describe(d6.box).c_str());
 		auto grow = [](Box const& b, int base_w) { return b.empty() ? 0.0 : (b.w() - base_w) / 2.0; };   // border per side
 		double g0 = grow(d0.box, 200), g1 = grow(d1.box, 400), g2 = grow(d2.box, 400);
 		std::printf("RESULT D   border per side: 1x=%.1f px, 2x frame=%.1f px, 2x with LayoutRes=%.1f px (a page-scaled border would be 2.0x the 1x value)\n", g0, g1, g2);

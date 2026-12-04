@@ -44,6 +44,7 @@ jobs:
 
       - name: Render spike (libass placement and tall-strip timing)
         run: |
+          set -o pipefail
           meson compile -C build subbl-render-spike
           fc-list | head -5 || true
           build/subbl-render-spike | tee render-spike.txt
