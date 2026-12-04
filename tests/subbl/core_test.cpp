@@ -1,7 +1,10 @@
 // Subbl core tests: bubble numbering, page layout, TXT export. No wx, no gtest.
 #include "subbl/bubble.h"
+#include "subbl/json.h"
 #include "subbl/page_layout.h"
+#include "subbl/project.h"
 #include "subbl/txt_export.h"
+#include "subbl/zip.h"
 
 #include "ass_dialogue.h"
 #include "ass_file.h"
@@ -117,6 +120,168 @@ static void TestTxt() {
 	CHECK_EQ(ExportText(none), std::string(""));
 }
 
+static void TestJson() {
+	using namespace subbl::json;
+	std::string err;
+	auto v = Parse("{\"a\": [1, 2.5, -3e2, true, null, \"x\\u00e9\\ud83d\\ude00\\n\"], \"b\": {}}", err);
+	CHECK(v.has_value());
+	if (v) {
+		auto const* a = v->Find("a");
+		CHECK(a && a->AsArray().size() == 6);
+		CHECK_EQ(a->AsArray()[0].AsInt(), int64_t(1));
+		CHECK(a->AsArray()[1].AsDouble() == 2.5);
+		CHECK(a->AsArray()[2].AsDouble() == -300.0);
+		CHECK(a->AsArray()[3].AsBool());
+		CHECK(a->AsArray()[4].IsNull());
+		CHECK_EQ(a->AsArray()[5].AsString(), std::string("x\xC3\xA9\xF0\x9F\x98\x80\n"));
+		auto again = Parse(Dump(*v, 2), err);
+		CHECK(again && *again == *v);
+		auto compact = Parse(Dump(*v, -1), err);
+		CHECK(compact && *compact == *v);
+	}
+	CHECK(!Parse("{\"a\": 1} x", err));
+	CHECK(!Parse("[1, 2", err));
+	CHECK(!Parse("\"abc", err));
+	CHECK(!Parse("{\"a\" 1}", err));
+	CHECK(!Parse("\"\\ud83d\"", err));
+	CHECK(!Parse("01", err));
+	CHECK(!Parse(std::string(500, '['), err));
+	CHECK(Parse("\xEF\xBB\xBF[1]", err).has_value());
+	Value o;
+	o.Set("k", 1); o.Set("k", 2);
+	CHECK_EQ(o.AsObject().size(), size_t(1));
+	CHECK_EQ(o.Find("k")->AsInt(), int64_t(2));
+	CHECK_EQ(Dump(Value(Value::Object{}), -1), std::string("{}"));
+}
+
+static std::string Noise(size_t n) {
+	std::string s;
+	uint32_t x = 12345;
+	for (size_t i = 0; i < n; ++i) { x = x * 1664525u + 1013904223u; s += char(x >> 24); }
+	return s;
+}
+
+static void TestZip() {
+	using namespace subbl;
+	std::string err;
+	std::vector<ZipEntry> in = {
+		{"a.txt", std::string(100000, 'a')},
+		{"dir/empty", ""},
+		{"noise.bin", Noise(5000)},
+		{"na\xC3\xAFve.txt", "utf8 name"},
+	};
+	auto zip = WriteZip(in, err);
+	CHECK(zip.has_value());
+	if (!zip) return;
+	CHECK(zip->size() < 20000);   // the compressible entry really is deflated
+	auto zip2 = WriteZip(in, err);
+	CHECK(zip2 && *zip2 == *zip); // deterministic
+	auto out = ReadZip(*zip, err);
+	CHECK(out.has_value());
+	if (out) {
+		CHECK_EQ(out->size(), in.size());
+		for (size_t i = 0; i < in.size() && i < out->size(); ++i) {
+			CHECK((*out)[i].name == in[i].name);
+			CHECK((*out)[i].data == in[i].data);
+		}
+	}
+
+	CHECK(!WriteZip({{"../evil", "x"}}, err));
+	CHECK(!WriteZip({{"/abs", "x"}}, err));
+	CHECK(!WriteZip({{"", "x"}}, err));
+	CHECK(!WriteZip({{"d", "1"}, {"d", "2"}}, err));
+
+	CHECK(!ReadZip("", err));
+	CHECK(!ReadZip("this is not a zip file at all, just text", err));
+	CHECK(!ReadZip(zip->substr(0, zip->size() - 30), err));
+
+	// Flip a byte inside the stored noise entry: the CRC check must catch it
+	std::string bad = *zip;
+	size_t at = bad.find(in[2].data.substr(100, 40));
+	CHECK(at != std::string::npos);
+	if (at != std::string::npos) {
+		bad[at + 5] ^= 0x55;
+		CHECK(!ReadZip(bad, err));
+		CHECK(err.find("checksum") != std::string::npos);
+	}
+}
+
+static const char *kScriptWithExtras =
+	"[Script Info]\r\n; keep me\r\nScriptType: v4.00+\r\nPlayResX: 800\r\nPlayResY: 1200\r\nYCbCr Matrix: TV.709\r\nCustom Header: \xC3\xA9\r\n\r\n"
+	"[V4+ Styles]\r\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\r\n"
+	"Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,5,0,0,0,1\r\n\r\n"
+	"[Aegisub Extradata]\r\nData: 1,k,v\r\n\r\n"
+	"[Events]\r\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\n"
+	"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5}Hello\r\n";
+
+static void TestProject() {
+	using namespace subbl;
+	std::string err;
+
+	Project p;
+	p.script = kScriptWithExtras;
+	p.pages = {{"001.png", "pages/001.png", true, 800, 1200, 0},
+	           {"002.png", "C:/comic/002.png", false, 800, 3000, 1},
+	           {"003.png", "C:/comic/003.png", false, 800, 2000, 1}};
+	p.chapters = {{0, "Intro"}, {2, "Chapter \"2\""}};
+	p.editor = {1.75, false, true, 4};
+	p.files = {{"pages/001.png", Noise(3000)}, {"thumbs/001.png", Noise(200)}};
+	p.extra.Set("future_key", json::Value("kept"));
+
+	auto bytes = SaveProject(p, err);
+	CHECK(bytes.has_value());
+	if (!bytes) { std::fprintf(stderr, "save error: %s\n", err.c_str()); return; }
+	auto q = LoadProject(*bytes, err);
+	CHECK(q.has_value());
+	if (!q) { std::fprintf(stderr, "load error: %s\n", err.c_str()); return; }
+
+	CHECK(q->script == kScriptWithExtras);   // byte for byte: CRLF, unknown header, extradata, YCbCr Matrix
+	CHECK_EQ(q->pages.size(), size_t(3));
+	CHECK(q->pages[1].source == "C:/comic/002.png" && !q->pages[1].embedded && q->pages[1].strip == 1);
+	CHECK_EQ(q->pages[2].height, 2000);
+	CHECK_EQ(q->chapters.size(), size_t(2));
+	CHECK(q->chapters[1].title == "Chapter \"2\"" && q->chapters[1].page == 2);
+	CHECK(q->editor.zoom == 1.75 && !q->editor.number_boxes && q->editor.linked_move && q->editor.selected_line == 4);
+	CHECK(q->files.size() == 2 && q->FindFile("pages/001.png") && q->FindFile("pages/001.png")->data == p.files[0].data);
+	CHECK(q->extra.Find("future_key") && q->extra.Find("future_key")->AsString() == "kept");
+	CHECK_EQ(q->Layout().TotalHeight(), 6200LL);
+	CHECK(!q->Layout().SharedWidth() == false);
+
+	// A second save of the loaded project gives the same bytes
+	auto again = SaveProject(*q, err);
+	CHECK(again && *again == *bytes);
+
+	// The stored script feeds the core directly
+	AssFile ass;
+	Load(ass, q->script);
+	CHECK_EQ(subbl::ExportText(ass), std::string("Hello\n"));
+
+	// Save-time validation
+	Project bad = p;
+	bad.files.clear();
+	CHECK(!SaveProject(bad, err) && err.find("missing") != std::string::npos);
+	bad = p; bad.pages[0].width = 0;
+	CHECK(!SaveProject(bad, err));
+	bad = p; bad.chapters.push_back({9, "far"});
+	CHECK(!SaveProject(bad, err));
+	bad = p; bad.files.push_back({"script.ass", "x"});
+	CHECK(!SaveProject(bad, err));
+
+	// Load-time validation
+	auto no_script = WriteZip({{"project.json", "{\"version\":1}"}}, err);
+	CHECK(no_script && !LoadProject(*no_script, err) && err.find("script.ass") != std::string::npos);
+	auto no_json = WriteZip({{"script.ass", "x"}}, err);
+	CHECK(no_json && !LoadProject(*no_json, err) && err.find("project.json") != std::string::npos);
+	auto bad_json = WriteZip({{"script.ass", "x"}, {"project.json", "{oops"}}, err);
+	CHECK(bad_json && !LoadProject(*bad_json, err));
+	auto future = WriteZip({{"script.ass", "x"}, {"project.json", "{\"version\":2}"}}, err);
+	CHECK(future && !LoadProject(*future, err) && err.find("version") != std::string::npos);
+	auto minimal = WriteZip({{"script.ass", "x"}, {"project.json", "{\"version\":1}"}}, err);
+	auto m = minimal ? LoadProject(*minimal, err) : std::nullopt;
+	CHECK(m && m->pages.empty() && m->editor.number_boxes && m->editor.zoom == 1.0);
+	CHECK(!LoadProject("garbage", err));
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -124,6 +289,9 @@ int main() {
 	TestNumbering();
 	TestLayout();
 	TestTxt();
+	TestJson();
+	TestZip();
+	TestProject();
 	if (failures) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
 	std::puts("subbl-core-test: all checks passed");
 	return 0;
