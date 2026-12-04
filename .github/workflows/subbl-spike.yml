@@ -118,3 +118,38 @@ jobs:
             closure-report.txt
             compile-without-wx.txt
             build/meson-logs/testlog.txt
+
+  windows-qt:
+    name: Windows Qt shell (downloadable zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          arch: win64_msvc2022_64
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S src/subbl_qt -B build-qt -A x64
+          cmake --build build-qt --config Release
+
+      - name: Bundle Qt with the executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force subbl-win | Out-Null
+          Copy-Item build-qt/Release/subbl.exe subbl-win/
+          windeployqt --release --no-translations subbl-win/subbl.exe
+          # Start and close check: the app must stay up for 3 seconds.
+          $p = Start-Process subbl-win/subbl.exe -PassThru
+          Start-Sleep -Seconds 3
+          if ($p.HasExited) { throw "subbl.exe exited early with code $($p.ExitCode)" }
+          Stop-Process $p
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subbl-windows-qt-shell
+          path: subbl-win
