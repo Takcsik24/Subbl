@@ -30,3 +30,4 @@ option('build_osx_bundle', type: 'boolean', value: false, description: 'Package 
 option('macos_deployment_target', type: 'string', value: '13.0', description: 'Minimum supported macOS version')
 
 option('tests', type: 'boolean', value: true, description: 'Build tests')
+option('subbl_qt', type: 'feature', value: 'auto', description: 'Build the Qt 6 Subbl application and its tests')

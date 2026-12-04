@@ -640,6 +640,22 @@ subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_
                                 dependencies: [libass_dep],
                                 build_by_default: false)
 
+# Qt 6 Subbl application (phase 3). Optional: wx builds do not need Qt.
+qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
+                     required: get_option('subbl_qt'), version: '>=6.4')
+if qt6_dep.found()
+    qt6 = import('qt6')
+    subbl_qt_src = files('src/subbl_qt/main_window.cpp')
+    subbl_qt_lib = static_library('subbl_qt', subbl_qt_src,
+                                  dependencies: qt6_dep, build_by_default: false)
+    executable('subbl', files('src/subbl_qt/main.cpp'),
+               link_with: subbl_qt_lib, dependencies: qt6_dep,
+               build_by_default: false, gui_app: true)
+    subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'])
+    executable('subbl-qt-test', files('tests/subbl/qt_shell_test.cpp'), subbl_qt_test_moc,
+               link_with: subbl_qt_lib, dependencies: qt6_dep, build_by_default: false)
+endif
+
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,
                      c_args: aegisub_defines,
                      cpp_args: aegisub_defines,
