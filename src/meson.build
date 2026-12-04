@@ -130,6 +130,8 @@ aegisub_src = files(
     'subtitle_format_transtation.cpp',
     'subtitle_format_ttxt.cpp',
     'subtitle_format_txt.cpp',
+    'subbl/bubble.cpp',
+    'subbl/txt_export.cpp',
     'subtitles_provider.cpp',
     'subtitles_provider_libass.cpp',
     'text_file_reader.cpp',

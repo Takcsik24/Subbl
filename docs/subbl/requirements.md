@@ -131,7 +131,7 @@ No timecodes exist, so animated tags have no meaning.
 - **Decision:** Export as TXT is a `SubtitleFormat` (`.txt`), not a filter. In Aegisub, filters only transform the ASS file and the output format is chosen by file extension through `SubtitleFormat`, so a TXT writer fits there. The Export dialog offers it as a format option (for example an Output format dropdown with ASS and TXT); when TXT is chosen, the filters that only make sense for ASS output (Clean Tags, Fix Styles) are skipped and the Text encoding dropdown still applies.
 - TXT content: only text lines (layer 1 with a serial number), ordered by serial number, one empty line between them; plain subtitle lines not exported.
 - Override tags removed; `\N` and `\n` become a space, so one bubble's text is one line; commented lines skipped.
-- Encoding: all Aegisub encodings plus an extra entry, Unicode (UTF-8 with BOM), the default. The choice is saved in settings and applies to ASS and TXT output. Line-ending choice is a possible addition.
+- Encoding: all Aegisub encodings, with `Unicode (UTF-8)` as the default. Checked in the code (`TextFileWriter`): Aegisub already writes a UTF-8 byte-order mark for every output, so `Unicode (UTF-8)` is already UTF-8 with BOM and no extra "with BOM" entry is needed (it would duplicate the default). If a UTF-8 file without BOM is wanted, that would be the new entry, for example `Unicode (UTF-8, no BOM)`; not added yet. The choice is saved in settings and applies to ASS and TXT output. Line-ending choice is a possible addition.
 - Purpose: raw text in order for use in a standard image editor.
 
 ## 13. Preferences
