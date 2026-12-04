@@ -21,10 +21,7 @@
 #include "ass_info.h"
 #include "ass_style.h"
 #include "ass_style_storage.h"
-#include "async_video_provider.h"
 #include "options.h"
-#include "project.h"
-#include "include/aegisub/context.h"
 
 #include <algorithm>
 #include <boost/algorithm/string/case_conv.hpp>
@@ -163,12 +160,12 @@ void AssFile::GetLayoutResolution(int &lw, int &lh) const {
 	lh = GetScriptInfoAsInt("LayoutResY");
 }
 
-void AssFile::GetEffectiveLayoutResolution(agi::Context *c, int &lw, int &lh) const {
+void AssFile::GetEffectiveLayoutResolution(std::optional<std::pair<int, int>> display_size, int &lw, int &lh) const {
 	GetLayoutResolution(lw, lh);
 	if (lw == 0 || lh == 0) {
-		if (c->project->VideoProvider()) {
-			lw = c->project->VideoProvider()->GetWidth();
-			lh = c->project->VideoProvider()->GetHeight();
+		if (display_size) {
+			lw = display_size->first;
+			lh = display_size->second;
 		} else {
 			GetResolution(lw, lh);
 		}

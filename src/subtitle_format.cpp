@@ -36,8 +36,7 @@
 
 #include "ass_dialogue.h"
 #include "ass_file.h"
-#include "compat.h"
-#include "format.h"
+#include "host_hooks.h"
 #include "subtitle_format_ass.h"
 #include "subtitle_format_ebu3264.h"
 #include "subtitle_format_encore.h"
@@ -49,6 +48,7 @@
 #include "subtitle_format_ttxt.h"
 #include "subtitle_format_txt.h"
 
+#include <libaegisub/format.h>
 #include <libaegisub/fs.h>
 #include <libaegisub/vfr.h>
 #include <libaegisub/string.h>
@@ -56,7 +56,6 @@
 
 #include <algorithm>
 #include <boost/algorithm/string/replace.hpp>
-#include <wx/choicdlg.h>
 
 namespace {
 	std::vector<std::unique_ptr<SubtitleFormat>> formats;
@@ -93,38 +92,35 @@ bool SubtitleFormat::CanSave(const AssFile *subs) const {
 }
 
 agi::vfr::Framerate SubtitleFormat::AskForFPS(bool allow_vfr, bool show_smpte, agi::vfr::Framerate const& fps) {
-	wxArrayString choices;
+	std::vector<std::string> choices;
 
 	bool vidLoaded = false;
 	if (fps.IsLoaded()) {
 		vidLoaded = true;
 		if (!fps.IsVFR())
-			choices.Add(fmt_tl("From video (%g)", fps.FPS()));
+			choices.push_back(agi::format(subbl::translate("From video (%g)").c_str(), fps.FPS()));
 		else if (allow_vfr)
-			choices.Add(_("From video (VFR)"));
+			choices.push_back(subbl::translate("From video (VFR)"));
 		else
 			vidLoaded = false;
 	}
 
 	// Standard FPS values
-	choices.Add(_("15.000 FPS"));
-	choices.Add(_("23.976 FPS (Decimated NTSC)"));
-	choices.Add(_("24.000 FPS (FILM)"));
-	choices.Add(_("25.000 FPS (PAL)"));
-	choices.Add(_("29.970 FPS (NTSC)"));
+	choices.push_back(subbl::translate("15.000 FPS"));
+	choices.push_back(subbl::translate("23.976 FPS (Decimated NTSC)"));
+	choices.push_back(subbl::translate("24.000 FPS (FILM)"));
+	choices.push_back(subbl::translate("25.000 FPS (PAL)"));
+	choices.push_back(subbl::translate("29.970 FPS (NTSC)"));
 	if (show_smpte)
-		choices.Add(_("29.970 FPS (NTSC with SMPTE dropframe)"));
-	choices.Add(_("30.000 FPS"));
-	choices.Add(_("50.000 FPS (PAL x2)"));
-	choices.Add(_("59.940 FPS (NTSC x2)"));
-	choices.Add(_("60.000 FPS"));
-	choices.Add(_("119.880 FPS (NTSC x4)"));
-	choices.Add(_("120.000 FPS"));
+		choices.push_back(subbl::translate("29.970 FPS (NTSC with SMPTE dropframe)"));
+	choices.push_back(subbl::translate("30.000 FPS"));
+	choices.push_back(subbl::translate("50.000 FPS (PAL x2)"));
+	choices.push_back(subbl::translate("59.940 FPS (NTSC x2)"));
+	choices.push_back(subbl::translate("60.000 FPS"));
+	choices.push_back(subbl::translate("119.880 FPS (NTSC x4)"));
+	choices.push_back(subbl::translate("120.000 FPS"));
 
-	bool was_busy = wxIsBusy();
-	if (was_busy) wxEndBusyCursor();
-	int choice = wxGetSingleChoiceIndex(_("Please choose the appropriate FPS for the subtitles:"), _("FPS"), choices);
-	if (was_busy) wxBeginBusyCursor();
+	int choice = subbl::choose_from_list(subbl::translate("Please choose the appropriate FPS for the subtitles:"), subbl::translate("FPS"), choices);
 
 	using agi::vfr::Framerate;
 	if (choice == -1)
@@ -151,7 +147,7 @@ agi::vfr::Framerate SubtitleFormat::AskForFPS(bool allow_vfr, bool show_smpte, a
 		case 10: return Framerate(120000, 1001); break;
 		case 11: return Framerate(120, 1);       break;
 	}
-	throw agi::InternalError("Out of bounds result from wxGetSingleChoiceIndex?");
+	throw agi::InternalError("Out of bounds result from choose_from_list?");
 }
 
 void SubtitleFormat::StripTags(AssFile &file) {
@@ -315,5 +311,5 @@ std::string SubtitleFormat::GetWildcards(int mode) {
 		agi::AppendJoin(final, ";", cur);
 	}
 
-	return agi::Str(from_wx(_("All Supported Formats")), " (", agi::Join(",", all), ")|", agi::Join(";", all), final);
+	return agi::Str(subbl::translate("All Supported Formats"), " (", agi::Join(",", all), ")|", agi::Join(";", all), final);
 }

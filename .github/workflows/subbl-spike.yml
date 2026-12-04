@@ -1,0 +1,97 @@
+name: Subbl headless spike
+
+# Experimental. Runs only on the spike branch or by hand. Not part of Aegisub's own CI (ci.yml).
+on:
+  push:
+    branches: [ claude/headless-spike ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Baseline Aegisub build and include closure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (same package list as ci.yml, Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build build-essential libx11-dev libfreetype6-dev pkg-config libfontconfig1-dev libass-dev libasound2-dev libffms2-dev intltool libboost-all-dev libhunspell-dev libcurl4-openssl-dev libuchardet-dev libgtest-dev libgmock-dev libwxgtk3.2-dev libportal-gtk3-dev meson
+          sudo apt-get install -y lua5.1 liblua5.1-0-dev luarocks
+          sudo luarocks --lua-version=5.1 install busted
+
+      - name: Configure
+        run: meson setup build -Db_pch=false -Dbuildtype=debugoptimized
+
+      - name: Build
+        run: meson compile -C build
+
+      - name: Aegisub test suite (baseline)
+        run: meson test -C build --verbose --suite Aegisub
+
+      - name: Build the headless Lua host (subbl-lua)
+        if: always()
+        run: meson compile -C build subbl-lua
+
+      - name: Headless Lua host smoke test
+        run: |
+          set -e
+          T=docs/subbl/spike-headless/test
+          INC=automation/include
+          mkdir -p out
+          build/subbl-lua --list $T/macros.lua $INC
+          build/subbl-lua $T/sample.ass $T/macros.lua Uppercase out/upper.ass $INC
+          cat out/upper.ass
+          grep -q "HELLO WORLD" out/upper.ass
+          grep -qF 'SECOND\NLINE' out/upper.ass
+          grep -q "^Style: Default" out/upper.ass
+          build/subbl-lua $T/sample.ass $T/macros.lua Probe out/probe.ass $INC
+          grep -q "probe|nil|nil|nil|sample.ass|2sel|" out/probe.ass
+          echo "--- no wx at runtime or in symbols"
+          if ldd build/subbl-lua | grep -i wx; then echo "links wx"; exit 1; fi
+          echo "wx symbols in binary: $(nm -C build/subbl-lua | grep -c ' wx')"
+
+      - name: Backtrace if the smoke test crashed
+        if: failure()
+        run: |
+          sudo apt-get install -y gdb >/dev/null 2>&1 || true
+          T=docs/subbl/spike-headless/test
+          mkdir -p out
+          gdb -batch -ex run -ex bt --args build/subbl-lua $T/sample.ass $T/macros.lua Uppercase out/upper.ass automation/include 2>&1 | tail -40 || true
+
+      - name: Include closure report
+        if: always()
+        run: |
+          python3 -I docs/subbl/spike-headless/closure.py "$PWD" \
+            src/ass_dialogue.cpp src/ass_parser.cpp src/ass_override.cpp src/ass_file.cpp \
+            src/subtitle_format_ass.cpp src/subtitle_format_txt.cpp \
+            src/subtitles_provider_libass.cpp \
+            src/auto4_lua_assfile.cpp src/auto4_base.cpp src/auto4_lua.cpp \
+            | tee closure-report.txt
+
+      - name: Compile core candidates without wxWidgets flags
+        if: always()
+        run: |
+          python3 -I docs/subbl/spike-headless/compile_without_wx.py build \
+            src/ass_attachment.cpp src/ass_dialogue.cpp src/ass_entry.cpp src/ass_file.cpp \
+            src/ass_karaoke.cpp src/ass_override.cpp src/ass_parser.cpp src/ass_style.cpp \
+            src/ass_style_storage.cpp src/subtitle_format.cpp src/subtitle_format_ass.cpp \
+            src/subtitle_format_ssa.cpp src/subtitle_format_txt.cpp src/subtitles_provider.cpp \
+            src/subtitles_provider_libass.cpp src/auto4_base.cpp src/auto4_lua.cpp \
+            src/auto4_lua_assfile.cpp \
+            libaegisub/ass/dialogue_parser.cpp libaegisub/common/charset_conv.cpp \
+            libaegisub/common/fs.cpp libaegisub/common/option.cpp libaegisub/common/path.cpp \
+            libaegisub/lua/modules.cpp libaegisub/lua/utils.cpp \
+            | tee compile-without-wx.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike-reports
+          path: |
+            closure-report.txt
+            compile-without-wx.txt
+            build/meson-logs/testlog.txt

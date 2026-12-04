@@ -577,4 +577,6 @@ namespace Automation4 {
 			}
 		}
 	}
+
+	int LuaDialogControl::GetSizerFlags() const { return wxEXPAND; }
 }
