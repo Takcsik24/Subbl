@@ -6,12 +6,21 @@
 #include "ass_dialogue.h"
 #include "ass_file.h"
 #include "ass_parser.h"
+#include "options.h"
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
 
 #include <cstdio>
 #include <sstream>
+
+// Application globals declared in options.h; nothing in the core reads options.
+namespace config {
+	agi::Options *opt = nullptr;
+	agi::MRUManager *mru = nullptr;
+	agi::Path *path = nullptr;
+	Automation4::AutoloadScriptManager *global_scripts = nullptr;
+}
 
 static int failures = 0;
 #define CHECK(cond) do { if (!(cond)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); ++failures; } } while (0)
