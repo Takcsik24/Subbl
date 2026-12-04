@@ -163,18 +163,22 @@ jobs:
           Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
           meson compile -C build subbl subbl-qt-test
 
-      - name: Bundle Qt with the executable and test it
+      - name: Run the Qt tests (own folder, so Qt6Test.dll is deployed too)
+        run: |
+          New-Item -ItemType Directory -Force subbl-test | Out-Null
+          Copy-Item build/subbl-qt-test.exe subbl-test/
+          windeployqt --release --no-translations subbl-test/subbl-qt-test.exe
+          $env:QT_QPA_PLATFORM = "offscreen"
+          & subbl-test/subbl-qt-test.exe -v1 2>&1 | Out-String -Stream | Write-Host
+          Write-Host "exit code: $LASTEXITCODE"
+          if ($LASTEXITCODE -ne 0) { throw "Qt tests failed ($LASTEXITCODE)" }
+
+      - name: Bundle Qt with the executable and check it starts
         run: |
           New-Item -ItemType Directory -Force subbl-win | Out-Null
           Copy-Item build/subbl.exe subbl-win/
-          Copy-Item build/subbl-qt-test.exe subbl-win/
           windeployqt --release --no-translations subbl-win/subbl.exe
-          $env:QT_QPA_PLATFORM = "offscreen"
-          & subbl-win/subbl-qt-test.exe -v1
-          if ($LASTEXITCODE -ne 0) { throw "Qt tests failed" }
-          Remove-Item subbl-win/subbl-qt-test.exe
           # Start and close check: the app must stay up for 3 seconds.
-          $env:QT_QPA_PLATFORM = ""
           $p = Start-Process subbl-win/subbl.exe -PassThru
           Start-Sleep -Seconds 3
           if ($p.HasExited) { throw "subbl.exe exited early with code $($p.ExitCode)" }
