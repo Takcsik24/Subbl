@@ -636,6 +636,10 @@ subbl_core_test = executable('subbl-core-test', subbl_core_test_src, version_h, 
                              build_by_default: false,
                              dependencies: subbl_lua_deps)
 
+subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_spike.cpp'),
+                                dependencies: [libass_dep],
+                                build_by_default: false)
+
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,
                      c_args: aegisub_defines,
                      cpp_args: aegisub_defines,
