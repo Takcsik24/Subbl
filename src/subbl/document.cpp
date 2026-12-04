@@ -207,6 +207,8 @@ void Document::Commit(std::string description, DocumentChange::Kind kind, std::v
 	if (was_modified != IsModified()) Notify({DocumentChange::Kind::Saved, {}});
 }
 
+bool Document::CanRedo() const { return current_ + 1 < states_.size(); }
+
 std::string Document::UndoDescription() const { return CanUndo() ? states_[current_].description : std::string(); }
 std::string Document::RedoDescription() const { return CanRedo() ? states_[current_ + 1].description : std::string(); }
 

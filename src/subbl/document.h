@@ -76,7 +76,7 @@ public:
 	void Commit(std::string description, DocumentChange::Kind kind = DocumentChange::Kind::Everything,
 	            std::vector<int> rows = {}, std::string const& coalesce_id = {});
 	bool CanUndo() const { return current_ > 0; }
-	bool CanRedo() const { return current_ + 1 < states_.size(); }
+	bool CanRedo() const;
 	std::string UndoDescription() const;   ///< what Undo would undo, empty when nothing
 	std::string RedoDescription() const;
 	void Undo();
