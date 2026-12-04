@@ -652,6 +652,8 @@ if qt6_dep.found()
     )
     subbl_qt_deps = subbl_core_deps + [qt6_dep]
     subbl_qt_args = aegisub_defines + ['-DQT_NO_KEYWORDS']
+    # A Windows GUI app starts at WinMain; keep main() as the entry point so Qt needs no qtmain helper.
+    subbl_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
     subbl_qt_lib = static_library('subbl_qt', subbl_qt_src,
                                   version_h, aegisub_order_dep,
                                   c_args: aegisub_defines,
@@ -664,6 +666,7 @@ if qt6_dep.found()
                link_with: [subbl_qt_lib, subbl_core, libaegisub],
                include_directories: subbl_core_inc,
                dependencies: subbl_qt_deps,
+               link_args: subbl_qt_link_args,
                build_by_default: false, gui_app: true)
     qt6 = import('qt6')
     subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'])
