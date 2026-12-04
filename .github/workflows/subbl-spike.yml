@@ -3,7 +3,7 @@ name: Subbl headless spike
 # Experimental. Runs only on the spike branch or by hand. Not part of Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ claude/headless-spike ]
+    branches: [ claude/headless-spike, claude/subbl-core ]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,12 @@ jobs:
       - name: Build the headless Lua host (subbl-lua)
         if: always()
         run: meson compile -C build subbl-lua
+
+      - name: Build and run the Subbl core tests (subbl-core-test)
+        run: |
+          meson compile -C build subbl-core-test
+          build/subbl-core-test
+          if ldd build/subbl-core-test | grep -i wx; then echo "links wx"; exit 1; fi
 
       - name: Headless Lua host smoke test
         run: |

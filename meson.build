@@ -607,6 +607,31 @@ subbl_lua = executable('subbl-lua', subbl_lua_src, version_h, aegisub_order_dep,
                        build_by_default: false,
                        dependencies: subbl_lua_deps)
 
+subbl_core_test_src = files(
+    'tests/subbl/core_test.cpp',
+    'src/subbl/bubble.cpp',
+    'src/subbl/page_layout.cpp',
+    'src/subbl/txt_export.cpp',
+    'src/ass_attachment.cpp',
+    'src/ass_dialogue.cpp',
+    'src/ass_entry.cpp',
+    'src/ass_file.cpp',
+    'src/ass_karaoke.cpp',
+    'src/ass_override.cpp',
+    'src/ass_parser.cpp',
+    'src/ass_style.cpp',
+    'src/ass_style_storage.cpp',
+    'src/utils_core.cpp',
+    'src/version.cpp',
+)
+subbl_core_test = executable('subbl-core-test', subbl_core_test_src, version_h, aegisub_order_dep,
+                             c_args: aegisub_defines,
+                             cpp_args: aegisub_defines,
+                             link_with: libaegisub,
+                             include_directories: [libaegisub_inc, version_inc, include_directories('src')],
+                             build_by_default: false,
+                             dependencies: subbl_lua_deps)
+
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,
                      c_args: aegisub_defines,
                      cpp_args: aegisub_defines,
