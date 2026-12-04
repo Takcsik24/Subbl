@@ -42,7 +42,7 @@ Licence: check LICENCE and each source file before copying code; check Qt PDF an
 
 ## 5. Pages, images and strips
 
-- **Per-page resolution:** each page stores its real pixel size and is rendered at that size; layout resolution (`LayoutResX/Y`) is set to match when rendering (*verify* in libass tests). Scripts still see one script resolution.
+- **Per-page resolution:** each page stores its real pixel size and is rendered at that size. Measured in the render spike (`spike-render/RESULTS.md`): a page whose aspect differs from the script's PlayRes is stretched, so each render uses a copy of the script header with `PlayResX` unchanged and `PlayResY = PlayResX * page_height / page_width`, and the page size as frame size. `LayoutResX/Y` is not needed (no effect in libass 0.17.4). Scripts still see one script resolution; only the render copy changes.
 - If all pages share a width, a shared `PlayResX` with per-page height is preferred. If widths differ, warn that position-based scripts may be inaccurate on some pages.
 - **Hidden time slots:** page N covers a fixed slot (for example N to N+1 s); all lines on a page share it. Keeps the file valid ASS and scripts working. Times are never shown in the UI.
 - **Webtoon and long strips (method A with C):** a strip is stitched into one tall page; the screen scrolls continuously over stacked pages and strips with no gaps; the seek slider maps to scroll position with markers at page, strip or chapter boundaries; selecting a grid line scrolls to its position.
@@ -154,9 +154,9 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 ## 15. Risks and items to verify
 
 1. Refactoring needed to separate the ASS model and automation host from wxWidgets (see aegisub-review.md).
-2. libass handling of `\an7` drawings not starting at the origin, outline thickness under scaling, `LayoutRes` use.
-3. Wrapping width of positioned `\an5` lines under `WrapStyle: 0`.
-4. Performance and memory of very tall strips with blur and clip.
+2. libass handling of `\an7` drawings not starting at the origin, outline thickness under scaling, `LayoutRes` use. *Resolved by the render spike:* drawings keep their offset from `\pos`, so shapes must be normalised to start at 0,0; `LayoutRes` has no effect; borders scale with the page when `ScaledBorderAndShadow: yes`.
+3. Wrapping width of positioned `\an5` lines under `WrapStyle: 0`. *Mostly resolved:* `\pos` does not narrow the wrap width, per-line margins do; asymmetric margins for off-centre bubbles still to verify.
+4. Performance and memory of very tall strips with blur and clip. *Rendering is not the problem (about 6 ms for a 800 x 20000 strip); decoding and drawing very tall images on the Qt side still to measure.*
 5. Scripts that read or write times on a page-slot timeline.
 6. Scripts that assume a single `PlayRes` when pages differ.
 7. Whether target users' scripts use the Effect field.
