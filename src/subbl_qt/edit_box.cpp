@@ -1,0 +1,30 @@
+#include "edit_box.h"
+
+#include <QKeyEvent>
+#include <QMimeData>
+
+namespace subbl_qt {
+
+void EditBox::keyPressEvent(QKeyEvent *event) {
+	const int key = event->key();
+	if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+		const auto mods = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
+		if (mods == Qt::ShiftModifier) insertPlainText(QStringLiteral("\\N"));
+		else if (mods == Qt::ControlModifier) insertPlainText(QStringLiteral("\\n"));
+		else if (mods == 0 && on_commit) on_commit();
+		event->accept();
+		return;
+	}
+	QPlainTextEdit::keyPressEvent(event);
+}
+
+void EditBox::insertFromMimeData(const QMimeData *source) {
+	// Pasted line breaks become \N so the text stays one ASS line.
+	QString text = source->text();
+	text.replace(QStringLiteral("\r\n"), QStringLiteral("\\N"));
+	text.replace('\n', QStringLiteral("\\N"));
+	text.replace('\r', QStringLiteral("\\N"));
+	insertPlainText(text);
+}
+
+}

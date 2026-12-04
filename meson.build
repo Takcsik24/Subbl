@@ -644,16 +644,34 @@ subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_
 qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
                      required: get_option('subbl_qt'), version: '>=6.4')
 if qt6_dep.found()
-    qt6 = import('qt6')
-    subbl_qt_src = files('src/subbl_qt/main_window.cpp')
+    subbl_qt_src = files(
+        'src/subbl_qt/core_init.cpp',
+        'src/subbl_qt/document_model.cpp',
+        'src/subbl_qt/edit_box.cpp',
+        'src/subbl_qt/main_window.cpp',
+    )
+    subbl_qt_deps = subbl_core_deps + [qt6_dep]
+    subbl_qt_args = aegisub_defines + ['-DQT_NO_KEYWORDS']
     subbl_qt_lib = static_library('subbl_qt', subbl_qt_src,
-                                  dependencies: qt6_dep, build_by_default: false)
+                                  version_h, aegisub_order_dep,
+                                  c_args: aegisub_defines,
+                                  cpp_args: subbl_qt_args,
+                                  include_directories: subbl_core_inc,
+                                  dependencies: subbl_qt_deps,
+                                  build_by_default: false)
     executable('subbl', files('src/subbl_qt/main.cpp'),
-               link_with: subbl_qt_lib, dependencies: qt6_dep,
+               cpp_args: subbl_qt_args,
+               link_with: [subbl_qt_lib, subbl_core, libaegisub],
+               include_directories: subbl_core_inc,
+               dependencies: subbl_qt_deps,
                build_by_default: false, gui_app: true)
+    qt6 = import('qt6')
     subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'])
     executable('subbl-qt-test', files('tests/subbl/qt_shell_test.cpp'), subbl_qt_test_moc,
-               link_with: subbl_qt_lib, dependencies: qt6_dep, build_by_default: false)
+               cpp_args: aegisub_defines,
+               link_with: [subbl_qt_lib, subbl_core, libaegisub],
+               include_directories: subbl_core_inc,
+               dependencies: subbl_qt_deps, build_by_default: false)
 endif
 
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,
