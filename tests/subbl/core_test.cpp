@@ -226,7 +226,7 @@ static void TestProject() {
 	p.chapters = {{0, "Intro"}, {2, "Chapter \"2\""}};
 	p.editor = {1.75, false, true, 4};
 	p.files = {{"pages/001.png", Noise(3000)}, {"thumbs/001.png", Noise(200)}};
-	p.extra.Set("future_key", json::Value("kept"));
+	p.extra.Set("future_key", subbl::json::Value("kept"));
 
 	auto bytes = SaveProject(p, err);
 	CHECK(bytes.has_value());
