@@ -609,6 +609,7 @@ subbl_lua = executable('subbl-lua', subbl_lua_src, version_h, aegisub_order_dep,
 
 subbl_core_test_src = files(
     'tests/subbl/core_test.cpp',
+    'src/subbl/ass_io.cpp',
     'src/subbl/bubble.cpp',
     'src/subbl/json.cpp',
     'src/subbl/project.cpp',
