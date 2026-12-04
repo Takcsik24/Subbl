@@ -81,7 +81,7 @@ public:
 	std::string RedoDescription() const;
 	void Undo();
 	void Redo();
-	bool IsModified() const { return current_ != saved_index_; }
+	bool IsModified() const { return static_cast<long long>(current_) != saved_index_; }
 
 	// ---- Editing helpers (each one commits) ----
 	void SetLineText(int row, std::string const& text, std::string const& coalesce_id = {});

@@ -1,5 +1,6 @@
 #include "main_window.h"
 
+#include "ass_dialogue.h"
 #include "document_model.h"
 #include "edit_box.h"
 #include "i18n.h"

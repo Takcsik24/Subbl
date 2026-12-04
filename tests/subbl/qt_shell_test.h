@@ -1,5 +1,6 @@
 // Offscreen layout and menu checks for the Qt shell.
 #pragma once
+#include "ass_dialogue.h"
 #include "../../src/subbl_qt/core_init.h"
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/main_window.h"
