@@ -33,7 +33,10 @@ static void Load(AssFile &ass, std::string const& text) {
 	AssParser parser(&ass, 1);
 	std::istringstream in(text);
 	std::string line;
-	while (std::getline(in, line)) parser.AddLine(line);
+	while (std::getline(in, line)) {
+		if (!line.empty() && line.back() == '\r') line.pop_back();   // same as the real reader
+		parser.AddLine(line);
+	}
 }
 
 static const char *kHeader =
