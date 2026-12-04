@@ -168,10 +168,11 @@ jobs:
           New-Item -ItemType Directory -Force subbl-test | Out-Null
           Copy-Item build/subbl-qt-test.exe subbl-test/
           windeployqt --release --no-translations subbl-test/subbl-qt-test.exe
-          $env:QT_QPA_PLATFORM = "offscreen"
-          & subbl-test/subbl-qt-test.exe -v1 2>&1 | Out-String -Stream | Write-Host
-          Write-Host "exit code: $LASTEXITCODE"
-          if ($LASTEXITCODE -ne 0) { throw "Qt tests failed ($LASTEXITCODE)" }
+          # windeployqt ships only the Windows platform plugin, so run on the runner's desktop.
+          $proc = Start-Process subbl-test/subbl-qt-test.exe -ArgumentList '-v1' -Wait -PassThru -RedirectStandardOutput test-out.txt -RedirectStandardError test-err.txt
+          Get-Content test-out.txt, test-err.txt | Write-Host
+          Write-Host "exit code: $($proc.ExitCode)"
+          if ($proc.ExitCode -ne 0) { throw "Qt tests failed ($($proc.ExitCode))" }
 
       - name: Bundle Qt with the executable and check it starts
         run: |
