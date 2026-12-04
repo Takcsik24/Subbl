@@ -2,10 +2,15 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 class AssFile;
 
 namespace subbl {
+
+/// The entries of the TXT output, in output order: one string per exported text line, with tags
+/// removed and line breaks turned into spaces. See ExportText for the selection rules.
+std::vector<std::string> ExportTextEntries(AssFile const& ass);
 
 /// Text for the TXT output format: only non-comment lines on layer 1 whose Effect is "text N",
 /// ordered by N (stable for equal numbers), override tags removed, line breaks (\N, \n) turned

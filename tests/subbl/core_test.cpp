@@ -120,9 +120,14 @@ static void TestTxt() {
 		"Dialogue: 2,0:00:00.00,0:00:01.00,Default,,0,0,0,text 4,wrong layer\n");
 	CHECK_EQ(ExportText(ass), std::string("First line two three\n\nSecond bubble\n"));
 
+	auto entries = ExportTextEntries(ass);
+	CHECK_EQ(entries.size(), size_t(2));
+	CHECK(entries.size() == 2 && entries[0] == "First line two three" && entries[1] == "Second bubble");
+
 	AssFile none;
 	Load(none, kHeader);
 	CHECK_EQ(ExportText(none), std::string(""));
+	CHECK(ExportTextEntries(none).empty());
 }
 
 static void TestJson() {

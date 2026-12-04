@@ -39,6 +39,7 @@
 #include "host_hooks.h"
 #include "options.h"
 #include "text_file_reader.h"
+#include "subbl/txt_export.h"
 #include "text_file_writer.h"
 #include "version.h"
 
@@ -120,38 +121,13 @@ void TXTSubtitleFormat::ReadFile(AssFile *target, agi::fs::path const& filename,
 }
 
 void TXTSubtitleFormat::WriteFile(const AssFile *src, agi::fs::path const& filename, agi::vfr::Framerate const&, const char *encoding) const {
-	size_t num_actor_names = 0, num_dialogue_lines = 0;
-
-	// Detect number of lines with Actor field filled out
-	for (auto const& dia : src->Events) {
-		if (!dia.Comment) {
-			num_dialogue_lines++;
-			if (!dia.Actor.get().empty())
-				num_actor_names++;
-		}
-	}
-
-	// If too few lines have Actor filled out, don't write it
-	bool write_actors = num_actor_names > num_dialogue_lines/2;
-	bool strip_formatting = true;
+	// Subbl: only the text lines of the bubbles, in serial order, one empty line between them
+	// (the rules live in the wx-free core so they can be tested without the GUI).
+	auto entries = subbl::ExportTextEntries(*src);
 
 	TextFileWriter file(filename, encoding);
-	file.WriteLineToFile(std::string("# Exported by Aegisub ") + GetAegisubShortVersionString());
-
-	// Write the file
-	for (auto const& dia : src->Events) {
-		std::string out_line;
-
-		if (dia.Comment)
-			out_line = "# ";
-
-		if (write_actors)
-			out_line += dia.Actor.get() + ": ";
-
-		std::string out_text = strip_formatting ? dia.GetStrippedText() : dia.Text;
-		out_line += out_text;
-
-		if (!out_text.empty())
-			file.WriteLineToFile(out_line);
+	for (size_t i = 0; i < entries.size(); ++i) {
+		if (i) file.WriteLineToFile("");
+		file.WriteLineToFile(entries[i]);
 	}
 }

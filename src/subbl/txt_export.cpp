@@ -26,7 +26,7 @@ std::string FlattenBreaks(std::string text) {
 }
 }
 
-std::string ExportText(AssFile const& ass) {
+std::vector<std::string> ExportTextEntries(AssFile const& ass) {
 	struct Entry { int number; std::string text; };
 	std::vector<Entry> entries;
 
@@ -39,10 +39,18 @@ std::string ExportText(AssFile const& ass) {
 
 	std::stable_sort(entries.begin(), entries.end(), [](Entry const& a, Entry const& b) { return a.number < b.number; });
 
+	std::vector<std::string> out;
+	out.reserve(entries.size());
+	for (auto& entry : entries) out.push_back(std::move(entry.text));
+	return out;
+}
+
+std::string ExportText(AssFile const& ass) {
 	std::string out;
+	auto entries = ExportTextEntries(ass);
 	for (size_t i = 0; i < entries.size(); ++i) {
 		if (i) out += "\n\n";
-		out += entries[i].text;
+		out += entries[i];
 	}
 	if (!entries.empty()) out += "\n";
 	return out;
