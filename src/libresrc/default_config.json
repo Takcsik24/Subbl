@@ -409,6 +409,9 @@
 	},
 
 	"Subtitle Format" : {
+		"Export": {
+			"Output Format": 0
+		},
 		"ASS": {
 			"Default Style Catalog": "Default"
 		},

@@ -33,6 +33,7 @@
 #include "include/aegisub/context.h"
 #include "help_button.h"
 #include "libresrc/libresrc.h"
+#include "options.h"
 #include "subtitle_format.h"
 #include "utils.h"
 
@@ -40,6 +41,7 @@
 #include <libaegisub/split.h>
 
 #include <algorithm>
+#include <boost/algorithm/string/predicate.hpp>
 #include <wx/button.h>
 #include <wx/dialog.h>
 #include <wx/checklst.h>
@@ -67,6 +69,12 @@ class DialogExport {
 	/// A list of available target charsets
 	wxChoice *charset_list;
 
+	/// Output format: 0 = subtitle file chosen by extension (ASS and the other formats), 1 = TXT
+	wxChoice *format_list;
+
+	/// Widgets that only apply when exporting through the filters (not for TXT)
+	std::vector<wxWindow *> filter_widgets;
+
 	wxSizer *opt_sizer;
 
 	void OnProcess(wxCommandEvent &);
@@ -76,6 +84,9 @@ class DialogExport {
 	void SetAll(bool new_value);
 	/// Update which options sizers are shown
 	void RefreshOptions();
+	/// Enable or disable the filter widgets for the chosen output format
+	void RefreshFormat();
+	bool TxtSelected() const { return format_list->GetSelection() == 1; }
 
 public:
 	DialogExport(agi::Context *c);
@@ -108,6 +119,19 @@ DialogExport::DialogExport(agi::Context *c)
 
 	wxStaticBoxSizer *top_sizer = new wxStaticBoxSizer(wxVERTICAL, &d, _("Filters"));
 	wxWindow *top_sizer_box = top_sizer->GetStaticBox();
+
+	// Output format. TXT is a SubtitleFormat (.txt), so the filters, which only transform the ASS
+	// file, are skipped for it; the text encoding still applies.
+	wxStaticText *format_label = new wxStaticText(top_sizer_box, -1, _("Output format:"));
+	wxArrayString format_names;
+	format_names.Add(_("ASS (Advanced SubStation Alpha)"));
+	format_names.Add(_("TXT (bubble text, one line per bubble)"));
+	format_list = new wxChoice(top_sizer_box, -1, wxDefaultPosition, wxDefaultSize, format_names);
+	format_list->SetSelection(OPT_GET("Subtitle Format/Export/Output Format")->GetInt() == 1 ? 1 : 0);
+	format_list->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { RefreshFormat(); });
+	wxSizer *format_sizer = new wxBoxSizer(wxHORIZONTAL);
+	format_sizer->Add(format_label, wxSizerFlags().Center().Border(wxRIGHT));
+	format_sizer->Add(format_list, wxSizerFlags(1).Expand());
 
 	std::vector<std::string> filters = exporter.GetAllFilterNames();
 	filter_list = new wxCheckListBox(top_sizer_box, -1, wxDefaultPosition, wxSize(200, 100), to_wx(filters));
@@ -149,6 +173,9 @@ DialogExport::DialogExport(agi::Context *c)
 	if (!charset_list->SetStringSelection(to_wx(c->ass->Properties.export_encoding)))
 		charset_list->SetStringSelection("Unicode (UTF-8)");
 
+	filter_widgets = {filter_list, btn_up, btn_down, btn_all, btn_none, filter_description};
+
+	top_sizer->Add(format_sizer, wxSizerFlags(0).Expand().Border(wxBOTTOM));
 	top_sizer->Add(filter_list, wxSizerFlags(1).Expand());
 	top_sizer->Add(top_buttons, wxSizerFlags(0).Expand());
 	top_sizer->Add(filter_description, wxSizerFlags(0).Expand().Border(wxTOP));
@@ -170,10 +197,12 @@ DialogExport::DialogExport(agi::Context *c)
 	main_sizer->Add(btn_sizer, wxSizerFlags().Expand().Border(wxALL & ~wxTOP));
 	d.SetSizerAndFit(main_sizer);
 	RefreshOptions();
+	RefreshFormat();
 	d.CenterOnParent();
 }
 
 DialogExport::~DialogExport() {
+	OPT_SET("Subtitle Format/Export/Output Format")->SetInt(format_list->GetSelection() == 1 ? 1 : 0);
 	c->ass->Properties.export_filters.clear();
 	for (size_t i = 0; i < filter_list->GetCount(); ++i) {
 		if (filter_list->IsChecked(i)) {
@@ -187,12 +216,24 @@ DialogExport::~DialogExport() {
 void DialogExport::OnProcess(wxCommandEvent &) {
 	if (!d.TransferDataFromWindow()) return;
 
-	auto filename = SaveFileSelector(c, _("Export Subtitles File"), "", "", "", SubtitleFormat::GetWildcards(1), &d);
+	const bool txt = TxtSelected();
+
+	auto filename = txt
+		? SaveFileSelector(c, _("Export Subtitles File"), "", "", "txt", "Plain text (*.txt)|*.txt", &d)
+		: SaveFileSelector(c, _("Export Subtitles File"), "", "", "", SubtitleFormat::GetWildcards(1), &d);
 	if (filename.empty()) return;
 
-	for (size_t i = 0; i < filter_list->GetCount(); ++i) {
-		if (filter_list->IsChecked(i))
-			exporter.AddFilter(from_wx(filter_list->GetString(i)));
+	if (txt) {
+		// The TXT writer is picked by file name; make sure this name selects it
+		auto name = filename.string();
+		if (!boost::iends_with(name, ".txt") || boost::iends_with(name, ".encore.txt") || boost::iends_with(name, ".transtation.txt"))
+			filename = agi::fs::path(name + ".txt");
+	}
+	else {
+		for (size_t i = 0; i < filter_list->GetCount(); ++i) {
+			if (filter_list->IsChecked(i))
+				exporter.AddFilter(from_wx(filter_list->GetString(i)));
+		}
 	}
 
 	try {
@@ -227,6 +268,19 @@ void DialogExport::SetAll(bool new_value) {
 	filter_list->Thaw();
 
 	RefreshOptions();
+}
+
+void DialogExport::RefreshFormat() {
+	const bool filters_apply = !TxtSelected();
+	for (wxWindow *widget : filter_widgets)
+		widget->Enable(filters_apply);
+	opt_sizer->ShowItems(filters_apply);
+	if (filters_apply)
+		RefreshOptions();
+	else {
+		d.Layout();
+		d.GetSizer()->Fit(&d);
+	}
 }
 
 void DialogExport::RefreshOptions() {
