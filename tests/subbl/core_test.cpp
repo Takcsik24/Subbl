@@ -1,8 +1,10 @@
 // Subbl core tests: bubble numbering, page layout, TXT export. No wx, no gtest.
 #include "subbl/bubble.h"
 #include "subbl/ass_io.h"
+#include "subbl/document.h"
 #include "subbl/json.h"
 #include "subbl/page_layout.h"
+#include "subbl/page_renderer.h"
 #include "subbl/project.h"
 #include "subbl/txt_export.h"
 #include "subbl/zip.h"
@@ -16,7 +18,9 @@
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <sstream>
 
 // Application globals declared in options.h; nothing in the core reads options.
@@ -377,6 +381,224 @@ static void TestProject() {
 	CHECK(!LoadProject("garbage", err));
 }
 
+static std::string DocScript() {
+	return std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,One\n"
+		"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,text 2,Two\n"
+		"Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,text 3,Three\n";
+}
+
+static std::string TextOf(subbl::Document const& d, int row) {
+	auto *line = d.Line(row);
+	return line ? line->Text.get() : std::string("<none>");
+}
+
+static void ThreePages(subbl::Document &d) {
+	d.Proj().pages = {{"a.png", "a.png", false, 800, 1200, 0}, {"b.png", "b.png", false, 800, 1200, 0}, {"c.png", "c.png", false, 800, 1200, 0}};
+}
+
+static void TestDocument() {
+	using namespace subbl;
+	std::string err;
+
+	Document d;
+	CHECK(d.OpenScript(DocScript(), err));
+	CHECK_EQ(d.LineCount(), 3);
+	CHECK_EQ(d.ActiveRow(), 0);
+	CHECK(!d.CanUndo() && !d.CanRedo() && !d.IsModified());
+
+	// Observers and basic undo / redo
+	std::vector<DocumentChange> seen;
+	int sub = d.Subscribe([&](DocumentChange const& c) { seen.push_back(c); });
+	d.SetLineText(1, "Zwei");
+	CHECK_EQ(TextOf(d, 1), std::string("Zwei"));
+	CHECK(d.CanUndo() && d.IsModified());
+	CHECK_EQ(d.UndoDescription(), std::string("edit text"));
+	CHECK(!seen.empty() && seen[0].kind == DocumentChange::Kind::LineText && seen[0].rows == std::vector<int>{1});
+	d.Undo();
+	CHECK_EQ(TextOf(d, 1), std::string("Two"));
+	CHECK(!d.IsModified() && d.CanRedo());
+	CHECK_EQ(d.RedoDescription(), std::string("edit text"));
+	d.Redo();
+	CHECK_EQ(TextOf(d, 1), std::string("Zwei"));
+	CHECK(d.IsModified());
+	size_t before = seen.size();
+	d.Unsubscribe(sub);
+	d.Undo();
+	CHECK_EQ(seen.size(), before);   // no more notifications after unsubscribing
+
+	// Branch: a new edit after undo drops the redo steps
+	d.SetLineText(1, "Deux");
+	CHECK(!d.CanRedo());
+	CHECK_EQ(TextOf(d, 1), std::string("Deux"));
+
+	// Coalescing: typing is one undo step
+	Document t;
+	CHECK(t.OpenScript(DocScript(), err));
+	t.SetLineText(0, "A", "typing");
+	t.SetLineText(0, "AB", "typing");
+	t.SetLineText(0, "ABC", "typing");
+	CHECK_EQ(TextOf(t, 0), std::string("ABC"));
+	t.Undo();
+	CHECK_EQ(TextOf(t, 0), std::string("One"));
+	CHECK(!t.CanUndo());
+	t.Redo();
+	CHECK_EQ(TextOf(t, 0), std::string("ABC"));
+	t.SetLineText(0, "ABCD", "other");   // a different id starts a new step
+	t.Undo();
+	CHECK_EQ(TextOf(t, 0), std::string("ABC"));
+
+	// Coalescing does not merge across a save
+	Document sv;
+	CHECK(sv.OpenScript(DocScript(), err));
+	ThreePages(sv);
+	sv.SetLineText(0, "x", "typing");
+	CHECK(sv.SaveProject(err).has_value());
+	CHECK(!sv.IsModified());
+	sv.SetLineText(0, "xy", "typing");
+	CHECK(sv.IsModified());
+	sv.Undo();
+	CHECK_EQ(TextOf(sv, 0), std::string("x"));
+	CHECK(!sv.IsModified());
+
+	// Insert and delete lines
+	Document e;
+	CHECK(e.OpenScript(DocScript(), err));
+	int row = e.InsertLine(1);
+	CHECK_EQ(row, 1);
+	CHECK_EQ(e.LineCount(), 4);
+	CHECK_EQ(TextOf(e, 1), std::string(""));
+	CHECK(e.Line(1)->Style.get() == "Default" && int(e.Line(1)->Start) == 0 && int(e.Line(1)->End) == 1000);
+	CHECK_EQ(e.ActiveRow(), 1);
+	CHECK(e.Selection() == std::vector<int>{1});
+	e.Undo();
+	CHECK_EQ(e.LineCount(), 3);
+	CHECK(e.Selection() == std::vector<int>{0} && e.ActiveRow() == 0);
+	e.DeleteLines({0, 2, 2, 9});
+	CHECK_EQ(e.LineCount(), 1);
+	CHECK_EQ(TextOf(e, 0), std::string("Two"));
+	CHECK_EQ(e.ActiveRow(), 0);
+	e.Undo();
+	CHECK_EQ(e.LineCount(), 3);
+	CHECK_EQ(TextOf(e, 2), std::string("Three"));
+	CHECK_EQ(e.RowOf(e.Line(2)), 2);
+	CHECK_EQ(e.Line(7) == nullptr, true);
+
+	// Selection clamping
+	e.SetSelection({2, 7, -1, 2}, 9);
+	CHECK(e.Selection() == std::vector<int>{2} && e.ActiveRow() == 2);
+
+	// Pages and hidden slots
+	Document pg;
+	CHECK(pg.OpenScript(DocScript(), err));
+	ThreePages(pg);
+	CHECK(pg.PageOfLine(2) && *pg.PageOfLine(2) == 2);
+	pg.SetLinePage(0, 2);
+	CHECK_EQ(int(pg.Line(0)->Start), 2000);
+	CHECK_EQ(int(pg.Line(0)->End), 3000);
+	CHECK(pg.PageOfLine(0) && *pg.PageOfLine(0) == 2);
+	CHECK(!pg.PageOfLine(5));
+
+	// Empty document
+	Document n;
+	n.NewEmpty();
+	CHECK_EQ(n.LineCount(), 0);
+	CHECK_EQ(n.ActiveRow(), -1);
+	CHECK_EQ(n.InsertLine(0), 0);
+	CHECK(n.Line(0)->Style.get() == "Default" && int(n.Line(0)->Start) == 0 && int(n.Line(0)->End) == 1000);
+	n.DeleteLines({0});
+	CHECK_EQ(n.LineCount(), 0);
+	CHECK_EQ(n.ActiveRow(), -1);
+
+	// Project round trip through the document
+	Document p;
+	CHECK(p.OpenScript(DocScript(), err));
+	ThreePages(p);
+	p.SetLineText(1, "Zwei");
+	p.SetSelection({2}, 2);
+	auto bytes = p.SaveProject(err);
+	CHECK(bytes.has_value());
+	CHECK(!p.IsModified());
+	if (bytes) {
+		Document q;
+		CHECK(q.OpenProject(*bytes, err));
+		CHECK_EQ(TextOf(q, 1), std::string("Zwei"));
+		CHECK_EQ(q.Proj().pages.size(), size_t(3));
+		CHECK_EQ(q.ActiveRow(), 2);
+		CHECK(!q.IsModified() && !q.CanUndo());
+		CHECK(q.ScriptText() == p.ScriptText());
+		Document bad;
+		CHECK(!bad.OpenProject("not a project", err));
+		CHECK(!err.empty());
+	}
+}
+
+static void TestPageScript() {
+	using namespace subbl;
+	CHECK(MakePageScript("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 1200\nLayoutResX: 1600\nLayoutResY: 2400\nWrapStyle: 0\n\n[Events]\nDialogue: x\n", {800, 3000})
+		== "[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 3000\nWrapStyle: 0\n\n[Events]\nDialogue: x\n");
+	CHECK(MakePageScript("[Script Info]\r\nPlayResX: 800\r\nPlayResY: 1200\r\n", {1200, 2000}) == "[Script Info]\r\nPlayResX: 800\r\nPlayResY: 1333\r\n");
+	CHECK(MakePageScript("[Script Info]\nTitle: x\n\n[Events]\n", {600, 900}) == "[Script Info]\nPlayResX: 384\nPlayResY: 576\nTitle: x\n\n[Events]\n");
+	CHECK(MakePageScript("[Script Info]\nPlayResY: 1200\nPlayResX: 800\n", {800, 1000}) == "[Script Info]\nPlayResX: 800\nPlayResY: 1000\n");
+	CHECK(MakePageScript("[Script Info]\nplayresx: 640\n[V4+ Styles]\nPlayResY: not in the info section\n", {640, 480})
+		== "[Script Info]\nPlayResX: 640\nPlayResY: 480\n[V4+ Styles]\nPlayResY: not in the info section\n");
+}
+
+struct PixBox { int x0 = 0, y0 = 0, x1 = -1, y1 = -1; bool empty() const { return x1 <= x0; } };
+
+static PixBox BoxOfAlpha(std::vector<uint8_t> const& bgra, int w, int h) {
+	PixBox b;
+	bool first = true;
+	for (int y = 0; y < h; ++y)
+		for (int x = 0; x < w; ++x) {
+			if (!bgra[((size_t)y * w + x) * 4 + 3]) continue;
+			if (first) { b = {x, y, x + 1, y + 1}; first = false; }
+			else { b.x0 = std::min(b.x0, x); b.y0 = std::min(b.y0, y); b.x1 = std::max(b.x1, x + 1); b.y1 = std::max(b.y1, y + 1); }
+		}
+	return b;
+}
+
+static bool BoxNear(PixBox const& b, int x, int y, int w, int h, int tol) {
+	return !b.empty() && std::abs(b.x0 - x) <= tol && std::abs(b.y0 - y) <= tol && std::abs((b.x1 - b.x0) - w) <= tol && std::abs((b.y1 - b.y0) - h) <= tol;
+}
+
+static void TestPageRenderer() {
+	using namespace subbl;
+	// A 200x100 rectangle at \pos(100,100) on page 1 (slot 0 to 1 s). Script PlayRes is 800x1200.
+	const std::string script = std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\\an7\\pos(100,100)\\bord0\\shad0\\p1}m 0 0 l 200 0 200 100 0 100\n";
+
+	std::string err;
+	Document doc;
+	CHECK(doc.OpenScript(script, err));
+
+	PageRenderer renderer;
+	renderer.SetScript(doc.ScriptText());
+
+	// A page taller than the script's PlayResY must not be stretched
+	auto tall = renderer.Render({800, 3000}, 0);
+	auto tall_box = BoxOfAlpha(PageRenderer::Composite(tall), 800, 3000);
+	CHECK(BoxNear(tall_box, 100, 100, 200, 100, 2));
+
+	// A page of another width: uniform scale 1.5
+	auto wide = renderer.Render({1200, 2000}, 0);
+	auto wide_box = BoxOfAlpha(PageRenderer::Composite(wide), 1200, 2000);
+	CHECK(BoxNear(wide_box, 150, 150, 300, 150, 3));
+
+	// The line belongs to page 1 only: page 2's slot shows nothing
+	auto other = renderer.Render({800, 1200}, 1);
+	CHECK(other.images.empty());
+
+	// Same input again gives the same result (cache), and a new script replaces it
+	auto again = renderer.Render({800, 3000}, 0);
+	CHECK(BoxNear(BoxOfAlpha(PageRenderer::Composite(again), 800, 3000), 100, 100, 200, 100, 2));
+	renderer.SetScript(std::string(kHeader));
+	CHECK(renderer.Render({800, 3000}, 0).images.empty());
+
+	// A page with no size renders nothing
+	CHECK(renderer.Render({0, 0}, 0).images.empty());
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -385,6 +607,9 @@ int main() {
 	TestLayout();
 	TestTxt();
 	TestAssIo();
+	TestDocument();
+	TestPageScript();
+	TestPageRenderer();
 	TestJson();
 	TestZip();
 	TestProject();

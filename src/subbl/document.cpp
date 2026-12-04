@@ -1,0 +1,335 @@
+#include "document.h"
+
+#include "ass_dialogue.h"
+#include "ass_file.h"
+#include "ass_style.h"
+
+#include <algorithm>
+#include <iterator>
+#include <set>
+
+namespace subbl {
+
+namespace {
+const size_t kMaxStates = 300;
+
+const char *kEmptyScript =
+	"[Script Info]\n"
+	"ScriptType: v4.00+\n"
+	"PlayResX: 800\n"
+	"PlayResY: 1200\n"
+	"WrapStyle: 0\n"
+	"ScaledBorderAndShadow: yes\n"
+	"\n"
+	"[V4+ Styles]\n"
+	"Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+	"Style: Default,Arial,40,&H00000000,&H000000FF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n"
+	"\n"
+	"[Events]\n"
+	"Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+}
+
+struct Document::State {
+	std::unique_ptr<AssFile> ass;
+	std::vector<PageInfo> pages;
+	std::vector<Chapter> chapters;
+	std::vector<int> selection;
+	int active_row = -1;
+	std::string description;
+	std::string coalesce_id;
+	DocumentChange::Kind kind = DocumentChange::Kind::Everything;
+	std::vector<int> rows;
+};
+
+Document::Document() {
+	std::string error;
+	ass_ = std::make_unique<AssFile>();
+	OpenScript(kEmptyScript, error);
+}
+
+Document::~Document() = default;
+
+void Document::Notify(DocumentChange const& change) {
+	auto copy = observers_;   // observers may unsubscribe while being notified
+	for (auto const& entry : copy) entry.second(change);
+}
+
+void Document::ResetHistory() {
+	states_.clear();
+	State first;
+	first.ass = std::make_unique<AssFile>(*ass_);
+	first.pages = project_.pages;
+	first.chapters = project_.chapters;
+	first.selection = selection_;
+	first.active_row = active_row_;
+	states_.push_back(std::move(first));
+	current_ = 0;
+	saved_index_ = 0;
+	rows_valid_ = false;
+}
+
+bool Document::OpenScript(std::string const& text, std::string &error) {
+	auto ass = std::make_unique<AssFile>();
+	Preserved keep;
+	if (!ParseScript(text, *ass, keep, error)) return false;
+	ass_ = std::move(ass);
+	keep_ = std::move(keep);
+	project_ = Project{};
+	selection_.clear();
+	active_row_ = ass_->Events.empty() ? -1 : 0;
+	if (active_row_ == 0) selection_ = {0};
+	ResetHistory();
+	Notify({DocumentChange::Kind::Everything, {}});
+	return true;
+}
+
+bool Document::OpenProject(std::string const& bytes, std::string &error) {
+	auto loaded = LoadProject(bytes, error);
+	if (!loaded) return false;
+	auto ass = std::make_unique<AssFile>();
+	Preserved keep;
+	if (!ParseScript(loaded->script, *ass, keep, error)) return false;
+	ass_ = std::move(ass);
+	keep_ = std::move(keep);
+	loaded->script.clear();
+	project_ = std::move(*loaded);
+	int count = int(ass_->Events.size());
+	active_row_ = count == 0 ? -1 : std::clamp(project_.editor.selected_line, 0, count - 1);
+	selection_.clear();
+	if (active_row_ >= 0) selection_ = {active_row_};
+	ResetHistory();
+	Notify({DocumentChange::Kind::Everything, {}});
+	return true;
+}
+
+void Document::NewEmpty() {
+	std::string error;
+	OpenScript(kEmptyScript, error);
+}
+
+std::string Document::ScriptText() const { return WriteScript(*ass_, keep_); }
+
+std::optional<std::string> Document::SaveProject(std::string &error) {
+	Project copy = project_;
+	copy.script = ScriptText();
+	copy.editor.selected_line = active_row_;
+	auto bytes = subbl::SaveProject(copy, error);
+	if (bytes) {
+		saved_index_ = (long long)current_;
+		Notify({DocumentChange::Kind::Saved, {}});
+	}
+	return bytes;
+}
+
+AssFile &Document::Edit() {
+	rows_valid_ = false;
+	return *ass_;
+}
+
+void Document::RebuildRows() const {
+	rows_.clear();
+	rows_.reserve(ass_->Events.size());
+	for (auto &line : ass_->Events) rows_.push_back(&line);
+	rows_valid_ = true;
+}
+
+int Document::LineCount() const {
+	if (!rows_valid_) RebuildRows();
+	return int(rows_.size());
+}
+
+AssDialogue *Document::Line(int row) const {
+	if (!rows_valid_) RebuildRows();
+	return row >= 0 && size_t(row) < rows_.size() ? rows_[row] : nullptr;
+}
+
+int Document::RowOf(AssDialogue const* line) const {
+	if (!rows_valid_) RebuildRows();
+	for (size_t i = 0; i < rows_.size(); ++i)
+		if (rows_[i] == line) return int(i);
+	return -1;
+}
+
+void Document::SetSelection(std::vector<int> rows, int active) {
+	int count = LineCount();
+	rows.erase(std::remove_if(rows.begin(), rows.end(), [&](int r) { return r < 0 || r >= count; }), rows.end());
+	std::sort(rows.begin(), rows.end());
+	rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+	active = count == 0 ? -1 : std::clamp(active, 0, count - 1);
+	if (rows == selection_ && active == active_row_) return;
+	selection_ = std::move(rows);
+	active_row_ = active;
+	Notify({DocumentChange::Kind::Selection, {}});
+}
+
+void Document::Commit(std::string description, DocumentChange::Kind kind, std::vector<int> rows, std::string const& coalesce_id) {
+	rows_valid_ = false;
+	const bool was_modified = IsModified();
+
+	// A new commit ends the redo branch
+	if (current_ + 1 < states_.size()) {
+		states_.resize(current_ + 1);
+		if (saved_index_ > (long long)current_) saved_index_ = -1;
+	}
+
+	State state;
+	state.ass = std::make_unique<AssFile>(*ass_);
+	state.pages = project_.pages;
+	state.chapters = project_.chapters;
+	state.selection = selection_;
+	state.active_row = active_row_;
+	state.coalesce_id = coalesce_id;
+	state.kind = kind;
+	state.rows = rows;
+
+	if (!coalesce_id.empty() && current_ > 0 && (long long)current_ != saved_index_ && states_[current_].coalesce_id == coalesce_id) {
+		state.description = states_[current_].description;
+		if (kind == DocumentChange::Kind::LineText) {
+			// keep the union of the touched rows
+			std::set<int> all(states_[current_].rows.begin(), states_[current_].rows.end());
+			all.insert(rows.begin(), rows.end());
+			state.rows.assign(all.begin(), all.end());
+		}
+		states_[current_] = std::move(state);
+	}
+	else {
+		state.description = std::move(description);
+		states_.push_back(std::move(state));
+		++current_;
+		if (states_.size() > kMaxStates) {
+			states_.erase(states_.begin());
+			--current_;
+			if (saved_index_ >= 0) --saved_index_;
+		}
+	}
+
+	Notify({kind, rows});
+	if (was_modified != IsModified()) Notify({DocumentChange::Kind::Saved, {}});
+}
+
+bool Document::CanRedo() const { return current_ + 1 < states_.size(); }
+
+std::string Document::UndoDescription() const { return CanUndo() ? states_[current_].description : std::string(); }
+std::string Document::RedoDescription() const { return CanRedo() ? states_[current_ + 1].description : std::string(); }
+
+void Document::Restore(State const& state) {
+	ass_ = std::make_unique<AssFile>(*state.ass);
+	project_.pages = state.pages;
+	project_.chapters = state.chapters;
+	rows_valid_ = false;
+	selection_.clear();
+	int count = LineCount();
+	for (int r : state.selection)
+		if (r >= 0 && r < count) selection_.push_back(r);
+	active_row_ = count == 0 ? -1 : std::clamp(state.active_row, 0, count - 1);
+}
+
+void Document::Undo() {
+	if (!CanUndo()) return;
+	const bool was_modified = IsModified();
+	State const& undone = states_[current_];
+	DocumentChange change{undone.kind, undone.rows};
+	--current_;
+	Restore(states_[current_]);
+	Notify(change);
+	if (was_modified != IsModified()) Notify({DocumentChange::Kind::Saved, {}});
+}
+
+void Document::Redo() {
+	if (!CanRedo()) return;
+	const bool was_modified = IsModified();
+	++current_;
+	State const& redone = states_[current_];
+	DocumentChange change{redone.kind, redone.rows};
+	Restore(redone);
+	Notify(change);
+	if (was_modified != IsModified()) Notify({DocumentChange::Kind::Saved, {}});
+}
+
+void Document::SetLineText(int row, std::string const& text, std::string const& coalesce_id) {
+	AssDialogue *line = Line(row);
+	if (!line) return;
+	line->Text = text;
+	Commit("edit text", DocumentChange::Kind::LineText, {row}, coalesce_id);
+}
+
+int Document::InsertLine(int row) {
+	int count = LineCount();
+	row = std::clamp(row, 0, count);
+	AssDialogue const* above = row > 0 ? Line(row - 1) : nullptr;
+
+	auto line = std::make_unique<AssDialogue>();
+	if (above) {
+		line->Style = above->Style;
+		line->Layer = above->Layer;
+		line->Start = int(above->Start);
+		line->End = int(above->End);
+	}
+	else {
+		line->Style = ass_->Styles.empty() ? std::string("Default") : ass_->Styles.front().name;
+		auto slot = PageLayout::SlotOf(0);
+		line->Start = slot.start_ms;
+		line->End = slot.end_ms;
+	}
+	line->Text = std::string();
+
+	auto &events = Edit().Events;
+	auto it = events.begin();
+	std::advance(it, row);
+	events.insert(it, *line.release());
+
+	selection_ = {row};
+	active_row_ = row;
+	Commit("insert line", DocumentChange::Kind::LineStructure);
+	return row;
+}
+
+void Document::DeleteLines(std::vector<int> rows) {
+	int count = LineCount();
+	rows.erase(std::remove_if(rows.begin(), rows.end(), [&](int r) { return r < 0 || r >= count; }), rows.end());
+	std::sort(rows.begin(), rows.end());
+	rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+	if (rows.empty()) return;
+
+	std::vector<AssDialogue *> doomed;
+	for (int r : rows) doomed.push_back(Line(r));
+	auto &events = Edit().Events;
+	for (AssDialogue *line : doomed)
+		events.erase_and_dispose(events.iterator_to(*line), [](AssDialogue *d) { delete d; });
+
+	int remaining = int(events.size());
+	int next = rows.front();
+	selection_.clear();
+	if (remaining == 0) active_row_ = -1;
+	else {
+		active_row_ = std::clamp(next, 0, remaining - 1);
+		selection_ = {active_row_};
+	}
+	Commit("delete lines", DocumentChange::Kind::LineStructure);
+}
+
+std::optional<size_t> Document::PageOfLine(int row) const {
+	AssDialogue const* line = Line(row);
+	if (!line) return std::nullopt;
+	return project_.Layout().PageAtTime(int(line->Start));
+}
+
+void Document::SetLinePage(int row, size_t page) {
+	AssDialogue *line = Line(row);
+	if (!line) return;
+	auto slot = PageLayout::SlotOf(page);
+	line->Start = slot.start_ms;
+	line->End = slot.end_ms;
+}
+
+int Document::Subscribe(Observer observer) {
+	int id = next_observer_id_++;
+	observers_.emplace_back(id, std::move(observer));
+	return id;
+}
+
+void Document::Unsubscribe(int id) {
+	observers_.erase(std::remove_if(observers_.begin(), observers_.end(), [&](auto const& e) { return e.first == id; }), observers_.end());
+}
+
+}

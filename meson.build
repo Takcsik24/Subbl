@@ -578,11 +578,19 @@ if host_machine.system() == 'windows'
     link_depends += manifest_file
 endif
 
-# Subbl headless spike: Automation host without wxWidgets (see docs/subbl/spike-headless)
-subbl_lua_src = files(
-    'src/subbl_lua.cpp',
-    'src/auto4_lua_api.cpp',
-    'src/auto4_lua_assfile.cpp',
+# Subbl core library: ASS model, formats, project, document and page renderer, all without wxWidgets.
+# Used by subbl-lua, subbl-core-test and (from phase 3.2) the Qt application. The wx Aegisub target still
+# compiles its own copy of the shared ass_*.cpp files.
+subbl_core_src = files(
+    'src/subbl/ass_io.cpp',
+    'src/subbl/bubble.cpp',
+    'src/subbl/document.cpp',
+    'src/subbl/json.cpp',
+    'src/subbl/page_layout.cpp',
+    'src/subbl/page_renderer.cpp',
+    'src/subbl/project.cpp',
+    'src/subbl/txt_export.cpp',
+    'src/subbl/zip.cpp',
     'src/ass_attachment.cpp',
     'src/ass_dialogue.cpp',
     'src/ass_entry.cpp',
@@ -595,46 +603,38 @@ subbl_lua_src = files(
     'src/utils_core.cpp',
     'src/version.cpp',
 )
-subbl_lua_deps = [libass_dep, boost_dep, zlib_dep, luajit,
-                  dependency('icu-uc', version: '>=4.8.1.1'), dependency('icu-i18n', version: '>=4.8.1.1'),
-                  dependency('iconv', fallback: ['iconv', 'libiconv_dep']),
-                  cc.find_library('m', required: false), cc.find_library('dl', required: false)]
-subbl_lua = executable('subbl-lua', subbl_lua_src, version_h, aegisub_order_dep,
+subbl_core_deps = [libass_dep, boost_dep, zlib_dep,
+                   dependency('icu-uc', version: '>=4.8.1.1'), dependency('icu-i18n', version: '>=4.8.1.1'),
+                   dependency('iconv', fallback: ['iconv', 'libiconv_dep']),
+                   cc.find_library('m', required: false), cc.find_library('dl', required: false)]
+subbl_core_inc = [libaegisub_inc, version_inc, include_directories('src')]
+subbl_core = static_library('subbl_core', subbl_core_src, version_h, aegisub_order_dep,
+                            c_args: aegisub_defines,
+                            cpp_args: aegisub_defines,
+                            include_directories: subbl_core_inc,
+                            build_by_default: false,
+                            dependencies: subbl_core_deps)
+
+# Headless Automation host (see docs/subbl/spike-headless)
+subbl_lua_deps = subbl_core_deps + [luajit]
+subbl_lua = executable('subbl-lua',
+                       files('src/subbl_lua.cpp', 'src/auto4_lua_api.cpp', 'src/auto4_lua_assfile.cpp'),
+                       version_h, aegisub_order_dep,
                        c_args: aegisub_defines,
                        cpp_args: aegisub_defines,
-                       link_with: libaegisub,
-                       include_directories: [libaegisub_inc, version_inc, include_directories('src')],
+                       link_with: [subbl_core, libaegisub],
+                       include_directories: subbl_core_inc,
                        build_by_default: false,
                        dependencies: subbl_lua_deps)
 
-subbl_core_test_src = files(
-    'tests/subbl/core_test.cpp',
-    'src/subbl/ass_io.cpp',
-    'src/subbl/bubble.cpp',
-    'src/subbl/json.cpp',
-    'src/subbl/project.cpp',
-    'src/subbl/zip.cpp',
-    'src/subbl/page_layout.cpp',
-    'src/subbl/txt_export.cpp',
-    'src/ass_attachment.cpp',
-    'src/ass_dialogue.cpp',
-    'src/ass_entry.cpp',
-    'src/ass_file.cpp',
-    'src/ass_karaoke.cpp',
-    'src/ass_override.cpp',
-    'src/ass_parser.cpp',
-    'src/ass_style.cpp',
-    'src/ass_style_storage.cpp',
-    'src/utils_core.cpp',
-    'src/version.cpp',
-)
-subbl_core_test = executable('subbl-core-test', subbl_core_test_src, version_h, aegisub_order_dep,
+subbl_core_test = executable('subbl-core-test', files('tests/subbl/core_test.cpp'),
+                             version_h, aegisub_order_dep,
                              c_args: aegisub_defines,
                              cpp_args: aegisub_defines,
-                             link_with: libaegisub,
-                             include_directories: [libaegisub_inc, version_inc, include_directories('src')],
+                             link_with: [subbl_core, libaegisub],
+                             include_directories: subbl_core_inc,
                              build_by_default: false,
-                             dependencies: subbl_lua_deps)
+                             dependencies: subbl_core_deps)
 
 subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_spike.cpp'),
                                 dependencies: [libass_dep],
