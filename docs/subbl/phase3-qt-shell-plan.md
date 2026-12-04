@@ -8,7 +8,11 @@ Done and tested in CI (wx-free): ASS model, parser and writer that keeps unknown
 
 Not done: no Qt code exists, no `Document` (undo, selection) outside the wx `SubsController`, and the phase 1 spikes on rendering are still open (tall strips, different page sizes, `\an7` and `\an5` behaviour, `LayoutRes`). Those spikes decide how the screen is built, so they come first.
 
-## 2. Decisions to confirm
+## 1a. Render spike outcome (step 3.0, done)
+
+The page renderer must render from a per-page copy of the script header (`PlayResY` set from the page aspect) because naive rendering stretches pages of other sizes; shapes must start at 0,0 to centre on `\pos`; wrap width is controlled by per-line margins; whole tall strips render in a few milliseconds, so no chunking. Details: `spike-render/RESULTS.md`.
+
+## 2. Decisions (confirmed 4 December 2026)
 
 1. **Same repo and meson build.** The Qt app is a new executable `subbl` in this repository. The wx Aegisub target stays as the reference and for compatibility tests until phase 6; nothing is deleted before that. (Recommended.)
 2. **Qt version.** Minimum Qt 6.4 (what Ubuntu 24.04 packages, I believe; to verify in CI), so CI can use apt. Windows and macOS CI would install Qt separately. Qt PDF is needed only for PDF input and can come later.
@@ -33,7 +37,7 @@ Not done: no Qt code exists, no `Document` (undo, selection) outside the wx `Sub
 
 | Step | Content | Proof in CI |
 |---|---|---|
-| 3.0 | **Render spike, headless.** Render an ASS to a bitmap for pages of different sizes; check `LayoutRes`, `\an7` drawings away from the origin, `\an5` wrapping under `WrapStyle: 0`; time a tall strip (for example 800 x 20000 with blur and clip). | Test program prints sizes, timings and pixel checks; fails on wrong placement. Results written to the requirements risks list (items 2 to 4). |
+| 3.0 (done) | **Render spike, headless.** Results in `spike-render/RESULTS.md`. Render an ASS to a bitmap for pages of different sizes; check `LayoutRes`, `\an7` drawings away from the origin, `\an5` wrapping under `WrapStyle: 0`; time a tall strip (for example 800 x 20000 with blur and clip). | Test program prints sizes, timings and pixel checks; fails on wrong placement. Results written to the requirements risks list (items 2 to 4). |
 | 3.1 | `subbl_core` static library; `Document` with undo, redo, selection, notifications; `PageRenderer`. | Core tests: undo and redo round trips, notification counts, render cache invalidation. |
 | 3.2 | Qt skeleton: main window with all panels empty, menus, toolbar; meson option and CI job installing Qt. | App starts and closes under `QT_QPA_PLATFORM=offscreen`; baseline build unchanged when Qt is off. |
 | 3.3 | Open and save `.subbl`, import `.ass`; grid and edit box bound to `Document`; undo and redo. | QTest: type in the edit box, commit, undo, save, reload, compare the script text. |

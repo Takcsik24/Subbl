@@ -3,7 +3,7 @@ name: Subbl headless spike
 # Subbl checks: baseline build and tests, headless Lua host, core tests. Runs on master, the Subbl branches and by hand. Separate from Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ master, claude/headless-spike, claude/subbl-core ]
+    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike ]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,13 @@ jobs:
           meson compile -C build subbl-core-test
           build/subbl-core-test
           if ldd build/subbl-core-test | grep -i wx; then echo "links wx"; exit 1; fi
+
+      - name: Render spike (libass placement and tall-strip timing)
+        run: |
+          set -o pipefail
+          meson compile -C build subbl-render-spike
+          fc-list | head -5 || true
+          build/subbl-render-spike | tee render-spike.txt
 
       - name: Headless Lua host smoke test
         run: |
