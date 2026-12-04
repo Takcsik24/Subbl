@@ -43,7 +43,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen build/subbl-qt-test -v1
           if ldd build/subbl | grep -i "libwx"; then echo "subbl links wx"; exit 1; fi
           # Starts and closes by itself: quit after 2 seconds.
-          QT_QPA_PLATFORM=offscreen timeout 2 build/subbl; test $? -eq 124
+          rc=0; QT_QPA_PLATFORM=offscreen timeout 2 build/subbl || rc=$?
+          test $rc -eq 124
 
       - name: Build and run the Subbl core tests (subbl-core-test)
         run: |
