@@ -36,7 +36,7 @@ private slots:
 		QCOMPARE(items, (QStringList{
 			"New Subtitles", "Open Subtitles...", "Open Subtitles with Charset...",
 			"Open Autosaved Subtitles...", "Save Subtitles", "Save Subtitles as...",
-			"Export Subtitles...", "Recent", "Properties...", "Attachments...",
+			"Export Subtitles...", "Recent", "Script Properties...", "Attachments...",
 			"Fonts Collector...", "New Window", "Exit"}));
 	}
 
@@ -49,6 +49,27 @@ private slots:
 			"tool/style/manager", "subtitle/properties", "tool/font_collector", "am/manager",
 			"tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck",
 			"app/options", "grid/tags/cycle"}));
+	}
+
+	void automationMenu() {
+		MainWindow w;
+		QMenu *am = w.menuBar()->actions().at(4)->menu();
+		QCOMPARE(Plain(am->actions().at(0)->text()), QString("Automation Manager..."));
+	}
+
+	void toolbarFullyVisible() {
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QToolBar *tb = w.mainToolBar();
+		for (QAction *a : tb->actions()) {
+			QWidget *button = tb->widgetForAction(a);
+			QVERIFY2(button && button->isVisible(), qPrintable(a->objectName()));
+		}
+		QCOMPARE(w.actionByName("grid/tags/cycle")->toolTip(), QString("Cycle through tag hiding modes"));
+		QCOMPARE(w.actionByName("subtitle/properties")->toolTip(), QString("Script Properties"));
+		QCOMPARE(w.actionByName("am/manager")->toolTip(), QString("Automation Manager"));
 	}
 
 	void noAudioVideoTime() {

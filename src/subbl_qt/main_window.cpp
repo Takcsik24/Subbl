@@ -64,7 +64,7 @@ void MainWindow::BuildMenus() {
 	recent->setObjectName("recent/subtitle");
 	recent->setEnabled(false);
 	file->addSeparator();
-	AddAction(file, "subtitle/properties", T("P&roperties..."));
+	AddAction(file, "subtitle/properties", T("Script P&roperties..."));
 	AddAction(file, "subtitle/attachment", T("A&ttachments..."));
 	AddAction(file, "tool/font_collector", T("&Fonts Collector..."));
 	file->addSeparator();
@@ -115,7 +115,7 @@ void MainWindow::BuildMenus() {
 	AddAction(screen, "screen/reset_pan", T("&Reset Screen Pan"));
 
 	auto *automation = AddMenu(T("A&utomation"));
-	AddAction(automation, "am/manager", T("&Automation..."));
+	AddAction(automation, "am/manager", T("&Automation Manager..."));
 	automation->addSeparator();
 
 	auto *view = AddMenu(T("Vie&w"));
@@ -145,26 +145,32 @@ void MainWindow::BuildToolBar() {
 	toolbar_->setMovable(false);
 
 	// Order from the requirements, section 6. Existing menu actions are reused.
-	struct Entry { const char *name; const char *text; };
+	// Short labels keep every button visible until icons arrive; the tooltip has the full name.
+	struct Entry { const char *name; const char *label; const char *full; };
 	static const Entry entries[] = {
-		{"subtitle/new", nullptr},
-		{"subtitle/open", nullptr},
-		{"subtitle/save", nullptr},
-		{"screen/zoom/in", "Zoom image in"},
-		{"screen/zoom/out", "Zoom image out"},
-		{"tool/style/manager", nullptr},
-		{"subtitle/properties", nullptr},
-		{"tool/font_collector", nullptr},
-		{"am/manager", nullptr},
-		{"tool/style/assistant", nullptr},
-		{"tool/translation_assistant", nullptr},
-		{"subtitle/spellcheck", nullptr},
-		{"app/options", nullptr},
-		{"grid/tags/cycle", "Cycle through tag hiding modes"},
+		{"subtitle/new", "New", nullptr},
+		{"subtitle/open", "Open", nullptr},
+		{"subtitle/save", "Save", nullptr},
+		{"screen/zoom/in", "Zoom +", "Zoom image in"},
+		{"screen/zoom/out", "Zoom -", "Zoom image out"},
+		{"tool/style/manager", "Styles", nullptr},
+		{"subtitle/properties", "Script", nullptr},
+		{"tool/font_collector", "Fonts", nullptr},
+		{"am/manager", "Automation", nullptr},
+		{"tool/style/assistant", "Styling", nullptr},
+		{"tool/translation_assistant", "Translate", nullptr},
+		{"subtitle/spellcheck", "Spelling", nullptr},
+		{"app/options", "Config", nullptr},
+		{"grid/tags/cycle", "Tags", "Cycle through tag hiding modes"},
 	};
 	for (const auto &e : entries) {
 		QAction *action = actionByName(e.name);
-		if (!action) action = AddAction(nullptr, e.name, T(e.text));
+		if (!action) action = AddAction(nullptr, e.name, T(e.full));
+		QString full = e.full ? T(e.full) : action->text();
+		full.remove('&');
+		if (full.endsWith("...")) full.chop(3);
+		action->setIconText(T(e.label));
+		action->setToolTip(full);
 		toolbar_->addAction(action);
 	}
 
