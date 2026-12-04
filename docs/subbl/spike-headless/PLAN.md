@@ -1,4 +1,4 @@
-# Headless core spike (UNTESTED: nothing here has been compiled or run)
+# Headless core spike (RESULT: lean Lua host builds and runs without wx; see bottom)
 
 Goal: prove that the ASS model, subtitle formats, libass wrapper and the Lua automation host can be built and run without wxWidgets, video, audio or `agi::Context`, so Subbl's core can be a GUI-free library.
 
@@ -26,3 +26,7 @@ Fail early if step 2 needs more than a thin interface (more than about 30 method
 - LuaJIT vs Lua 5.2 behaviour.
 
 Tool: `closure.py` (`python3 -I closure.py <repo root> src/<file>.cpp ...`) prints include-closure size and wx headers per entry file.
+
+## Result
+
+The spike passed for the Lua automation part. The ASS model, formats, libass provider and the `subbl-lua` host build and run without wxWidgets, video, audio or `agi::Context`; CI run 47214212073 is green, the Aegisub baseline (376 tests) is unaffected, and the headless binary has no wx dependency. Details, bugs found and open items are at the end of `HOSTCONTEXT.md`.

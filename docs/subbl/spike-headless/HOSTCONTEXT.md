@@ -1,4 +1,4 @@
-# Lua host split: design proposal (not implemented)
+# Lua host split: design proposal (steps 1 to 4 implemented; lean host chosen and built)
 
 Status: proposal for review. Based on reading `src/auto4_base.{h,cpp}`, `src/auto4_lua.{h,cpp}`, `src/auto4_lua_assfile.cpp` and the wx-free compile results from CI (21 of 25 candidate files already compile without wx; only the three Lua host files fail now). Nothing below has been compiled.
 
@@ -113,3 +113,31 @@ So the remaining work is a design change, not mechanical: a core `Macro` type in
 
 ### Alternative: a lean core host in Subbl
 Because `LuaAssFile` and the `aegisub.*` functions are now wx-free, Subbl could skip refactoring Aegisub's `Script`/`ScriptManager`/`cmd` machinery and write a small new host: load a script, register macros and filters as plain data, run `process_macros` with a `Host`, and reuse `LuaAssFile` and the API functions as they are. Aegisub keeps its own host untouched. Cost: a few hundred new lines, plus keeping the shared pieces in step with upstream. Benefit: no risk to Aegisub's behaviour and no need to move the command system.
+
+## Result: the lean host was built and passes CI
+
+Decision: write a lean headless host for Subbl and leave Aegisub's `Script`/`ScriptManager`/`cmd` machinery alone. Built as `subbl-lua` (`src/subbl_lua.cpp`, meson target `subbl-lua`, `build_by_default: false`), verified on GitHub Actions (run 47214212073, green).
+
+What it contains:
+- The wx-free API moved out of `auto4_lua.cpp` into `src/auto4_lua_api.{h,cpp}` (`FillApi`, `SetHost`, `DefaultServices`, clipboard, frame/ms, keyframes, and so on). Aegisub links the same file, so there is one implementation.
+- `HeadlessHost` (document, selection, undo counter), `ConsoleServices` (warnings to stderr), macros stored as plain data (`luaL_ref`), a Lua prelude that stubs `aegisub.progress/debug/log`, and a plain ASS reader/writer.
+- CLI: `subbl-lua --list <script> <include dir>` and `subbl-lua <in.ass> <script> <macro> <out.ass> <include dir>`.
+
+CI checks (all pass):
+- Aegisub baseline build and its 376 tests are unchanged.
+- `--list` finds both test macros.
+- `Uppercase` turns `Hello world` into `HELLO WORLD`, keeps `\N` and the styles.
+- `Probe` shows video size, frame conversion and audio selection as `nil`, the filename, and 2 selected lines, with no errors.
+- `ldd` shows no wx and `nm` finds 0 wx symbols in the binary.
+
+Bugs the spike found (worth remembering for the real core):
+- Anything that uses `LOG_D` needs `agi::log::log` and `agi::dispatch::Init` set up at start-up; `subbl-lua` crashed on `lua_close` (Lua object finalizer logs) until `main` created them.
+- `agi::fs::path` has explicit construction from `std::filesystem::path`.
+- Shared wx-free code must be in the aegisub source list as well as the new target, or the Aegisub link fails.
+
+Still open:
+- `auto4_base.cpp` and `auto4_lua.cpp` still need wx (23 of 25 candidates compile without it). Only matters if Aegisub's own host is ever to be wx-free.
+- Dialog callbacks (`aegisub.dialog.*`) are untested in a real Aegisub build, and the headless host has no dialogs.
+- `translate()` strings are not picked up by Aegisub's extraction.
+- `SetDefaultServices` is registered by a static object in `auto4_host_wx.cpp`; make that explicit.
+- Filters (export-time scripts), configuration dialogs and progress reporting are not in the lean host yet.
