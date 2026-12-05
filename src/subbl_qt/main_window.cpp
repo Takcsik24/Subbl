@@ -435,8 +435,9 @@ bool MainWindow::ConfirmDiscard() {
 	box.setEscapeButton(QMessageBox::Cancel);
 	auto answer = box.exec();
 	if (answer == QMessageBox::Cancel) return false;
-	if (answer == QMessageBox::Yes) SaveDialog(false);
-	return !doc_.IsModified();
+	if (answer == QMessageBox::No) return true;   // discard
+	SaveDialog(false);
+	return !doc_.IsModified();                    // false if the save was cancelled or failed
 }
 
 void MainWindow::OpenDialog() {
