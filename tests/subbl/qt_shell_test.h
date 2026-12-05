@@ -462,7 +462,7 @@ private Q_SLOTS:
 	void ctrlWheelZoomsAndMiddleDragPans() {
 		QTemporaryDir dir;
 		MainWindow w;
-		w.resize(1280, 800);
+		w.resize(1900, 900);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
