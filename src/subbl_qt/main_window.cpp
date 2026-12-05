@@ -20,6 +20,7 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QCloseEvent>
+#include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -425,10 +426,16 @@ bool MainWindow::SaveFile(QString const &path, QString *error) {
 
 bool MainWindow::ConfirmDiscard() {
 	if (!doc_.IsModified()) return true;
-	auto answer = QMessageBox::question(this, T("Subbl"), T("Save changes to the current subtitles?"),
-	                                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+	// Same wording and buttons as Aegisub's "Unsaved changes" dialog.
+	QString name = path_.isEmpty() ? T("Untitled") : QDir::toNativeSeparators(path_);
+	QMessageBox box(QMessageBox::Question, T("Unsaved changes"),
+	                T("Do you want to save changes to %1?").arg(name),
+	                QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, this);
+	box.setDefaultButton(QMessageBox::Yes);
+	box.setEscapeButton(QMessageBox::Cancel);
+	auto answer = box.exec();
 	if (answer == QMessageBox::Cancel) return false;
-	if (answer == QMessageBox::Save) SaveDialog(false);
+	if (answer == QMessageBox::Yes) SaveDialog(false);
 	return !doc_.IsModified();
 }
 
