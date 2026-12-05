@@ -33,6 +33,8 @@
 #include <QSpinBox>
 #include <QIcon>
 #include <QPixmap>
+#include <QPushButton>
+#include <QAbstractButton>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
