@@ -290,6 +290,9 @@ void MainWindow::WireActions() {
 	on("edit/undo", [this] { doc_.Undo(); });
 	on("edit/redo", [this] { doc_.Redo(); });
 	on("subtitle/select/all", [this] { grid_->selectAll(); });
+	auto current_page = [this]() -> std::optional<size_t> {
+		return screen_->PageCount() ? std::optional<size_t>(screen_->CurrentPage()) : std::nullopt;
+	};
 	on("subtitle/insert/before", [this, current_page] {
 		int row = doc_.ActiveRow() < 0 ? 0 : doc_.ActiveRow();
 		int n = doc_.InsertLine(row, current_page());
@@ -308,9 +311,6 @@ void MainWindow::WireActions() {
 	on("screen/zoom/100", [this] { screen_->SetZoom(1.0); });
 	on("screen/zoom/200", [this] { screen_->SetZoom(2.0); });
 	on("screen/reset_pan", [this] { screen_->ResetPan(); });
-	auto current_page = [this]() -> std::optional<size_t> {
-		return screen_->PageCount() ? std::optional<size_t>(screen_->CurrentPage()) : std::nullopt;
-	};
 	on("edit/line/delete", [this] { doc_.DeleteLines(doc_.Selection()); });
 
 	edit_box_->on_commit = [this] {
