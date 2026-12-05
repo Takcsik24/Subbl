@@ -377,14 +377,14 @@ void Document::RemovePages(std::vector<size_t> indices) {
 
 	// Lines follow their page; lines of a removed page move to the page that takes its place.
 	const int lines = LineCount();
-	std::vector<std::optional<size_t>> target(size_t(lines));
+	std::vector<std::optional<size_t>> new_page(size_t(lines));
 	for (int row = 0; row < lines; ++row) {
 		auto page = PageOfLine(row);
 		if (!page || kept == 0) continue;
-		target[size_t(row)] = std::min(kept_before[*page], kept - 1);
+		new_page[size_t(row)] = std::min(kept_before[*page], kept - 1);
 	}
 	for (int row = 0; row < lines; ++row)
-		if (target[size_t(row)]) SetLinePage(row, *target[size_t(row)]);
+		if (new_page[size_t(row)]) SetLinePage(row, *new_page[size_t(row)]);
 	Edit();
 
 	std::vector<PageInfo> pages;
