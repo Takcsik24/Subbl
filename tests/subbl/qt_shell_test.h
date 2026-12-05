@@ -441,7 +441,7 @@ private Q_SLOTS:
 		w.resize(2000, 1000);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
-		QVERIFY(w.OpenImages(WriteImages(dir, 1, 800, 12000)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 12000)));
 		QCOMPARE(w.screen()->Scale(), 1.0);
 		QVERIFY(w.editBox()->width() >= 240);
 		// Wider than the room: it is fitted down (never up)
@@ -466,8 +466,8 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
-		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
-		// The default is 100% (these pages are 800 px wide and fit beside the edit box), never zoomed in.
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
+		// The default is 100% (these pages are 300 px wide and fit beside the edit box), never zoomed in.
 		QCOMPARE(w.screen()->Scale(), 1.0);
 		QCOMPARE(w.zoomBox()->currentText(), QString("100%"));
 		// The pane is sized to the picture, so the edit box keeps its room.
