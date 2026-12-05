@@ -7,6 +7,7 @@
 #include <QImage>
 
 #include <functional>
+#include <optional>
 #include <map>
 #include <vector>
 
@@ -25,33 +26,50 @@ public:
 	size_t CurrentPage() const { return current_page_; }
 	void ScrollToPage(size_t index);   ///< aligns the top of the page with the top of the screen
 
-	double Zoom() const { return zoom_; }
-	void SetZoom(double zoom);         ///< 1.0 = fit the widest page to the width
-	void ResetPan();
+	/// Display pixels per page pixel (1.0 = 100%, the real size of the image).
+	double Scale() const { return scale_; }
+	bool IsFit() const { return fit_; }
+	/// Set the scale (clamped to 12.5%..300%). `anchor` is a viewport point that stays where it is.
+	void SetScale(double scale, std::optional<QPoint> anchor = std::nullopt);
+	void FitToWidth();                 ///< the widest page fills the width; resizing keeps it that way
+	void ResetPan();                   ///< fit to width and show the top of the current page
+	void SetPageSpacing(int px);       ///< gap between pages, in page pixels
+	int PageSpacing() const { return spacing_; }
+	/// Width the screen needs to show the widest page whole at the current scale.
+	int ContentWidth() const;
 
 	/// Where page `index` is inside the viewport right now (may lie partly or fully outside it).
 	QRect PageRect(size_t index) const;
 
 	/// Called when the person scrolls to another page.
 	std::function<void(size_t)> on_page_changed;
+	/// Called whenever the scale changes (zoom actions, Ctrl+wheel, fit on resize).
+	std::function<void(double)> on_scale_changed;
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
+	void wheelEvent(QWheelEvent *event) override;
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
 	struct OverlayImage { QPoint pos; QImage image; };
 	std::vector<OverlayImage> const& OverlayOf(size_t page);
 	void Recompute();
+	void Relayout();   ///< offsets and scroll ranges from the current scale
 	void OnScrolled();
-	long long ContentWidth() const;
 
 	std::vector<QImage> images_;
 	std::vector<subbl::Page> sizes_;
 	std::vector<long long> offsets_;   ///< top of each page in display pixels
 	long long total_height_ = 0;
 	double scale_ = 1.0;
-	double zoom_ = 1.0;
+	bool fit_ = true;
+	int spacing_ = 0;
+	QPoint pan_from_;
+	bool panning_ = false;
 	size_t current_page_ = 0;
 	bool programmatic_ = false;
 	subbl::PageRenderer *renderer_ = nullptr;

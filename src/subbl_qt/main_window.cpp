@@ -20,8 +20,13 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QCloseEvent>
+#include <QLineEdit>
+#include <QScrollBar>
+#include <QSignalBlocker>
 #include <algorithm>
 #include <QCollator>
+#include <QComboBox>
+#include <QSpinBox>
 #include <QIcon>
 #include <QPixmap>
 #include <QDir>
@@ -36,6 +41,11 @@
 #include <QVBoxLayout>
 
 namespace subbl_qt {
+
+static QString ZoomText(double scale) {
+	double percent = scale * 100.0;
+	return (percent == double(int(percent)) ? QString::number(int(percent)) : QString::number(percent, 'f', 1)) + "%";
+}
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 	setWindowTitle(T("Untitled - Subbl"));
@@ -126,7 +136,8 @@ void MainWindow::BuildMenus() {
 	AddAction(sub, "grid/swap", T("S&wap Lines"));
 
 	auto *screen = AddMenu(T("S&creen"));
-	AddAction(screen, "screen/open", T("&Open Image(s)..."));
+	AddAction(screen, "screen/open", T("&Add Image(s)..."));
+	AddAction(screen, "screen/remove", T("&Remove Selected Image(s)"));
 	AddAction(screen, "screen/close", T("&Close Image(s)"));
 	auto *screen_recent = screen->addMenu(T("Recent"));
 	screen_recent->setObjectName("recent/images");
@@ -208,10 +219,16 @@ void MainWindow::BuildToolBar() {
 void MainWindow::BuildCentral() {
 	pages_ = new QListWidget;
 	pages_->setObjectName("pagesPanel");
-	pages_->setMinimumWidth(120);
-	pages_->setIconSize(QSize(96, 128));
+	pages_->setMinimumWidth(150);
+	pages_->setViewMode(QListView::IconMode);
+	pages_->setFlow(QListView::TopToBottom);
+	pages_->setWrapping(false);
+	pages_->setResizeMode(QListView::Adjust);
 	pages_->setMovement(QListView::Static);
-	pages_->setUniformItemSizes(false);
+	pages_->setIconSize(QSize(120, 170));
+	pages_->setSpacing(6);
+	pages_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	pages_->setContextMenuPolicy(Qt::CustomContextMenu);
 
 	visual_tools_ = new QToolBar(T("Visual tools"));
 	visual_tools_->setObjectName("visualToolsBar");
@@ -234,15 +251,67 @@ void MainWindow::BuildCentral() {
 	row->addWidget(visual_tools_);
 	row->addWidget(screen_, 1);
 
+	// Zoom drop-down and seek bar under the screen, like Aegisub's video controls.
+	zoom_box_ = new QComboBox;
+	zoom_box_->setObjectName("zoomBox");
+	zoom_box_->setEditable(true);
+	zoom_box_->setInsertPolicy(QComboBox::NoInsert);
+	for (int i = 1; i <= 24; ++i) zoom_box_->addItem(ZoomText(i * 0.125));
+	zoom_box_->setEditText(ZoomText(1.0));
+	zoom_box_->setMinimumWidth(90);
+
 	seek_ = new QSlider(Qt::Horizontal);
 	seek_->setObjectName("seekBar");
 	seek_->setEnabled(false);
 	seek_->setRange(0, 0);
 
+	auto *seek_row = new QWidget;
+	auto *seek_layout = new QHBoxLayout(seek_row);
+	seek_layout->setContentsMargins(0, 0, 0, 0);
+	seek_layout->addWidget(zoom_box_);
+	seek_layout->addWidget(seek_, 1);
+
+	auto *screen_block = new QWidget;
+	auto *col = new QVBoxLayout(screen_block);
+	col->setContentsMargins(0, 0, 0, 0);
+	col->setSpacing(0);
+	col->addWidget(screen_row, 1);
+	col->addWidget(seek_row);
+
+	// The edit box and the controls that belong to it sit beside the screen.
+	page_spin_ = new QSpinBox;
+	page_spin_->setObjectName("pageSpin");
+	page_spin_->setRange(0, 1);
+	page_spin_->setSpecialValueText("-");
+	page_spin_->setToolTip(T("Page the selected line(s) belong to"));
+	spacing_spin_ = new QSpinBox;
+	spacing_spin_->setObjectName("spacingSpin");
+	spacing_spin_->setRange(0, 10000);
+	spacing_spin_->setSuffix(" px");
+	spacing_spin_->setToolTip(T("Space between pages on the screen, saved in the project"));
+
 	edit_box_ = new EditBox;
 	edit_box_->setObjectName("editBox");
-	edit_box_->setMaximumHeight(110);
+	edit_box_->setMinimumWidth(240);
 	edit_box_->setPlaceholderText(T("Enter the text of the selected line"));
+
+	auto *edit_panel = new QWidget;
+	edit_panel->setObjectName("editPanel");
+	auto *edit_layout = new QVBoxLayout(edit_panel);
+	edit_layout->setContentsMargins(4, 0, 0, 0);
+	auto *controls = new QHBoxLayout;
+	auto *page_label = new QLabel(T("Page"));
+	page_label->setBuddy(page_spin_);
+	auto *spacing_label = new QLabel(T("Page spacing"));
+	spacing_label->setBuddy(spacing_spin_);
+	controls->addWidget(page_label);
+	controls->addWidget(page_spin_);
+	controls->addSpacing(12);
+	controls->addWidget(spacing_label);
+	controls->addWidget(spacing_spin_);
+	controls->addStretch(1);
+	edit_layout->addLayout(controls);
+	edit_layout->addWidget(edit_box_, 1);
 
 	grid_ = new QTableView;
 	grid_->setObjectName("grid");
@@ -251,20 +320,18 @@ void MainWindow::BuildCentral() {
 	grid_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	grid_->verticalHeader()->hide();
 
-	auto *screen_block = new QWidget;
-	auto *col = new QVBoxLayout(screen_block);
-	col->setContentsMargins(0, 0, 0, 0);
-	col->setSpacing(0);
-	col->addWidget(screen_row, 1);
-	col->addWidget(seek_);
+	top_split_ = new QSplitter(Qt::Horizontal);
+	top_split_->addWidget(screen_block);
+	top_split_->addWidget(edit_panel);
+	top_split_->setStretchFactor(0, 3);
+	top_split_->setStretchFactor(1, 1);
+	top_split_->setChildrenCollapsible(false);
 
 	right_split_ = new QSplitter(Qt::Vertical);
-	right_split_->addWidget(screen_block);
-	right_split_->addWidget(edit_box_);
+	right_split_->addWidget(top_split_);
 	right_split_->addWidget(grid_);
 	right_split_->setStretchFactor(0, 4);
-	right_split_->setStretchFactor(1, 0);
-	right_split_->setStretchFactor(2, 2);
+	right_split_->setStretchFactor(1, 2);
 
 	main_split_ = new QSplitter(Qt::Horizontal);
 	main_split_->addWidget(pages_);
@@ -273,7 +340,6 @@ void MainWindow::BuildCentral() {
 	main_split_->setStretchFactor(1, 1);
 	setCentralWidget(main_split_);
 }
-
 
 // ---- Wiring ----
 
@@ -305,11 +371,13 @@ void MainWindow::WireActions() {
 	});
 	on("screen/open", [this] { OpenImagesDialog(); });
 	on("screen/close", [this] { doc_.ClearPages(); });
-	on("screen/zoom/in", [this] { screen_->SetZoom(screen_->Zoom() * 1.25); });
-	on("screen/zoom/out", [this] { screen_->SetZoom(screen_->Zoom() / 1.25); });
-	on("screen/zoom/50", [this] { screen_->SetZoom(0.5); });
-	on("screen/zoom/100", [this] { screen_->SetZoom(1.0); });
-	on("screen/zoom/200", [this] { screen_->SetZoom(2.0); });
+	on("screen/remove", [this] { RemoveSelectedPages(); });
+	actionByName("screen/remove")->setEnabled(false);
+	on("screen/zoom/in", [this] { ApplyScale(screen_->Scale() + 0.125, true); });
+	on("screen/zoom/out", [this] { ApplyScale(screen_->Scale() - 0.125, true); });
+	on("screen/zoom/50", [this] { ApplyScale(0.5, true); });
+	on("screen/zoom/100", [this] { ApplyScale(1.0, true); });
+	on("screen/zoom/200", [this] { ApplyScale(2.0, true); });
 	on("screen/reset_pan", [this] { screen_->ResetPan(); });
 	on("edit/line/delete", [this] { doc_.DeleteLines(doc_.Selection()); });
 
@@ -330,10 +398,43 @@ void MainWindow::WireActions() {
 	screen_->on_page_changed = [this](size_t page) {
 		const bool guard = syncing_;
 		syncing_ = true;
-		pages_->setCurrentRow(int(page));
+		SetPanelCurrent(int(page));
 		seek_->setValue(int(page));
 		syncing_ = guard;
 	};
+	screen_->on_scale_changed = [this](double scale) {
+		QSignalBlocker block(zoom_box_);
+		zoom_box_->setEditText(ZoomText(scale));
+	};
+	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
+	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
+		QString text = zoom_box_->currentText();
+		text.remove('%');
+		bool ok = false;
+		double percent = text.trimmed().toDouble(&ok);
+		if (ok && percent > 0) ApplyScale(percent / 100.0, true);
+		else {
+			QSignalBlocker block(zoom_box_);
+			zoom_box_->setEditText(ZoomText(screen_->Scale()));
+		}
+	});
+	connect(pages_, &QListWidget::customContextMenuRequested, this, [this](QPoint pos) {
+		QMenu *menu = BuildPagesMenu();
+		menu->exec(pages_->viewport()->mapToGlobal(pos));
+		delete menu;
+	});
+	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
+		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
+	});
+	connect(page_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
+		if (syncing_ || value < 1) return;
+		doc_.SetLinesPage(doc_.Selection(), size_t(value - 1));
+		screen_->ScrollToPage(size_t(value - 1));
+	});
+	connect(spacing_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
+		if (syncing_) return;
+		doc_.SetPageSpacing(value);
+	});
 	connect(pages_, &QListWidget::currentRowChanged, this, [this](int row) {
 		if (syncing_ || row < 0) return;
 		syncing_ = true;
@@ -344,7 +445,7 @@ void MainWindow::WireActions() {
 	connect(seek_, &QSlider::valueChanged, this, [this](int value) {
 		if (syncing_) return;
 		syncing_ = true;
-		pages_->setCurrentRow(value);
+		SetPanelCurrent(value);
 		syncing_ = false;
 		screen_->ScrollToPage(size_t(value));
 	});
@@ -391,7 +492,7 @@ void MainWindow::FollowSelection() {
 	const bool guard = syncing_;
 	syncing_ = true;
 	screen_->ScrollToPage(*page);
-	pages_->setCurrentRow(int(*page));
+	SetPanelCurrent(int(*page));
 	seek_->setValue(int(*page));
 	syncing_ = guard;
 }
@@ -402,13 +503,42 @@ void MainWindow::RefreshOverlay() {
 	screen_->InvalidateOverlays();
 }
 
+static QIcon MakeThumbnail(QImage const &img) {
+	// Tall pages (webtoon strips) show their top part at a readable size instead of a thin sliver.
+	const int w = 120, h = 170;
+	if (img.isNull()) return QIcon();
+	const int source_h = std::min(img.height(), std::max(1, h * img.width() / w));
+	QImage top = img.copy(0, 0, img.width(), source_h);
+	QImage small = top.width() * h >= top.height() * w ? top.scaledToWidth(w, Qt::SmoothTransformation)
+	                                                    : top.scaled(w, h, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	return QIcon(QPixmap::fromImage(small));
+}
+
 void MainWindow::RefreshPages() {
 	auto const &pages = doc_.Proj().pages;
+	// Cache key: name plus a hash of the data, so two projects with equal entry names never mix up.
+	QStringList sources;
+	for (size_t i = 0; i < pages.size(); ++i) {
+		QString key = QString::fromStdString(pages[i].source);
+		if (auto const *file = doc_.FindPageFile(i)) {
+			QByteArray head = QByteArray::fromRawData(file->data.data(), int(std::min<size_t>(file->data.size(), 65536)));
+			key += "|" + QString::number(file->data.size()) + "|" + QString::number(qHash(head));
+		}
+		sources << key;
+	}
+	if (sources == last_sources_ && screen_->PageCount() == pages.size()) {
+		// Same pages: only the spacing can have changed.
+		screen_->SetPageSpacing(doc_.PageSpacing());
+		UpdateLineControls();
+		return;
+	}
+	last_sources_ = sources;
+
 	std::vector<QImage> images;
 	std::vector<subbl::Page> sizes;
 	QHash<QString, QImage> used;
 	for (size_t i = 0; i < pages.size(); ++i) {
-		QString key = QString::fromStdString(pages[i].source);
+		QString key = sources[int(i)];
 		QImage img = image_cache_.value(key);
 		if (img.isNull()) {
 			if (auto const *file = doc_.FindPageFile(i))
@@ -427,21 +557,72 @@ void MainWindow::RefreshPages() {
 	pages_->clear();
 	for (size_t i = 0; i < images.size(); ++i) {
 		auto *item = new QListWidgetItem(QString::number(i + 1));
-		if (!images[i].isNull())
-			item->setIcon(QIcon(QPixmap::fromImage(images[i].scaled(96, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation))));
+		item->setIcon(MakeThumbnail(images[i]));
+		item->setTextAlignment(Qt::AlignHCenter);
 		pages_->addItem(item);
 	}
 	seek_->setEnabled(images.size() > 1);
 	seek_->setRange(0, images.empty() ? 0 : int(images.size()) - 1);
+	screen_->SetPageSpacing(doc_.PageSpacing());
 	screen_->SetPages(std::move(images), std::move(sizes));
 	if (screen_->PageCount()) {
-		pages_->setCurrentRow(int(screen_->CurrentPage()));
+		SetPanelCurrent(int(screen_->CurrentPage()));
 		seek_->setValue(int(screen_->CurrentPage()));
 	}
 	syncing_ = guard;
 	actionByName("screen/close")->setEnabled(!pages.empty());
 	renderer_.SetScript(doc_.ScriptText());
 	screen_->InvalidateOverlays();
+	UpdateLineControls();
+}
+
+void MainWindow::SetPanelCurrent(int row) {
+	QModelIndex index = pages_->model()->index(row, 0);
+	if (!index.isValid()) return;
+	auto *sm = pages_->selectionModel();
+	sm->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+	// A single selection follows the screen; a multiple selection stays as the person made it.
+	if (sm->selectedIndexes().size() <= 1) sm->select(index, QItemSelectionModel::ClearAndSelect);
+}
+
+void MainWindow::UpdateLineControls() {
+	const bool guard = syncing_;
+	syncing_ = true;
+	const int pages = int(doc_.Proj().pages.size());
+	page_spin_->setRange(0, std::max(1, pages));
+	int row = doc_.ActiveRow();
+	auto page = row >= 0 ? doc_.PageOfLine(row) : std::nullopt;
+	page_spin_->setValue(page && int(*page) < pages ? int(*page) + 1 : 0);
+	page_spin_->setEnabled(pages > 0 && !doc_.Selection().empty());
+	spacing_spin_->setValue(doc_.PageSpacing());
+	syncing_ = guard;
+}
+
+void MainWindow::ApplyScale(double scale, bool resize_pane) {
+	screen_->SetScale(scale);
+	if (!resize_pane || top_split_->width() <= 0) return;
+	// Like Aegisub's Set Zoom: the screen pane takes the size of the picture at this zoom.
+	const int total = top_split_->width();
+	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
+	const int wanted = screen_->ContentWidth() + chrome;
+	const int edit_min = 260;
+	const int width = std::max(200, std::min(wanted, total - edit_min));
+	top_split_->setSizes({width, total - width});
+}
+
+bool MainWindow::RemoveSelectedPages() {
+	std::vector<size_t> rows;
+	for (QListWidgetItem *item : pages_->selectedItems()) rows.push_back(size_t(pages_->row(item)));
+	if (rows.empty()) return false;
+	doc_.RemovePages(std::move(rows));
+	return true;
+}
+
+QMenu *MainWindow::BuildPagesMenu() {
+	auto *menu = new QMenu(this);
+	menu->addAction(actionByName("screen/open"));
+	menu->addAction(actionByName("screen/remove"));
+	return menu;
 }
 
 void MainWindow::SyncSelectionFromDocument() {
@@ -484,6 +665,7 @@ void MainWindow::UpdateUi() {
 	set("edit/redo", doc_.CanRedo(), r.isEmpty() ? T("&Redo") : T("&Redo") + " " + r);
 	const bool has_selection = !doc_.Selection().empty();
 	actionByName("edit/line/delete")->setEnabled(has_selection);
+	UpdateLineControls();
 	statusBar()->showMessage(T("%1 lines").replace("%1", QString::number(doc_.LineCount())));
 }
 
@@ -573,7 +755,14 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 		QString name = QFileInfo(path).fileName();
 		QString safe = name;
 		for (QChar &c : safe) if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != '.' && c != '-' && c != '_') c = '_';
-		QString entry = QString("pages/%1-%2").arg(++counter, 3, 10, QChar('0')).arg(safe);
+		QString entry;
+		auto taken = [&](QString const &e) {
+			const std::string name = e.toStdString();
+			if (doc_.Proj().FindFile(name)) return true;
+			return std::any_of(files.begin(), files.end(), [&](subbl::ZipEntry const &f) { return f.name == name; });
+		};
+		do entry = QString("pages/%1-%2").arg(++counter, 3, 10, QChar('0')).arg(safe);
+		while (taken(entry));
 		subbl::PageInfo info;
 		info.name = name.toStdString();
 		info.source = entry.toStdString();

@@ -1,6 +1,8 @@
 #include "screen_widget.h"
 
+#include <QMouseEvent>
 #include <QPaintEvent>
+#include <QWheelEvent>
 #include <QPainter>
 #include <QScrollBar>
 
@@ -22,6 +24,7 @@ void ScreenWidget::SetPages(std::vector<QImage> images, std::vector<subbl::Page>
 	overlays_.clear();
 	if (current_page_ >= sizes_.size()) current_page_ = 0;
 	Recompute();
+	ScrollToPage(current_page_);
 }
 
 void ScreenWidget::InvalidateOverlays() {
@@ -29,45 +32,76 @@ void ScreenWidget::InvalidateOverlays() {
 	viewport()->update();
 }
 
-void ScreenWidget::SetZoom(double zoom) {
-	zoom_ = std::clamp(zoom, 0.25, 4.0);
-	Recompute();
-	ScrollToPage(current_page_);
-}
-
-void ScreenWidget::ResetPan() {
-	horizontalScrollBar()->setValue(0);
-	ScrollToPage(current_page_);
-}
-
-long long ScreenWidget::ContentWidth() const {
+int ScreenWidget::ContentWidth() const {
 	long long widest = 0;
 	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
-	return std::llround(double(widest) * scale_);
+	return int(std::llround(double(widest) * scale_));
 }
 
 void ScreenWidget::Recompute() {
-	offsets_.clear();
-	total_height_ = 0;
-	scale_ = 1.0;
 	long long widest = 0;
 	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
-	if (widest > 0 && viewport()->width() > 0) scale_ = zoom_ * double(viewport()->width()) / double(widest);
+	const double before = scale_;
+	if (fit_ && widest > 0 && viewport()->width() > 0) scale_ = double(viewport()->width()) / double(widest);
+	Relayout();
+	if (scale_ != before && on_scale_changed) on_scale_changed(scale_);
+}
+
+void ScreenWidget::Relayout() {
+	offsets_.clear();
 	double y = 0;
 	for (auto const &p : sizes_) {
 		offsets_.push_back(std::llround(y));
-		y += double(p.height) * scale_;
+		y += (double(p.height) + spacing_) * scale_;
 	}
-	total_height_ = std::llround(y);
+	total_height_ = sizes_.empty() ? 0 : std::llround(y - spacing_ * scale_);
 
 	const bool was = programmatic_;
 	programmatic_ = true;
 	verticalScrollBar()->setRange(0, int(std::max<long long>(0, total_height_ - viewport()->height())));
 	verticalScrollBar()->setPageStep(viewport()->height());
-	horizontalScrollBar()->setRange(0, int(std::max<long long>(0, ContentWidth() - viewport()->width())));
+	horizontalScrollBar()->setRange(0, std::max(0, ContentWidth() - viewport()->width()));
 	horizontalScrollBar()->setPageStep(viewport()->width());
 	programmatic_ = was;
 	viewport()->update();
+}
+
+void ScreenWidget::SetPageSpacing(int px) {
+	spacing_ = std::max(0, px);
+	const size_t page = current_page_;
+	Relayout();
+	ScrollToPage(page);
+}
+
+void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
+	scale = std::clamp(scale, 0.125, 3.0);
+	if (scale == scale_ && !fit_) return;
+	fit_ = false;
+	// Keep the page point under the anchor where it is.
+	QPoint at = anchor.value_or(QPoint(viewport()->width() / 2, 0));
+	const double old = scale_;
+	const double doc_y = (verticalScrollBar()->value() + at.y()) / old;
+	const double doc_x = (horizontalScrollBar()->value() + at.x()) / old;
+	scale_ = scale;
+	Relayout();
+	const bool was = programmatic_;
+	programmatic_ = true;
+	verticalScrollBar()->setValue(int(std::llround(doc_y * scale_ - at.y())));
+	horizontalScrollBar()->setValue(int(std::llround(doc_x * scale_ - at.x())));
+	programmatic_ = was;
+	OnScrolled();
+	if (on_scale_changed) on_scale_changed(scale_);
+}
+
+void ScreenWidget::FitToWidth() {
+	fit_ = true;
+	Recompute();
+}
+
+void ScreenWidget::ResetPan() {
+	FitToWidth();
+	horizontalScrollBar()->setValue(0);
+	ScrollToPage(current_page_);
 }
 
 void ScreenWidget::ScrollToPage(size_t index) {
@@ -98,7 +132,7 @@ QRect ScreenWidget::PageRect(size_t index) const {
 	const int w = int(std::llround(double(sizes_[index].width) * scale_));
 	const int h = int(std::llround(double(sizes_[index].height) * scale_));
 	const long long content = ContentWidth();
-	long long x = content < viewport()->width() ? (viewport()->width() - w) / 2
+	long long x = content <= viewport()->width() ? (viewport()->width() - w) / 2
 	                                            : (content - w) / 2 - horizontalScrollBar()->value();
 	return QRect(int(x), int(offsets_[index] - verticalScrollBar()->value()), w, h);
 }
@@ -156,6 +190,49 @@ void ScreenWidget::resizeEvent(QResizeEvent *event) {
 	const size_t page = current_page_;
 	Recompute();
 	ScrollToPage(page);
+}
+
+void ScreenWidget::wheelEvent(QWheelEvent *event) {
+	if (event->modifiers() & Qt::ControlModifier) {
+		const double steps = event->angleDelta().y() / 120.0;
+		if (steps != 0) SetScale(scale_ * std::pow(1.1, steps), event->position().toPoint());
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::wheelEvent(event);
+}
+
+void ScreenWidget::mousePressEvent(QMouseEvent *event) {
+	if (event->button() == Qt::MiddleButton) {
+		panning_ = true;
+		pan_from_ = event->pos();
+		viewport()->setCursor(Qt::ClosedHandCursor);
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::mousePressEvent(event);
+}
+
+void ScreenWidget::mouseMoveEvent(QMouseEvent *event) {
+	if (panning_) {
+		QPoint d = event->pos() - pan_from_;
+		pan_from_ = event->pos();
+		horizontalScrollBar()->setValue(horizontalScrollBar()->value() - d.x());
+		verticalScrollBar()->setValue(verticalScrollBar()->value() - d.y());
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::mouseMoveEvent(event);
+}
+
+void ScreenWidget::mouseReleaseEvent(QMouseEvent *event) {
+	if (panning_ && event->button() == Qt::MiddleButton) {
+		panning_ = false;
+		viewport()->unsetCursor();
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::mouseReleaseEvent(event);
 }
 
 }

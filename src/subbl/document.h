@@ -97,6 +97,14 @@ public:
 	void AddPages(std::vector<PageInfo> pages, std::vector<ZipEntry> files);
 	/// Remove every page (the image entries stay in the project until it is saved anew). One undo step.
 	void ClearPages();
+	/// Remove pages by index. Lines move with their page; lines of a removed page go to the page that
+	/// takes its place (the last page when none is left after it). Chapters move the same way.
+	void RemovePages(std::vector<size_t> indices);
+	/// Gap between stacked pages on the screen, in page pixels (0 to 10000). Saved in the project.
+	void SetPageSpacing(int px);
+	int PageSpacing() const { return project_.editor.page_spacing; }
+	/// Put the lines on a page (their hidden slot changes). One undo step that merges with repeats.
+	void SetLinesPage(std::vector<int> const& rows, size_t page);
 	/// The embedded image entry of page `index`, nullptr for linked pages or when missing.
 	ZipEntry const* FindPageFile(size_t index) const;
 	/// Page index of a line from its start time, nullopt if the time is outside every page's slot.

@@ -7,6 +7,11 @@
 #include "../../src/subbl_qt/screen_widget.h"
 
 #include <QAction>
+#include <QComboBox>
+#include <QDir>
+#include <QIcon>
+#include <QSpinBox>
+#include <QWheelEvent>
 #include <QFile>
 #include <QListWidget>
 #include <QMenu>
@@ -95,13 +100,20 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		auto pos = [&](QWidget *x) { return x->mapTo(&w, QPoint(0, 0)); };
-		// Left to right: pages panel, visual tools bar, screen.
+		// Left to right: pages panel, visual tools bar, screen, then the edit box beside the screen.
 		QVERIFY(pos(w.pagesPanel()).x() < pos(w.visualToolsBar()).x());
 		QVERIFY(pos(w.visualToolsBar()).x() < pos(w.screen()).x());
-		// Top to bottom: screen, seek bar, edit box, grid.
+		QVERIFY(pos(w.screen()).x() + w.screen()->width() <= pos(w.editBox()).x());
+		// Under the screen: the zoom drop-down left of the seek bar.
 		QVERIFY(pos(w.screen()).y() < pos(w.seekBar()).y());
-		QVERIFY(pos(w.seekBar()).y() < pos(w.editBox()).y());
-		QVERIFY(pos(w.editBox()).y() < pos(w.grid()).y());
+		QVERIFY(pos(w.zoomBox()).x() < pos(w.seekBar()).x());
+		QVERIFY(qAbs(pos(w.zoomBox()).y() - pos(w.seekBar()).y()) < 40);
+		// The edit box and its controls sit at the height of the screen, the grid is below all of them.
+		QVERIFY(pos(w.pageSpin()).y() < pos(w.editBox()).y());
+		QVERIFY(pos(w.pageSpin()).x() > pos(w.screen()).x() + w.screen()->width() - 1);
+		QVERIFY(pos(w.editBox()).y() < pos(w.seekBar()).y());
+		QVERIFY(pos(w.seekBar()).y() < pos(w.grid()).y());
+		QVERIFY(pos(w.editBox()).y() + w.editBox()->height() <= pos(w.grid()).y());
 		// The pages panel is the left column over the full working height.
 		QVERIFY(w.pagesPanel()->height() >= w.grid()->geometry().bottom() - w.screen()->geometry().top());
 		QCOMPARE(w.grid()->model()->columnCount(), 3);
@@ -371,14 +383,200 @@ private Q_SLOTS:
 		QCOMPARE(int(*w.document().PageOfLine(row)), 2);
 	}
 
-	void zoomActions() {
+	void zoomActionsAndDropDown() {
 		MainWindow w;
-		QCOMPARE(w.screen()->Zoom(), 1.0);
-		w.actionByName("screen/zoom/in")->trigger();
-		QVERIFY(w.screen()->Zoom() > 1.0);
+		QComboBox *box = w.zoomBox();
+		QCOMPARE(box->count(), 24);
+		QCOMPARE(box->itemText(0), QString("12.5%"));
+		QCOMPARE(box->itemText(7), QString("100%"));
+		QCOMPARE(box->itemText(23), QString("300%"));
 		w.actionByName("screen/zoom/200")->trigger();
-		QCOMPARE(w.screen()->Zoom(), 2.0);
-		w.actionByName("screen/zoom/100")->trigger();
-		QCOMPARE(w.screen()->Zoom(), 1.0);
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		QCOMPARE(box->currentText(), QString("200%"));
+		QVERIFY(!w.screen()->IsFit());
+		w.actionByName("screen/zoom/in")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.125);
+		w.actionByName("screen/zoom/50")->trigger();
+		QCOMPARE(box->currentText(), QString("50%"));
+		w.actionByName("screen/zoom/out")->trigger();
+		QCOMPARE(box->currentText(), QString("37.5%"));
+		// Typing a value and choosing from the list both work.
+		box->setEditText("150%");
+		QTest::keyClick(box->lineEdit(), Qt::Key_Return);
+		QCOMPARE(w.screen()->Scale(), 1.5);
+		Q_EMIT box->activated(7);
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		// Reset Screen Pan goes back to fit.
+		w.actionByName("screen/reset_pan")->trigger();
+		QVERIFY(w.screen()->IsFit());
+	}
+
+	void screenMenuEntries() {
+		MainWindow w;
+		QMenu *screen = w.menuBar()->actions().at(3)->menu();
+		QStringList items;
+		for (QAction *a : screen->actions()) if (!a->isSeparator()) items << Plain(a->text());
+		QCOMPARE(items.mid(0, 4), (QStringList{"Add Image(s)...", "Remove Selected Image(s)", "Close Image(s)", "Recent"}));
+		QMenu *pages_menu = w.BuildPagesMenu();
+		QStringList ctx;
+		for (QAction *a : pages_menu->actions()) ctx << Plain(a->text());
+		QCOMPARE(ctx, (QStringList{"Add Image(s)...", "Remove Selected Image(s)"}));
+		delete pages_menu;
+	}
+
+	void ctrlWheelZoomsAndMiddleDragPans() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		QVERIFY(w.screen()->IsFit());
+		const double fit = w.screen()->Scale();
+		QWidget *vp = w.screen()->viewport();
+		QWheelEvent plain(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
+		                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &plain);
+		QCOMPARE(w.screen()->Scale(), fit);   // an ordinary wheel only scrolls
+		QWheelEvent zoom(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
+		                 Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &zoom);
+		QVERIFY(w.screen()->Scale() > fit * 1.05);
+		QVERIFY(!w.screen()->IsFit());
+		// Middle button drag pans
+		w.screen()->verticalScrollBar()->setValue(500);
+		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 100));
+		QTest::mouseMove(vp, QPoint(100, 60));
+		QTest::mouseRelease(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 60));
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 540);
+	}
+
+	void removePagesWithCtrlAndShiftSelection() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 4)));
+		// Ctrl+click style: rows 0 and 2
+		w.pagesPanel()->clearSelection();
+		w.pagesPanel()->item(0)->setSelected(true);
+		w.pagesPanel()->item(2)->setSelected(true);
+		QVERIFY(w.actionByName("screen/remove")->isEnabled());
+		w.actionByName("screen/remove")->trigger();
+		QCOMPARE(w.document().Proj().pages.size(), size_t(2));
+		QCOMPARE(w.pagesPanel()->count(), 2);
+		QCOMPARE(QString::fromStdString(w.document().Proj().pages[0].name), QString("page02.png"));
+		// "World" was on page 2 (index 1) which stays, now index 0
+		QCOMPARE(int(*w.document().PageOfLine(1)), 0);
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 4);
+		QCOMPARE(int(*w.document().PageOfLine(1)), 1);
+		// A range, as Shift+click gives
+		w.pagesPanel()->clearSelection();
+		for (int i = 1; i <= 3; ++i) w.pagesPanel()->item(i)->setSelected(true);
+		QVERIFY(w.RemoveSelectedPages());
+		QCOMPARE(w.pagesPanel()->count(), 1);
+	}
+
+	void pageSpinSetsThePageOfSelectedLines() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(!w.pageSpin()->isEnabled());   // no pages yet
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		QVERIFY(w.pageSpin()->isEnabled());
+		QCOMPARE(w.pageSpin()->maximum(), 3);
+		QCOMPARE(w.pageSpin()->value(), 1);   // "Hello" is on page 1
+		w.grid()->selectRow(1);
+		QCOMPARE(w.pageSpin()->value(), 2);
+		w.pageSpin()->setValue(3);
+		QCOMPARE(int(*w.document().PageOfLine(1)), 2);
+		QCOMPARE(int(w.screen()->CurrentPage()), 2);
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(int(*w.document().PageOfLine(1)), 1);
+		QCOMPARE(w.pageSpin()->value(), 2);
+		// Several selected lines move together
+		w.grid()->selectAll();
+		w.pageSpin()->setValue(3);
+		QCOMPARE(int(*w.document().PageOfLine(0)), 2);
+		QCOMPARE(int(*w.document().PageOfLine(1)), 2);
+	}
+
+	void pageSpacingIsAppliedSavedAndRestored() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		auto gap = [&] { return w.screen()->PageRect(1).top() - w.screen()->PageRect(0).bottom() - 1; };
+		QVERIFY(qAbs(gap()) <= 1);
+		w.screen()->SetScale(1.0);
+		w.spacingSpin()->setValue(50);
+		QCOMPARE(w.document().PageSpacing(), 50);
+		QCOMPARE(w.screen()->PageSpacing(), 50);
+		QVERIFY(qAbs(gap() - 50) <= 1);
+		QString out = dir.filePath("spacing.subbl");
+		QString err;
+		QVERIFY2(w.SaveFile(out, &err), qPrintable(err));
+		MainWindow w2;
+		QVERIFY2(w2.OpenFile(out, &err), qPrintable(err));
+		QCOMPARE(w2.spacingSpin()->value(), 50);
+		QCOMPARE(w2.screen()->PageSpacing(), 50);
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(w.spacingSpin()->value(), 0);
+		QCOMPARE(w.screen()->PageSpacing(), 0);
+	}
+
+	void tallPagesGetReadableThumbnails() {
+		QTemporaryDir dir;
+		QImage tall(800, 20000, QImage::Format_RGB32);
+		tall.fill(Qt::white);
+		QString path = dir.filePath("strip.png");
+		QVERIFY(tall.save(path));
+		MainWindow w;
+		QVERIFY(w.OpenImages({path}));
+		QIcon icon = w.pagesPanel()->item(0)->icon();
+		QVERIFY(!icon.availableSizes().isEmpty());
+		QSize size = icon.availableSizes().first();
+		QCOMPARE(size.width(), 120);
+		QCOMPARE(size.height(), 170);   // the top of the strip at full thumbnail width, not a thin sliver
+	}
+
+	void reopeningAnotherProjectWithSameNamesShowsItsOwnImages() {
+		QTemporaryDir dir;
+		QImage red(100, 100, QImage::Format_RGB32), blue(100, 100, QImage::Format_RGB32);
+		red.fill(Qt::red);
+		blue.fill(Qt::blue);
+		QDir().mkpath(dir.filePath("one"));
+		QDir().mkpath(dir.filePath("two"));
+		QString a = dir.filePath("one/page.png"), b = dir.filePath("two/page.png");
+		QVERIFY(red.save(a));
+		QVERIFY(blue.save(b));
+		QString err, pa = dir.filePath("a.subbl"), pb = dir.filePath("b.subbl");
+		{
+			MainWindow x;
+			QVERIFY(x.OpenImages({a}));
+			QVERIFY(x.SaveFile(pa, &err));
+		}
+		{
+			MainWindow x;
+			QVERIFY(x.OpenImages({b}));
+			QVERIFY(x.SaveFile(pb, &err));
+		}
+		MainWindow w;
+		w.resize(900, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(pa, &err));
+		auto center_color = [&] {
+			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QRect r = w.screen()->PageRect(0).intersected(img.rect());
+			return img.pixel(r.center().x(), r.center().y()) & 0xFFFFFF;
+		};
+		QCOMPARE(center_color(), 0xFF0000u);
+		QVERIFY(w.OpenFile(pb, &err));
+		QCOMPARE(center_color(), 0x0000FFu);
 	}
 };

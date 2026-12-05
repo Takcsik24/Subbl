@@ -424,6 +424,72 @@ static void TestDocumentPages() {
 	CHECK_EQ(e.Proj().pages.size(), size_t(2));
 	CHECK(e.FindPageFile(0) && e.FindPageFile(0)->data == "AAA");
 
+	// Spacing is saved and undoable
+	d.SetPageSpacing(40);
+	CHECK_EQ(d.PageSpacing(), 40);
+	d.Undo();
+	CHECK_EQ(d.PageSpacing(), 0);
+	d.Redo();
+	auto with_spacing = d.SaveProject(err);
+	Document sp;
+	CHECK(with_spacing && sp.OpenProject(*with_spacing, err));
+	CHECK_EQ(sp.PageSpacing(), 40);
+
+	// Remove pages: lines follow their pages
+	{
+		Document r;
+		CHECK(r.OpenScript(DocScript(), err));
+		std::vector<PageInfo> infos;
+		std::vector<ZipEntry> files;
+		for (int i = 0; i < 4; ++i) {
+			std::string n = "pages/00" + std::to_string(i + 1) + ".png";
+			infos.push_back({n, n, true, 800, 1000, 0});
+			files.push_back({n, std::string(1, char('A' + i))});
+		}
+		r.AddPages(infos, files);
+		CHECK_EQ(r.LineCount(), 3);
+		r.SetLinePage(0, 0);
+		r.SetLinePage(1, 2);   // will be removed
+		r.SetLinePage(2, 3);
+		r.Commit("place lines");
+		r.RemovePages({2, 0, 99});
+		CHECK_EQ(r.Proj().pages.size(), size_t(2));
+		CHECK_EQ(r.Proj().pages[0].name, std::string("pages/002.png"));
+		// line 0 was on removed page 0: it takes page 0's place (now "002")
+		CHECK(r.PageOfLine(0) && *r.PageOfLine(0) == 0);
+		// line 1 was on removed page 2: the next kept page (old 3) is new index 1
+		CHECK(r.PageOfLine(1) && *r.PageOfLine(1) == 1);
+		// line 2 was on old page 3, now index 1
+		CHECK(r.PageOfLine(2) && *r.PageOfLine(2) == 1);
+		r.Undo();
+		CHECK_EQ(r.Proj().pages.size(), size_t(4));
+		CHECK(r.PageOfLine(1) && *r.PageOfLine(1) == 2);
+		r.Redo();
+		// Saving writes only the images that pages still use
+		auto saved = r.SaveProject(err);
+		CHECK(saved.has_value());
+		Document r2;
+		CHECK(saved && r2.OpenProject(*saved, err));
+		CHECK_EQ(r2.Proj().files.size(), size_t(2));
+		// Removing everything leaves lines where they are
+		r.RemovePages({0, 1});
+		CHECK(r.Proj().pages.empty());
+		r.SetLinesPage({0, 1}, 0);
+	}
+
+	// SetLinesPage
+	{
+		Document r;
+		CHECK(r.OpenScript(DocScript(), err));
+		r.AddPages({a, b}, {{"pages/001-a.png", "AAA"}, {"pages/002-b.png", "BBB"}});
+		r.SetLinesPage({0, 2}, 1);
+		CHECK(r.PageOfLine(0) && *r.PageOfLine(0) == 1);
+		CHECK(r.PageOfLine(2) && *r.PageOfLine(2) == 1);
+		CHECK_EQ(r.UndoDescription(), std::string("set page"));
+		r.Undo();
+		CHECK(r.PageOfLine(0) && *r.PageOfLine(0) == 0);
+	}
+
 	// Undo of adding pages
 	e.ClearPages();
 	CHECK(e.Proj().pages.empty());

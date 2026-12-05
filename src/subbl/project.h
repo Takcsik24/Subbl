@@ -38,6 +38,7 @@ struct EditorState {
 	bool number_boxes = true;
 	bool linked_move = false;
 	int selected_line = -1;   ///< grid row, -1 for none
+	int page_spacing = 0;     ///< gap between stacked pages on the screen, in page pixels
 };
 
 struct Project {

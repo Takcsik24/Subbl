@@ -33,6 +33,7 @@ struct Document::State {
 	std::unique_ptr<AssFile> ass;
 	std::vector<PageInfo> pages;
 	std::vector<Chapter> chapters;
+	int page_spacing = 0;
 	std::vector<int> selection;
 	int active_row = -1;
 	std::string description;
@@ -60,6 +61,7 @@ void Document::ResetHistory() {
 	first.ass = std::make_unique<AssFile>(*ass_);
 	first.pages = project_.pages;
 	first.chapters = project_.chapters;
+	first.page_spacing = project_.editor.page_spacing;
 	first.selection = selection_;
 	first.active_row = active_row_;
 	states_.push_back(std::move(first));
@@ -113,6 +115,12 @@ std::optional<std::string> Document::SaveProject(std::string &error) {
 	Project copy = project_;
 	copy.script = ScriptText();
 	copy.editor.selected_line = active_row_;
+	// Images of removed pages stay in memory for undo but are not written.
+	std::set<std::string> used;
+	for (auto const& page : copy.pages) if (page.embedded) used.insert(page.source);
+	copy.files.erase(std::remove_if(copy.files.begin(), copy.files.end(), [&](ZipEntry const& f) {
+		return f.name.rfind("pages/", 0) == 0 && !used.count(f.name);
+	}), copy.files.end());
 	auto bytes = subbl::SaveProject(copy, error);
 	if (bytes) {
 		saved_index_ = (long long)current_;
@@ -176,6 +184,7 @@ void Document::Commit(std::string description, DocumentChange::Kind kind, std::v
 	state.ass = std::make_unique<AssFile>(*ass_);
 	state.pages = project_.pages;
 	state.chapters = project_.chapters;
+	state.page_spacing = project_.editor.page_spacing;
 	state.selection = selection_;
 	state.active_row = active_row_;
 	state.coalesce_id = coalesce_id;
@@ -216,6 +225,7 @@ void Document::Restore(State const& state) {
 	ass_ = std::make_unique<AssFile>(*state.ass);
 	project_.pages = state.pages;
 	project_.chapters = state.chapters;
+	project_.editor.page_spacing = state.page_spacing;
 	rows_valid_ = false;
 	selection_.clear();
 	int count = LineCount();
@@ -331,6 +341,63 @@ void Document::ClearPages() {
 	project_.pages.clear();
 	project_.chapters.clear();
 	Commit("close images", DocumentChange::Kind::Pages);
+}
+
+void Document::SetPageSpacing(int px) {
+	px = std::max(0, std::min(px, 10000));
+	if (px == project_.editor.page_spacing) return;
+	project_.editor.page_spacing = px;
+	Commit("page spacing", DocumentChange::Kind::Pages, {}, "page spacing");
+}
+
+void Document::SetLinesPage(std::vector<int> const& rows, size_t page) {
+	bool any = false;
+	for (int row : rows) {
+		if (!Line(row)) continue;
+		SetLinePage(row, page);
+		any = true;
+	}
+	if (!any) return;
+	Edit();
+	Commit("set page", DocumentChange::Kind::LineText, rows, "set page");
+}
+
+void Document::RemovePages(std::vector<size_t> indices) {
+	const size_t count = project_.pages.size();
+	indices.erase(std::remove_if(indices.begin(), indices.end(), [&](size_t i) { return i >= count; }), indices.end());
+	std::sort(indices.begin(), indices.end());
+	indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+	if (indices.empty()) return;
+	std::vector<bool> gone(count, false);
+	for (size_t i : indices) gone[i] = true;
+	// kept_before[i] = how many pages before i stay
+	std::vector<size_t> kept_before(count + 1, 0);
+	for (size_t i = 0; i < count; ++i) kept_before[i + 1] = kept_before[i] + (gone[i] ? 0 : 1);
+	const size_t kept = kept_before[count];
+
+	// Lines follow their page; lines of a removed page move to the page that takes its place.
+	const int lines = LineCount();
+	std::vector<std::optional<size_t>> target(size_t(lines));
+	for (int row = 0; row < lines; ++row) {
+		auto page = PageOfLine(row);
+		if (!page || kept == 0) continue;
+		target[size_t(row)] = std::min(kept_before[*page], kept - 1);
+	}
+	for (int row = 0; row < lines; ++row)
+		if (target[size_t(row)]) SetLinePage(row, *target[size_t(row)]);
+	Edit();
+
+	std::vector<PageInfo> pages;
+	for (size_t i = 0; i < count; ++i) if (!gone[i]) pages.push_back(project_.pages[i]);
+	project_.pages = std::move(pages);
+	std::vector<Chapter> chapters;
+	for (auto c : project_.chapters) {
+		if (kept == 0 || c.page >= int(count)) continue;
+		c.page = int(std::min(kept_before[size_t(c.page)], kept - 1));
+		chapters.push_back(std::move(c));
+	}
+	project_.chapters = std::move(chapters);
+	Commit("remove pages", DocumentChange::Kind::Everything);
 }
 
 ZipEntry const* Document::FindPageFile(size_t index) const {

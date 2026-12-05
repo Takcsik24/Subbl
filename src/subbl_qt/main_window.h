@@ -17,6 +17,8 @@ class QSlider;
 class QSplitter;
 class QToolBar;
 class QListWidget;
+class QComboBox;
+class QSpinBox;
 class QTableView;
 class QCloseEvent;
 
@@ -35,6 +37,12 @@ public:
 	QToolBar *visualToolsBar() const { return visual_tools_; }
 	ScreenWidget *screen() const { return screen_; }
 	QSlider *seekBar() const { return seek_; }
+	QComboBox *zoomBox() const { return zoom_box_; }
+	QSpinBox *pageSpin() const { return page_spin_; }
+	QSpinBox *spacingSpin() const { return spacing_spin_; }
+	/// Right-click menu of the pages panel (the caller owns it).
+	QMenu *BuildPagesMenu();
+	bool RemoveSelectedPages();
 	QPlainTextEdit *editBox() const;
 	QTableView *grid() const { return grid_; }
 	subbl::Document &document() { return doc_; }
@@ -65,6 +73,9 @@ private:
 	void SyncSelectionToDocument();
 	void SyncSelectionFromDocument();
 	void RefreshPages();
+	void ApplyScale(double scale, bool resize_pane);
+	void SetPanelCurrent(int row);
+	void UpdateLineControls();
 	void RefreshOverlay();
 	void FollowSelection();
 	void OpenImagesDialog();
@@ -83,6 +94,11 @@ private:
 	QToolBar *visual_tools_ = nullptr;
 	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;
+	QComboBox *zoom_box_ = nullptr;
+	QSpinBox *page_spin_ = nullptr;
+	QSpinBox *spacing_spin_ = nullptr;
+	QSplitter *top_split_ = nullptr;
+	QStringList last_sources_;   ///< embedded names of the pages shown last time
 	EditBox *edit_box_ = nullptr;
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;
