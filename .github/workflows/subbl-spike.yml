@@ -3,7 +3,7 @@ name: Subbl headless spike
 # Subbl checks: baseline build and tests, headless Lua host, core tests. Runs on master, the Subbl branches and by hand. Separate from Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell ]
+    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents ]
   workflow_dispatch:
 
 permissions:
@@ -120,10 +120,16 @@ jobs:
             build/meson-logs/testlog.txt
 
   windows-qt:
-    name: Windows Qt shell (downloadable zip)
+    name: Windows Qt app (downloadable zip)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: '0'   # the version script needs the release tag
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -131,17 +137,47 @@ jobs:
           version: '6.8.*'
           arch: win64_msvc2022_64
 
-      - name: Build
-        shell: pwsh
+      - name: Find Visual Studio
         run: |
-          cmake -S src/subbl_qt -B build-qt -A x64
-          cmake --build build-qt --config Release
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "Could not find a Visual Studio installation" }
+          "VS=$vsPath" >> $env:GITHUB_ENV
 
-      - name: Bundle Qt with the executable
-        shell: pwsh
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip setuptools
+          pip install meson
+          choco install ninja
+
+      # Same dependency setup as the Windows job of ci.yml, but only the Subbl targets are built.
+      - name: Configure
+        run: |
+          Import-Module "$env:VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          meson setup build -Db_pch=false -Dbuildtype=release -Dsubbl_qt=enabled -Ddefault_library=static --force-fallback-for=zlib,harfbuzz,freetype2,fribidi -Dfallback_nasm=true -Dfreetype2:harfbuzz=disabled -Dharfbuzz:freetype=disabled -Dharfbuzz:cairo=disabled -Dharfbuzz:glib=disabled -Dharfbuzz:gobject=disabled -Dharfbuzz:tests=disabled -Dharfbuzz:docs=disabled -Dfribidi:tests=false -Dfribidi:docs=false -Dlibass:fontconfig=disabled
+
+      - name: Build
+        run: |
+          Import-Module "$env:VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $env:VS -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          meson compile -C build subbl subbl-qt-test
+
+      - name: Run the Qt tests (own folder, so Qt6Test.dll is deployed too)
+        run: |
+          New-Item -ItemType Directory -Force subbl-test | Out-Null
+          Copy-Item build/subbl-qt-test.exe subbl-test/
+          windeployqt --release --no-translations subbl-test/subbl-qt-test.exe
+          # windeployqt ships only the Windows platform plugin, so run on the runner's desktop.
+          $proc = Start-Process subbl-test/subbl-qt-test.exe -ArgumentList '-v1' -Wait -PassThru -RedirectStandardOutput test-out.txt -RedirectStandardError test-err.txt
+          Get-Content test-out.txt, test-err.txt | Write-Host
+          Write-Host "exit code: $($proc.ExitCode)"
+          if ($proc.ExitCode -ne 0) { throw "Qt tests failed ($($proc.ExitCode))" }
+
+      - name: Bundle Qt with the executable and check it starts
         run: |
           New-Item -ItemType Directory -Force subbl-win | Out-Null
-          Copy-Item build-qt/Release/subbl.exe subbl-win/
+          Copy-Item build/subbl.exe subbl-win/
           windeployqt --release --no-translations subbl-win/subbl.exe
           # Start and close check: the app must stay up for 3 seconds.
           $p = Start-Process subbl-win/subbl.exe -PassThru
@@ -151,5 +187,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: subbl-windows-qt-shell
+          name: subbl-windows
           path: subbl-win
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-meson-log
+          path: build/meson-logs
