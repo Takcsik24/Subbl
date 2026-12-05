@@ -336,7 +336,10 @@ private Q_SLOTS:
 		if (probe.Render({800, 1200}, 1).images.empty()) QSKIP("libass produced no glyphs on this machine");
 
 		auto non_white = [&](size_t page) {
+			// The subtitle sits at the bottom of the page, so scroll until the page bottom is visible.
 			w.screen()->ScrollToPage(page);
+			auto *bar = w.screen()->verticalScrollBar();
+			bar->setValue(bar->value() + w.screen()->PageRect(page).bottom() - w.screen()->viewport()->height() + 1);
 			QCoreApplication::processEvents();
 			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
 			QRect r = w.screen()->PageRect(page).intersected(img.rect());

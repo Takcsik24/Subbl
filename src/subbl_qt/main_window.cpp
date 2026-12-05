@@ -300,7 +300,7 @@ void MainWindow::WireActions() {
 	});
 	on("subtitle/insert/after", [this, current_page] {
 		int row = doc_.ActiveRow() < 0 ? doc_.LineCount() : doc_.ActiveRow() + 1;
-		int n = doc_.InsertLine(row);
+		int n = doc_.InsertLine(row, current_page());
 		doc_.SetSelection({n}, n);
 	});
 	on("screen/open", [this] { OpenImagesDialog(); });
