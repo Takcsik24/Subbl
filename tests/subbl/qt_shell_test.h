@@ -495,7 +495,8 @@ private Q_SLOTS:
 		QCOMPARE(int(w.screen()->CurrentPage()), 2);
 		w.actionByName("edit/undo")->trigger();
 		QCOMPARE(int(*w.document().PageOfLine(1)), 1);
-		QCOMPARE(w.pageSpin()->value(), 2);
+		// Undo restores the selection of that undo point; the spin shows the active line's page.
+		QCOMPARE(w.pageSpin()->value(), int(*w.document().PageOfLine(w.document().ActiveRow())) + 1);
 		// Several selected lines move together
 		w.grid()->selectAll();
 		w.pageSpin()->setValue(3);
