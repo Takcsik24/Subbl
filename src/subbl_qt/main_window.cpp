@@ -837,8 +837,9 @@ bool MainWindow::AddImagesAsking(QStringList const &paths, QString *error) {
 			box.addButton(QMessageBox::Cancel);
 			box.setDefaultButton(embed);
 			box.exec();
-			if (box.clickedButton() == embed) link = false;
-			else if (box.clickedButton() == linkb) link = true;
+			QAbstractButton *clicked = box.clickedButton();
+			if (clicked == static_cast<QAbstractButton *>(embed)) link = false;
+			else if (clicked == static_cast<QAbstractButton *>(linkb)) link = true;
 		}
 		if (!link) return false;   // cancelled
 		doc_.SetImageMode(*link);
