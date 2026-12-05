@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QIcon>
+#include <QLineEdit>
 #include <QSpinBox>
 #include <QWheelEvent>
 #include <QFile>
