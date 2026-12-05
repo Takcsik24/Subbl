@@ -42,10 +42,8 @@ int ScreenWidget::ContentWidth() const {
 void ScreenWidget::Recompute() {
 	long long widest = 0;
 	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
-	const double before = scale_;
-	if (fit_ && widest > 0 && viewport()->width() > 0) scale_ = double(viewport()->width()) / double(widest);
+	(void)widest;   // the zoom stays as chosen when the pane is resized, like Aegisub's video
 	Relayout();
-	if (scale_ != before && on_scale_changed) on_scale_changed(scale_);
 }
 
 void ScreenWidget::Relayout() {
@@ -82,8 +80,7 @@ void ScreenWidget::SetPageSpacing(int px) {
 
 void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
 	scale = std::clamp(scale, 0.125, 3.0);
-	if (scale == scale_ && !fit_) return;
-	fit_ = false;
+	if (scale == scale_) return;
 	// Keep the page point under the anchor where it is.
 	QPoint at = anchor.value_or(QPoint(viewport()->width() / 2, 0));
 	const double old = scale_;
@@ -100,13 +97,15 @@ void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
 	if (on_scale_changed) on_scale_changed(scale_);
 }
 
-void ScreenWidget::FitToWidth() {
-	fit_ = true;
-	Recompute();
+double ScreenWidget::FitScale(int width) const {
+	long long widest = 0;
+	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
+	if (widest <= 0 || width <= 0) return 1.0;
+	return std::clamp(double(width) / double(widest), 0.125, 1.0);
 }
 
 void ScreenWidget::ResetPan() {
-	FitToWidth();
+	SetScale(FitScale(viewport()->width()));
 	horizontalScrollBar()->setValue(0);
 	ScrollToPage(current_page_);
 }
@@ -201,8 +200,9 @@ void ScreenWidget::resizeEvent(QResizeEvent *event) {
 
 void ScreenWidget::wheelEvent(QWheelEvent *event) {
 	if (event->modifiers() & Qt::ControlModifier) {
-		const double steps = event->angleDelta().y() / 120.0;
-		if (steps != 0) SetScale(scale_ * std::pow(1.1, steps), event->position().toPoint());
+		const int steps = int(std::lround(event->angleDelta().y() / 120.0));
+		if (steps != 0 && on_zoom_wheel) on_zoom_wheel(steps, event->position().toPoint());
+		else if (steps != 0) SetScale(scale_ + 0.125 * steps, event->position().toPoint());
 		event->accept();
 		return;
 	}

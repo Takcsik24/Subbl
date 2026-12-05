@@ -241,7 +241,7 @@ void MainWindow::BuildCentral() {
 	pages_->setWrapping(false);
 	pages_->setResizeMode(QListView::Adjust);
 	pages_->setMovement(QListView::Static);
-	pages_->setIconSize(QSize(120, 170));
+	pages_->setIconSize(QSize(120, 480));
 	pages_->setSpacing(6);
 	pages_->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	pages_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -313,6 +313,7 @@ void MainWindow::BuildCentral() {
 
 	auto *edit_panel = new QWidget;
 	edit_panel->setObjectName("editPanel");
+	edit_panel->setMinimumWidth(260);
 	auto *edit_layout = new QVBoxLayout(edit_panel);
 	edit_layout->setContentsMargins(4, 0, 0, 0);
 	auto *controls = new QHBoxLayout;
@@ -425,6 +426,13 @@ void MainWindow::WireActions() {
 		seek_->setValue(int(page));
 		syncing_ = guard;
 	};
+	screen_->on_zoom_wheel = [this](int steps, QPoint at) {
+		// One notch is one 12.5% step on the drop-down's grid.
+		const double grid = 0.125;
+		const double s = screen_->Scale() / grid;
+		const double base = steps > 0 ? std::floor(s + 1e-6) : std::ceil(s - 1e-6);
+		ApplyScale((base + steps) * grid, true, at);
+	};
 	screen_->on_scale_changed = [this](double scale) {
 		QSignalBlocker block(zoom_box_);
 		zoom_box_->setEditText(ZoomText(scale));
@@ -526,15 +534,13 @@ void MainWindow::RefreshOverlay() {
 	screen_->InvalidateOverlays();
 }
 
-static QIcon MakeThumbnail(QImage const &img) {
-	// Tall pages (webtoon strips) show their top part at a readable size instead of a thin sliver.
-	const int w = 120, h = 170;
-	if (img.isNull()) return QIcon();
-	const int source_h = std::min(img.height(), std::max(1, h * img.width() / w));
+static QPixmap MakeThumbnail(QImage const &img) {
+	// 120 px wide. A tall strip (webtoon) shows as much of its top as fits in 480 px instead of a sliver.
+	const int w = 120, max_h = 480;
+	if (img.isNull()) return QPixmap();
+	const int source_h = std::min(img.height(), std::max(1, max_h * img.width() / w));
 	QImage top = img.copy(0, 0, img.width(), source_h);
-	QImage small = top.width() * h >= top.height() * w ? top.scaledToWidth(w, Qt::SmoothTransformation)
-	                                                    : top.scaled(w, h, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-	return QIcon(QPixmap::fromImage(small));
+	return QPixmap::fromImage(top.scaledToWidth(w, Qt::SmoothTransformation));
 }
 
 void MainWindow::RefreshPages() {
@@ -583,14 +589,18 @@ void MainWindow::RefreshPages() {
 	pages_->clear();
 	for (size_t i = 0; i < images.size(); ++i) {
 		auto *item = new QListWidgetItem(QString::number(i + 1));
-		item->setIcon(MakeThumbnail(images[i]));
+		QPixmap thumb = MakeThumbnail(images[i]);
+		item->setIcon(QIcon(thumb));
+		item->setSizeHint(QSize(136, (thumb.isNull() ? 60 : thumb.height()) + 28));
 		item->setTextAlignment(Qt::AlignHCenter);
 		pages_->addItem(item);
 	}
 	seek_->setEnabled(images.size() > 1);
 	seek_->setRange(0, images.empty() ? 0 : int(images.size()) - 1);
+	const bool first_pages = screen_->PageCount() == 0;
 	screen_->SetPageSpacing(doc_.PageSpacing());
 	screen_->SetPages(std::move(images), std::move(sizes));
+	if (first_pages) ApplyDefaultZoom();
 	if (screen_->PageCount()) {
 		SetPanelCurrent(int(screen_->CurrentPage()));
 		seek_->setValue(int(screen_->CurrentPage()));
@@ -624,16 +634,24 @@ void MainWindow::UpdateLineControls() {
 	syncing_ = guard;
 }
 
-void MainWindow::ApplyScale(double scale, bool resize_pane) {
-	screen_->SetScale(scale);
+void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor) {
+	screen_->SetScale(scale, anchor);
 	if (!resize_pane || top_split_->width() <= 0) return;
-	// Like Aegisub's Set Zoom: the screen pane takes the size of the picture at this zoom.
+	// Like Aegisub's window zoom: the screen pane takes the size of the picture at this zoom.
 	const int total = top_split_->width();
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
 	const int wanted = screen_->ContentWidth() + chrome;
 	const int edit_min = 260;
 	const int width = std::max(200, std::min(wanted, total - edit_min));
 	top_split_->setSizes({width, total - width});
+}
+
+void MainWindow::ApplyDefaultZoom() {
+	// Start at 100%, or smaller when the picture is wider than the room beside the edit box. Never zoom in.
+	if (screen_->PageCount() == 0) return;
+	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
+	const int room = top_split_->width() - 260 - chrome;
+	ApplyScale(room > 0 ? screen_->FitScale(room) : 1.0, true);
 }
 
 bool MainWindow::RemoveSelectedPages() {
@@ -727,6 +745,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error) {
 	path_ = project ? path : QString();
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
 	RefreshPages();
+	ApplyDefaultZoom();   // a newly opened project starts at 100% (or fitted if wider)
 	FollowSelection();
 	UpdateUi();
 	return true;

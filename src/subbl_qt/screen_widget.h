@@ -28,11 +28,11 @@ public:
 
 	/// Display pixels per page pixel (1.0 = 100%, the real size of the image).
 	double Scale() const { return scale_; }
-	bool IsFit() const { return fit_; }
 	/// Set the scale (clamped to 12.5%..300%). `anchor` is a viewport point that stays where it is.
 	void SetScale(double scale, std::optional<QPoint> anchor = std::nullopt);
-	void FitToWidth();                 ///< the widest page fills the width; resizing keeps it that way
-	void ResetPan();                   ///< fit to width and show the top of the current page
+	/// Scale at which the widest page just fits `width` pixels, never above 100% (no upscaling).
+	double FitScale(int width) const;
+	void ResetPan();                   ///< like Aegisub's Reset Video Pan: fit the pages to the pane (up to 100%) and recentre
 	void SetPageSpacing(int px);       ///< gap between pages, in page pixels
 	int PageSpacing() const { return spacing_; }
 	/// Width the screen needs to show the widest page whole at the current scale.
@@ -48,6 +48,9 @@ public:
 	std::function<void(size_t)> on_page_changed;
 	/// Called whenever the scale changes (zoom actions, Ctrl+wheel, fit on resize).
 	std::function<void(double)> on_scale_changed;
+	/// Ctrl+wheel: the number of wheel notches (positive = zoom in) and where the pointer is. The main window
+	/// steps the zoom and resizes the pane, as Aegisub's window zoom does.
+	std::function<void(int, QPoint)> on_zoom_wheel;
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
@@ -69,7 +72,6 @@ private:
 	std::vector<long long> offsets_;   ///< top of each page in display pixels
 	long long total_height_ = 0;
 	double scale_ = 1.0;
-	bool fit_ = true;
 	int spacing_ = 0;
 	int scroll_step_ = 240;
 	QPoint pan_from_;

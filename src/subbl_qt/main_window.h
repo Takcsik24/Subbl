@@ -85,7 +85,8 @@ private:
 	void SyncSelectionToDocument();
 	void SyncSelectionFromDocument();
 	void RefreshPages();
-	void ApplyScale(double scale, bool resize_pane);
+	void ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor = std::nullopt);
+	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();
 	void RefreshOverlay();

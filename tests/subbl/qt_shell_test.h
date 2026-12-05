@@ -403,7 +403,6 @@ private Q_SLOTS:
 		w.actionByName("screen/zoom/200")->trigger();
 		QCOMPARE(w.screen()->Scale(), 2.0);
 		QCOMPARE(box->currentText(), QString("200%"));
-		QVERIFY(!w.screen()->IsFit());
 		w.actionByName("screen/zoom/in")->trigger();
 		QCOMPARE(w.screen()->Scale(), 2.125);
 		w.actionByName("screen/zoom/50")->trigger();
@@ -416,9 +415,10 @@ private Q_SLOTS:
 		QCOMPARE(w.screen()->Scale(), 1.5);
 		Q_EMIT box->activated(7);
 		QCOMPARE(w.screen()->Scale(), 1.0);
-		// Reset Screen Pan goes back to fit.
+		// With no pages Reset Screen Pan has nothing to fit and shows 100%.
+		w.actionByName("screen/zoom/200")->trigger();
 		w.actionByName("screen/reset_pan")->trigger();
-		QVERIFY(w.screen()->IsFit());
+		QCOMPARE(w.screen()->Scale(), 1.0);
 	}
 
 	void screenMenuEntries() {
@@ -434,6 +434,31 @@ private Q_SLOTS:
 		delete pages_menu;
 	}
 
+	void narrowStripStartsAtHundredPercent() {
+		// A narrow, very long strip must not be zoomed up to fill the whole pane (it was 211% before).
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(2000, 1000);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 800, 12000)));
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		QVERIFY(w.editBox()->width() >= 240);
+		// Wider than the room: it is fitted down (never up)
+		MainWindow w2;
+		w2.resize(1000, 800);
+		w2.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w2));
+		QVERIFY(w2.OpenImages(WriteImages(dir, 1, 3000, 4000)));
+		QVERIFY(w2.screen()->Scale() < 1.0);
+		QVERIFY(w2.screen()->Scale() >= 0.125);
+		// Reset Screen Pan fits the pane (never above 100%)
+		w.actionByName("screen/zoom/200")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		w.actionByName("screen/reset_pan")->trigger();
+		QVERIFY(w.screen()->Scale() <= 1.0);
+	}
+
 	void ctrlWheelZoomsAndMiddleDragPans() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -442,18 +467,30 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
-		QVERIFY(w.screen()->IsFit());
-		const double fit = w.screen()->Scale();
+		// The default is 100% (these pages are 800 px wide and fit beside the edit box), never zoomed in.
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		QCOMPARE(w.zoomBox()->currentText(), QString("100%"));
+		// The pane is sized to the picture, so the edit box keeps its room.
+		QVERIFY(w.editBox()->width() >= 240);
 		QWidget *vp = w.screen()->viewport();
+		w.screen()->verticalScrollBar()->setValue(0);
 		QWheelEvent plain(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
 		                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
 		QApplication::sendEvent(vp, &plain);
-		QCOMPARE(w.screen()->Scale(), fit);   // an ordinary wheel only scrolls
+		QCOMPARE(w.screen()->Scale(), 1.0);   // an ordinary wheel only scrolls
+		// Ctrl+wheel steps the zoom by 12.5% and resizes the pane, like Set Zoom
 		QWheelEvent zoom(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
 		                 Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
 		QApplication::sendEvent(vp, &zoom);
-		QVERIFY(w.screen()->Scale() > fit * 1.05);
-		QVERIFY(!w.screen()->IsFit());
+		QCOMPARE(w.screen()->Scale(), 1.125);
+		QCOMPARE(w.zoomBox()->currentText(), QString("112.5%"));
+		QApplication::sendEvent(vp, &zoom);
+		QCOMPARE(w.screen()->Scale(), 1.25);
+		QWheelEvent zoom_out(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		                     Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &zoom_out);
+		QCOMPARE(w.screen()->Scale(), 1.125);
+		QVERIFY(w.screen()->ContentWidth() <= w.screen()->viewport()->width() + 1);   // the pane grew with the zoom
 		// Middle button drag pans
 		w.screen()->verticalScrollBar()->setValue(500);
 		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 100));
@@ -552,7 +589,7 @@ private Q_SLOTS:
 		QVERIFY(!icon.availableSizes().isEmpty());
 		QSize size = icon.availableSizes().first();
 		QCOMPARE(size.width(), 120);
-		QCOMPARE(size.height(), 170);   // the top of the strip at full thumbnail width, not a thin sliver
+		QCOMPARE(size.height(), 480);   // a long preview of the top of the strip, not a thin sliver
 	}
 
 	void reopeningAnotherProjectWithSameNamesShowsItsOwnImages() {
