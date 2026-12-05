@@ -435,6 +435,30 @@ static void TestDocumentPages() {
 	CHECK(with_spacing && sp.OpenProject(*with_spacing, err));
 	CHECK_EQ(sp.PageSpacing(), 40);
 
+	// Embedded <-> linked
+	{
+		Document m;
+		CHECK(m.OpenScript(DocScript(), err));
+		CHECK(!m.LinkImages());
+		m.AddPages({a}, {{"pages/001-a.png", "AAA"}});
+		auto embedded_bytes = m.SaveProject(err);
+		PageInfo linked{"a.png", "/some/dir/a.png", false, 800, 1200, 0};
+		m.ReplacePages({linked}, {}, true, "image mode");
+		CHECK(m.LinkImages());
+		CHECK(m.FindPageFile(0) == nullptr);
+		auto linked_bytes = m.SaveProject(err);
+		CHECK(embedded_bytes && linked_bytes && linked_bytes->size() < embedded_bytes->size());
+		Document m2;
+		CHECK(linked_bytes && m2.OpenProject(*linked_bytes, err));
+		CHECK(m2.LinkImages());
+		CHECK(!m2.Proj().pages[0].embedded && m2.Proj().pages[0].source == "/some/dir/a.png");
+		CHECK(m2.Proj().files.empty());
+		m.Undo();
+		CHECK(!m.LinkImages() && m.FindPageFile(0) && m.FindPageFile(0)->data == "AAA");
+		m.ReplacePages({a}, {{"pages/001-a.png", "NEW"}}, false, "image mode");
+		CHECK(m.FindPageFile(0)->data == "NEW");
+	}
+
 	// Remove pages: lines follow their pages
 	{
 		Document r;

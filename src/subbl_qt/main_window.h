@@ -9,6 +9,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+#include <optional>
+
 class QAction;
 class QLabel;
 class QMenu;
@@ -43,6 +46,15 @@ public:
 	/// Right-click menu of the pages panel (the caller owns it).
 	QMenu *BuildPagesMenu();
 	bool RemoveSelectedPages();
+	/// Add images the way the Add Image(s) command does: on the first images of a project it asks whether
+	/// to embed or link them (through `ask_image_mode`), then adds them in that mode.
+	bool AddImagesAsking(QStringList const &paths, QString *error = nullptr);
+	/// Set how pages hold their images. With pages present they are converted: to linked, the embedded images
+	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
+	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
+	void SetScrollStep(int pixels);   ///< also remembered in the user's settings
+	/// Returns true to link, false to embed, nullopt to cancel. The default shows a message box.
+	std::function<std::optional<bool>()> ask_image_mode;
 	QPlainTextEdit *editBox() const;
 	QTableView *grid() const { return grid_; }
 	subbl::Document &document() { return doc_; }
@@ -79,6 +91,9 @@ private:
 	void RefreshOverlay();
 	void FollowSelection();
 	void OpenImagesDialog();
+	void OpenOptions();
+	void ChangeImageModeFromMenu(bool link);
+	QString NewEntryName(QString const &safe_name, std::vector<subbl::ZipEntry> const &pending, size_t &counter) const;
 	void OpenDialog();
 	void SaveDialog(bool force_ask);
 	void closeEvent(QCloseEvent *event) override;
@@ -98,6 +113,7 @@ private:
 	QSpinBox *page_spin_ = nullptr;
 	QSpinBox *spacing_spin_ = nullptr;
 	QSplitter *top_split_ = nullptr;
+	int missing_images_ = 0;   ///< linked images that could not be read
 	QStringList last_sources_;   ///< embedded names of the pages shown last time
 	EditBox *edit_box_ = nullptr;
 	QTableView *grid_ = nullptr;

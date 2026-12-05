@@ -37,6 +37,9 @@ public:
 	int PageSpacing() const { return spacing_; }
 	/// Width the screen needs to show the widest page whole at the current scale.
 	int ContentWidth() const;
+	/// Pixels the screen scrolls per mouse wheel step (a touchpad scrolls by its own pixel amount).
+	int ScrollStep() const { return scroll_step_; }
+	void SetScrollStep(int pixels);
 
 	/// Where page `index` is inside the viewport right now (may lie partly or fully outside it).
 	QRect PageRect(size_t index) const;
@@ -68,6 +71,7 @@ private:
 	double scale_ = 1.0;
 	bool fit_ = true;
 	int spacing_ = 0;
+	int scroll_step_ = 240;
 	QPoint pan_from_;
 	bool panning_ = false;
 	size_t current_page_ = 0;

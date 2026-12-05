@@ -74,6 +74,7 @@ std::optional<std::string> SaveProject(Project const& project, std::string &erro
 	editor.Set("linked_move", project.editor.linked_move);
 	editor.Set("selected_line", project.editor.selected_line);
 	editor.Set("page_spacing", project.editor.page_spacing);
+	editor.Set("link_images", project.editor.link_images);
 	root.Set("editor", std::move(editor));
 
 	for (auto const& member : project.extra.AsObject())
@@ -140,6 +141,7 @@ std::optional<Project> LoadProject(std::string const& bytes, std::string &error)
 		if (auto const* v = editor->Find("number_boxes")) project.editor.number_boxes = v->AsBool(true);
 		if (auto const* v = editor->Find("linked_move")) project.editor.linked_move = v->AsBool(false);
 		if (auto const* v = editor->Find("selected_line")) project.editor.selected_line = int(v->AsInt(-1));
+		if (auto const* v = editor->Find("link_images")) project.editor.link_images = v->AsBool(false);
 		if (auto const* v = editor->Find("page_spacing")) project.editor.page_spacing = std::max(0, int(v->AsInt(0)));
 	}
 	for (auto const& member : root->AsObject())

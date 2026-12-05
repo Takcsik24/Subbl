@@ -9,6 +9,9 @@
 #include <QAction>
 #include <QComboBox>
 #include <QDir>
+#include <QSettings>
+#include <QStatusBar>
+#include "../../src/subbl_qt/options_dialog.h"
 #include <QIcon>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -26,6 +29,8 @@
 #include <QToolBar>
 #include <QtTest>
 
+#include <optional>
+
 using subbl_qt::MainWindow;
 
 
@@ -34,7 +39,11 @@ static QString Plain(QString s) { return s.remove('&'); }
 class ShellTest : public QObject {
 	Q_OBJECT
 private Q_SLOTS:
-	void initTestCase() { subbl_qt::InitCore(); }
+	void initTestCase() {
+		subbl_qt::InitCore();
+		QCoreApplication::setOrganizationName("SubblTest");
+		QSettings().clear();
+	}
 
 	void menuBarOrder() {
 		MainWindow w;
@@ -51,7 +60,7 @@ private Q_SLOTS:
 		QCOMPARE(items, (QStringList{
 			"New Subtitles", "Open Subtitles...", "Open Subtitles with Charset...",
 			"Open Autosaved Subtitles...", "Save Subtitles", "Save Subtitles as...",
-			"Export Subtitles...", "Recent", "Script Properties...", "Attachments...",
+			"Export Subtitles...", "Recent", "Script Properties...", "Attachments...", "Image Connection Mode",
 			"Fonts Collector...", "New Window", "Exit"}));
 	}
 
@@ -580,5 +589,147 @@ private Q_SLOTS:
 		QCOMPARE(center_color(), 0xFF0000u);
 		QVERIFY(w.OpenFile(pb, &err));
 		QCOMPARE(center_color(), 0x0000FFu);
+	}
+
+	void scrollSpeedIsFasterAndConfigurable() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.screen()->ScrollStep() >= 200);   // far above Qt's default of 60 pixels per step
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.SetScrollStep(300);
+		QCOMPARE(w.screen()->ScrollStep(), 300);
+		w.screen()->verticalScrollBar()->setValue(0);
+		QWidget *vp = w.screen()->viewport();
+		QWheelEvent down(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		                 Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &down);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 300);
+		QWheelEvent up(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
+		               Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &up);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 0);
+		// The setting is remembered for the next window.
+		MainWindow w2;
+		QCOMPARE(w2.screen()->ScrollStep(), 300);
+	}
+
+	void optionsDialogChangesScrollSpeed() {
+		MainWindow w;
+		QVERIFY(w.actionByName("app/options")->isEnabled());
+		subbl_qt::OptionsDialog d(240);
+		QCOMPARE(d.scrollSpin()->value(), 240);
+		d.scrollSpin()->setValue(500);
+		QCOMPARE(d.ScrollStep(), 500);
+		QVERIFY(d.findChild<QListWidget *>("optionsPages")->item(0)->text() == "Interface");
+	}
+
+	void firstImagesAskEmbedOrLink() {
+		QTemporaryDir dir;
+		MainWindow w;
+		int asked = 0;
+		std::optional<bool> answer = true;
+		w.ask_image_mode = [&] { ++asked; return answer; };
+		QStringList images = WriteImages(dir, 2);
+		// Cancel adds nothing
+		answer = std::nullopt;
+		QVERIFY(!w.AddImagesAsking(images));
+		QCOMPARE(asked, 1);
+		QCOMPARE(w.document().Proj().pages.size(), size_t(0));
+		// Link
+		answer = true;
+		QString err;
+		QVERIFY2(w.AddImagesAsking(images, &err), qPrintable(err));
+		QCOMPARE(asked, 2);
+		QVERIFY(w.document().LinkImages());
+		auto const &pages = w.document().Proj().pages;
+		QCOMPARE(pages.size(), size_t(2));
+		QVERIFY(!pages[0].embedded);
+		QCOMPARE(QString::fromStdString(pages[0].source), QFileInfo(images[0]).absoluteFilePath());
+		QVERIFY(w.actionByName("image/mode/link")->isChecked());
+		QVERIFY(!w.actionByName("image/mode/embed")->isChecked());
+		// Later images follow the mode without asking
+		QVERIFY(w.AddImagesAsking(WriteImages(dir, 1), &err));
+		QCOMPARE(asked, 2);
+		QCOMPARE(w.document().Proj().pages.size(), size_t(3));
+	}
+
+	void linkedProjectIsSmallerAndReopens() {
+		QTemporaryDir dir;
+		QStringList images = WriteImages(dir, 2);
+		QString err;
+		QString embedded_path = dir.filePath("embedded.subbl"), linked_path = dir.filePath("linked.subbl");
+		{
+			MainWindow w;
+			w.ask_image_mode = [] { return std::optional<bool>(false); };
+			QVERIFY(w.AddImagesAsking(images));
+			QVERIFY2(w.SaveFile(embedded_path, &err), qPrintable(err));
+		}
+		{
+			MainWindow w;
+			w.ask_image_mode = [] { return std::optional<bool>(true); };
+			QVERIFY(w.AddImagesAsking(images));
+			QVERIFY2(w.SaveFile(linked_path, &err), qPrintable(err));
+		}
+		QVERIFY(QFileInfo(linked_path).size() < QFileInfo(embedded_path).size());
+		MainWindow w2;
+		QVERIFY2(w2.OpenFile(linked_path, &err), qPrintable(err));
+		QCOMPARE(int(w2.screen()->PageCount()), 2);
+		QVERIFY(w2.document().LinkImages());
+		QVERIFY(w2.actionByName("image/mode/link")->isChecked());
+		QVERIFY(!w2.pagesPanel()->item(0)->icon().isNull());
+		// A missing linked file is reported
+		QVERIFY(QFile::remove(images[1]));
+		MainWindow w3;
+		QVERIFY2(w3.OpenFile(linked_path, &err), qPrintable(err));
+		QVERIFY(w3.statusBar()->currentMessage().contains("not found"));
+	}
+
+	void switchingModeConvertsThePages() {
+		QTemporaryDir dir, out;
+		QStringList images = WriteImages(dir, 2);
+		MainWindow w;
+		w.ask_image_mode = [] { return std::optional<bool>(false); };
+		QVERIFY(w.AddImagesAsking(images));
+		QVERIFY(w.document().Proj().pages[0].embedded);
+		QVERIFY(w.actionByName("image/mode/embed")->isChecked());
+		// embedded -> linked: images are written into the folder and leave the project
+		QString err;
+		QVERIFY2(w.SetImageMode(true, out.path(), &err), qPrintable(err));
+		QVERIFY(w.document().LinkImages());
+		QVERIFY(!w.document().Proj().pages[0].embedded);
+		QVERIFY(QFile::exists(out.filePath("page01.png")));
+		QVERIFY(QFile::exists(out.filePath("page02.png")));
+		QCOMPARE(QString::fromStdString(w.document().Proj().pages[1].source), QDir(out.path()).absoluteFilePath("page02.png"));
+		QVERIFY(w.actionByName("image/mode/link")->isChecked());
+		QCOMPARE(int(w.screen()->PageCount()), 2);
+		QString saved = dir.filePath("linked.subbl");
+		QVERIFY2(w.SaveFile(saved, &err), qPrintable(err));
+		MainWindow check;
+		QVERIFY(check.OpenFile(saved));
+		QVERIFY(check.document().Proj().files.empty());   // nothing embedded any more
+		// undo goes back to embedded
+		w.actionByName("edit/undo")->trigger();
+		QVERIFY(!w.document().LinkImages());
+		QVERIFY(w.document().Proj().pages[0].embedded && w.document().FindPageFile(0));
+		w.actionByName("edit/redo")->trigger();
+		// linked -> embedded: the files are read into the project
+		QVERIFY2(w.SetImageMode(false, QString(), &err), qPrintable(err));
+		QVERIFY(w.document().Proj().pages[0].embedded);
+		QVERIFY(w.document().FindPageFile(1));
+		QVERIFY(w.actionByName("image/mode/embed")->isChecked());
+		// a missing file stops the conversion and changes nothing
+		QVERIFY2(w.SetImageMode(true, out.path(), &err), qPrintable(err));
+		QVERIFY(QFile::remove(out.filePath("page02.png")));
+		QVERIFY(!w.SetImageMode(false, QString(), &err));
+		QVERIFY(!err.isEmpty());
+		QVERIFY(w.document().LinkImages());
+		// with no pages the mode is only a preference
+		MainWindow empty;
+		QVERIFY(empty.SetImageMode(true));
+		QVERIFY(empty.document().LinkImages());
 	}
 };

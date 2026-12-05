@@ -97,6 +97,12 @@ public:
 	void AddPages(std::vector<PageInfo> pages, std::vector<ZipEntry> files);
 	/// Remove every page (the image entries stay in the project until it is saved anew). One undo step.
 	void ClearPages();
+	/// Replace the page list (same count, order and slots; used to switch pages between embedded and linked)
+	/// and set the project's image mode. `files` are added or replaced. One undo step.
+	void ReplacePages(std::vector<PageInfo> pages, std::vector<ZipEntry> files, bool link_images, std::string description);
+	/// New pages are linked (true) or embedded (false). Saved in the project; not an undo step by itself.
+	void SetImageMode(bool link_images) { project_.editor.link_images = link_images; }
+	bool LinkImages() const { return project_.editor.link_images; }
 	/// Remove pages by index. Lines move with their page; lines of a removed page go to the page that
 	/// takes its place (the last page when none is left after it). Chapters move the same way.
 	void RemovePages(std::vector<size_t> indices);

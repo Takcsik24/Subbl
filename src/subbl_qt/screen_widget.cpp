@@ -14,6 +14,7 @@ namespace subbl_qt {
 ScreenWidget::ScreenWidget(QWidget *parent) : QAbstractScrollArea(parent) {
 	setFrameShape(QFrame::NoFrame);
 	viewport()->setAutoFillBackground(false);
+	SetScrollStep(scroll_step_);
 	connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { OnScrolled(); });
 	connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] { viewport()->update(); });
 }
@@ -64,6 +65,12 @@ void ScreenWidget::Relayout() {
 	horizontalScrollBar()->setPageStep(viewport()->width());
 	programmatic_ = was;
 	viewport()->update();
+}
+
+void ScreenWidget::SetScrollStep(int pixels) {
+	scroll_step_ = std::clamp(pixels, 20, 2000);
+	verticalScrollBar()->setSingleStep(std::max(1, scroll_step_ / 3));
+	horizontalScrollBar()->setSingleStep(std::max(1, scroll_step_ / 3));
 }
 
 void ScreenWidget::SetPageSpacing(int px) {
@@ -199,7 +206,13 @@ void ScreenWidget::wheelEvent(QWheelEvent *event) {
 		event->accept();
 		return;
 	}
-	QAbstractScrollArea::wheelEvent(event);
+	// Our own step size: Qt's default (three small steps per notch) is far too slow on tall pages.
+	QScrollBar *bar = (event->modifiers() & Qt::ShiftModifier) ? horizontalScrollBar() : verticalScrollBar();
+	int delta = 0;
+	if (!event->pixelDelta().isNull()) delta = (event->modifiers() & Qt::ShiftModifier) ? event->pixelDelta().x() : event->pixelDelta().y();
+	else delta = int(std::lround(event->angleDelta().y() / 120.0 * scroll_step_));
+	if (delta != 0) bar->setValue(bar->value() - delta);
+	event->accept();
 }
 
 void ScreenWidget::mousePressEvent(QMouseEvent *event) {

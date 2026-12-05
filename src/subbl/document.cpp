@@ -34,6 +34,7 @@ struct Document::State {
 	std::vector<PageInfo> pages;
 	std::vector<Chapter> chapters;
 	int page_spacing = 0;
+	bool link_images = false;
 	std::vector<int> selection;
 	int active_row = -1;
 	std::string description;
@@ -62,6 +63,7 @@ void Document::ResetHistory() {
 	first.pages = project_.pages;
 	first.chapters = project_.chapters;
 	first.page_spacing = project_.editor.page_spacing;
+	first.link_images = project_.editor.link_images;
 	first.selection = selection_;
 	first.active_row = active_row_;
 	states_.push_back(std::move(first));
@@ -185,6 +187,7 @@ void Document::Commit(std::string description, DocumentChange::Kind kind, std::v
 	state.pages = project_.pages;
 	state.chapters = project_.chapters;
 	state.page_spacing = project_.editor.page_spacing;
+	state.link_images = project_.editor.link_images;
 	state.selection = selection_;
 	state.active_row = active_row_;
 	state.coalesce_id = coalesce_id;
@@ -226,6 +229,7 @@ void Document::Restore(State const& state) {
 	project_.pages = state.pages;
 	project_.chapters = state.chapters;
 	project_.editor.page_spacing = state.page_spacing;
+	project_.editor.link_images = state.link_images;
 	rows_valid_ = false;
 	selection_.clear();
 	int count = LineCount();
@@ -341,6 +345,17 @@ void Document::ClearPages() {
 	project_.pages.clear();
 	project_.chapters.clear();
 	Commit("close images", DocumentChange::Kind::Pages);
+}
+
+void Document::ReplacePages(std::vector<PageInfo> pages, std::vector<ZipEntry> files, bool link_images, std::string description) {
+	for (auto &f : files) {
+		auto it = std::find_if(project_.files.begin(), project_.files.end(), [&](ZipEntry const& e) { return e.name == f.name; });
+		if (it != project_.files.end()) *it = std::move(f);
+		else project_.files.push_back(std::move(f));
+	}
+	project_.pages = std::move(pages);
+	project_.editor.link_images = link_images;
+	Commit(std::move(description), DocumentChange::Kind::Pages);
 }
 
 void Document::SetPageSpacing(int px) {

@@ -4,6 +4,7 @@
 #include "document_model.h"
 #include "edit_box.h"
 #include "i18n.h"
+#include "options_dialog.h"
 #include "screen_widget.h"
 #include "subbl/document.h"
 
@@ -19,7 +20,10 @@
 #include <QSlider>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QActionGroup>
 #include <QCloseEvent>
+#include <QSettings>
+#include <QDir>
 #include <QLineEdit>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -101,6 +105,16 @@ void MainWindow::BuildMenus() {
 	file->addSeparator();
 	AddAction(file, "subtitle/properties", T("Script P&roperties..."));
 	AddAction(file, "subtitle/attachment", T("A&ttachments..."));
+	auto *mode_menu = file->addMenu(T("&Image Connection Mode"));
+	mode_menu->setObjectName("imageMode");
+	auto *mode_group = new QActionGroup(this);
+	mode_group->setExclusive(true);
+	for (auto const &entry : {std::pair{"image/mode/link", "&Link the Image(s)"}, std::pair{"image/mode/embed", "&Embed the Image(s)"}}) {
+		QAction *a = AddAction(mode_menu, entry.first, T(entry.second), QKeySequence(), true);
+		a->setCheckable(true);
+		mode_group->addAction(a);
+	}
+	actionByName("image/mode/embed")->setChecked(true);
 	AddAction(file, "tool/font_collector", T("&Fonts Collector..."));
 	file->addSeparator();
 	AddAction(file, "app/new_window", T("New &Window"));
@@ -371,6 +385,13 @@ void MainWindow::WireActions() {
 	});
 	on("screen/open", [this] { OpenImagesDialog(); });
 	on("screen/close", [this] { doc_.ClearPages(); });
+	on("app/options", [this] { OpenOptions(); });
+	on("image/mode/link", [this] { ChangeImageModeFromMenu(true); });
+	on("image/mode/embed", [this] { ChangeImageModeFromMenu(false); });
+	{
+		QSettings settings;
+		SetScrollStep(settings.value("interface/scroll_step", OptionsDialog::kDefaultScrollStep).toInt());
+	}
 	on("screen/remove", [this] { RemoveSelectedPages(); });
 	actionByName("screen/remove")->setEnabled(false);
 	on("screen/zoom/in", [this] { ApplyScale(screen_->Scale() + 0.125, true); });
@@ -537,6 +558,7 @@ void MainWindow::RefreshPages() {
 	std::vector<QImage> images;
 	std::vector<subbl::Page> sizes;
 	QHash<QString, QImage> used;
+	int missing = 0;
 	for (size_t i = 0; i < pages.size(); ++i) {
 		QString key = sources[int(i)];
 		QImage img = image_cache_.value(key);
@@ -547,10 +569,12 @@ void MainWindow::RefreshPages() {
 				img = QImage(key);
 		}
 		used.insert(key, img);
+		if (img.isNull() && !pages[i].embedded) ++missing;
 		images.push_back(img);
 		sizes.push_back({pages[i].width, pages[i].height});
 	}
 	image_cache_ = used;   // drops images of pages that are gone
+	missing_images_ = missing;
 
 	const bool guard = syncing_;
 	syncing_ = true;
@@ -666,7 +690,14 @@ void MainWindow::UpdateUi() {
 	const bool has_selection = !doc_.Selection().empty();
 	actionByName("edit/line/delete")->setEnabled(has_selection);
 	UpdateLineControls();
-	statusBar()->showMessage(T("%1 lines").replace("%1", QString::number(doc_.LineCount())));
+	{
+		QSignalBlocker b1(actionByName("image/mode/link")), b2(actionByName("image/mode/embed"));
+		actionByName("image/mode/link")->setChecked(doc_.LinkImages());
+		actionByName("image/mode/embed")->setChecked(!doc_.LinkImages());
+	}
+	QString message = T("%1 lines").replace("%1", QString::number(doc_.LineCount()));
+	if (missing_images_ > 0) message += "  -  " + T("%1 linked image(s) not found").replace("%1", QString::number(missing_images_));
+	statusBar()->showMessage(message);
 }
 
 // ---- Files ----
@@ -729,6 +760,24 @@ bool MainWindow::ConfirmDiscard() {
 	return !doc_.IsModified();                    // false if the save was cancelled or failed
 }
 
+QString MainWindow::NewEntryName(QString const &safe_name, std::vector<subbl::ZipEntry> const &pending, size_t &counter) const {
+	QString entry;
+	auto taken = [&](QString const &e) {
+		const std::string name = e.toStdString();
+		if (doc_.Proj().FindFile(name)) return true;
+		return std::any_of(pending.begin(), pending.end(), [&](subbl::ZipEntry const &f) { return f.name == name; });
+	};
+	do entry = QString("pages/%1-%2").arg(++counter, 3, 10, QChar('0')).arg(safe_name);
+	while (taken(entry));
+	return entry;
+}
+
+static QString SafeName(QString const &name) {
+	QString safe = name;
+	for (QChar &c : safe) if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != '.' && c != '-' && c != '_') c = '_';
+	return safe;
+}
+
 bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 	QStringList sorted = paths;
 	QCollator collator;
@@ -737,6 +786,7 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 	std::sort(sorted.begin(), sorted.end(), [&](QString const &a, QString const &b) {
 		return collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
 	});
+	const bool link = doc_.LinkImages();
 	std::vector<subbl::PageInfo> pages;
 	std::vector<subbl::ZipEntry> files;
 	size_t counter = doc_.Proj().files.size();
@@ -753,27 +803,128 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 			return false;
 		}
 		QString name = QFileInfo(path).fileName();
-		QString safe = name;
-		for (QChar &c : safe) if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != '.' && c != '-' && c != '_') c = '_';
-		QString entry;
-		auto taken = [&](QString const &e) {
-			const std::string name = e.toStdString();
-			if (doc_.Proj().FindFile(name)) return true;
-			return std::any_of(files.begin(), files.end(), [&](subbl::ZipEntry const &f) { return f.name == name; });
-		};
-		do entry = QString("pages/%1-%2").arg(++counter, 3, 10, QChar('0')).arg(safe);
-		while (taken(entry));
 		subbl::PageInfo info;
 		info.name = name.toStdString();
-		info.source = entry.toStdString();
-		info.embedded = true;
 		info.width = img.width();
 		info.height = img.height();
+		if (link) {
+			info.embedded = false;
+			info.source = QFileInfo(path).absoluteFilePath().toStdString();
+		}
+		else {
+			QString entry = NewEntryName(SafeName(name), files, counter);
+			info.embedded = true;
+			info.source = entry.toStdString();
+			files.push_back({entry.toStdString(), std::string(bytes.constData(), size_t(bytes.size()))});
+		}
 		pages.push_back(info);
-		files.push_back({entry.toStdString(), std::string(bytes.constData(), size_t(bytes.size()))});
 	}
 	doc_.AddPages(std::move(pages), std::move(files));
 	return true;
+}
+
+bool MainWindow::AddImagesAsking(QStringList const &paths, QString *error) {
+	if (paths.isEmpty()) return true;
+	if (doc_.Proj().pages.empty()) {
+		std::optional<bool> link;
+		if (ask_image_mode) link = ask_image_mode();
+		else {
+			QMessageBox box(QMessageBox::Question, T("Image connection"),
+			                T("Do you want to embed the image(s) in the project file, or only link them?"),
+			                QMessageBox::NoButton, this);
+			auto *embed = box.addButton(T("Embed"), QMessageBox::AcceptRole);
+			auto *linkb = box.addButton(T("Link"), QMessageBox::AcceptRole);
+			box.addButton(QMessageBox::Cancel);
+			box.setDefaultButton(embed);
+			box.exec();
+			if (box.clickedButton() == embed) link = false;
+			else if (box.clickedButton() == linkb) link = true;
+		}
+		if (!link) return false;   // cancelled
+		doc_.SetImageMode(*link);
+	}
+	return OpenImages(paths, error);
+}
+
+bool MainWindow::SetImageMode(bool link, QString const &folder, QString *error) {
+	auto fail = [&](QString const &why) { if (error) *error = why; return false; };
+	if (link == doc_.LinkImages()) return true;
+	auto const &pages = doc_.Proj().pages;
+	if (pages.empty()) {
+		doc_.SetImageMode(link);
+		UpdateUi();
+		return true;
+	}
+	std::vector<subbl::PageInfo> infos = pages;
+	std::vector<subbl::ZipEntry> files;
+	if (link) {
+		// Write the embedded images into the folder and link to them.
+		QDir dir(folder);
+		if (folder.isEmpty() || !dir.exists()) return fail(T("The folder does not exist."));
+		for (size_t i = 0; i < infos.size(); ++i) {
+			auto const *file = doc_.FindPageFile(i);
+			if (!file) return fail(QString::fromStdString(infos[i].name) + ": " + T("the image is not in the project"));
+			QString base = QFileInfo(QString::fromStdString(infos[i].name)).completeBaseName();
+			QString suffix = QFileInfo(QString::fromStdString(infos[i].name)).suffix();
+			QString target;
+			for (int n = 0;; ++n) {
+				QString name = base + (n ? QString(" (%1)").arg(n) : QString()) + (suffix.isEmpty() ? QString() : "." + suffix);
+				target = dir.absoluteFilePath(name);
+				QFile existing(target);
+				if (!existing.exists()) break;
+				// Reuse an identical file that is already there.
+				if (existing.open(QIODevice::ReadOnly) && existing.readAll() == QByteArray::fromRawData(file->data.data(), int(file->data.size()))) break;
+			}
+			QFile out(target);
+			if (!out.exists()) {
+				if (!out.open(QIODevice::WriteOnly) || out.write(file->data.data(), qint64(file->data.size())) != qint64(file->data.size()))
+					return fail(target + ": " + out.errorString());
+			}
+			infos[i].embedded = false;
+			infos[i].source = target.toStdString();
+		}
+	}
+	else {
+		// Read the linked files into the project.
+		size_t counter = doc_.Proj().files.size();
+		for (auto &info : infos) {
+			QFile file(QString::fromStdString(info.source));
+			if (!file.open(QIODevice::ReadOnly)) return fail(QString::fromStdString(info.source) + ": " + file.errorString());
+			QByteArray bytes = file.readAll();
+			QImage img = QImage::fromData(bytes);
+			if (img.isNull()) return fail(QString::fromStdString(info.source) + ": " + T("not an image Subbl can read"));
+			QString entry = NewEntryName(SafeName(QString::fromStdString(info.name)), files, counter);
+			info.embedded = true;
+			info.source = entry.toStdString();
+			info.width = img.width();
+			info.height = img.height();
+			files.push_back({entry.toStdString(), std::string(bytes.constData(), size_t(bytes.size()))});
+		}
+	}
+	doc_.ReplacePages(std::move(infos), std::move(files), link, "image mode");
+	return true;
+}
+
+void MainWindow::ChangeImageModeFromMenu(bool link) {
+	if (link == doc_.LinkImages()) { UpdateUi(); return; }
+	QString folder, err;
+	if (link && !doc_.Proj().pages.empty()) {
+		folder = QFileDialog::getExistingDirectory(this, T("Choose a folder for the images that were embedded in the project"));
+		if (folder.isEmpty()) { UpdateUi(); return; }   // cancelled: keep the mode
+	}
+	if (!SetImageMode(link, folder, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not change the image connection mode:") + "\n" + err);
+	UpdateUi();
+}
+
+void MainWindow::SetScrollStep(int pixels) {
+	screen_->SetScrollStep(pixels);
+	QSettings settings;
+	settings.setValue("interface/scroll_step", screen_->ScrollStep());
+}
+
+void MainWindow::OpenOptions() {
+	OptionsDialog dialog(screen_->ScrollStep(), this);
+	if (dialog.exec() == QDialog::Accepted) SetScrollStep(dialog.ScrollStep());
 }
 
 void MainWindow::OpenImagesDialog() {
@@ -781,7 +932,7 @@ void MainWindow::OpenImagesDialog() {
 		T("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*)"));
 	if (paths.isEmpty()) return;
 	QString err;
-	if (!OpenImages(paths, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
+	if (!AddImagesAsking(paths, &err) && !err.isEmpty()) QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
 }
 
 void MainWindow::OpenDialog() {
