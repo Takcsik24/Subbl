@@ -4,6 +4,7 @@
 #include "../../src/subbl_qt/core_init.h"
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/main_window.h"
+#include "../../src/subbl_qt/screen_widget.h"
 
 #include <QAction>
 #include <QFile>
@@ -11,7 +12,8 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
-#include <QScrollArea>
+#include <QImage>
+#include <QScrollBar>
 #include <QSlider>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -113,7 +115,7 @@ private Q_SLOTS:
 		QVERIFY(!w.isVisible());
 	}
 
-	static QString WriteAss(QTemporaryDir &dir) {
+	static QString WriteAss(QTemporaryDir &dir, bool only_second = false) {
 		QString path = dir.filePath("in.ass");
 		QFile f(path);
 		f.open(QIODevice::WriteOnly);
@@ -123,8 +125,10 @@ private Q_SLOTS:
 		        "MarginL, MarginR, MarginV, Encoding\n"
 		        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
 		        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-		        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,Hello\n"
-		        "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 2,World\n");
+		        );
+		if (!only_second)
+			f.write("Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,Hello\n");
+		f.write("Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 2,World\n");
 		return path;
 	}
 
@@ -226,5 +230,152 @@ private Q_SLOTS:
 		QVERIFY(!w.OpenFile(path, &err));
 		QVERIFY(!err.isEmpty());
 		QVERIFY(!w.OpenFile(dir.filePath("missing.ass"), &err));
+	}
+
+	static QStringList WriteImages(QTemporaryDir &dir, int count, int w = 800, int h = 1200) {
+		QStringList paths;
+		for (int i = 0; i < count; ++i) {
+			QImage img(w, h, QImage::Format_RGB32);
+			img.fill(Qt::white);
+			QString path = dir.filePath(QString("page%1.png").arg(i + 1, 2, 10, QChar('0')));
+			img.save(path);
+			paths << path;
+		}
+		return paths;
+	}
+
+	void openImagesAddsPages() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QString err;
+		// Given in reverse order: pages come out in natural file name order.
+		QStringList paths = WriteImages(dir, 3);
+		std::reverse(paths.begin(), paths.end());
+		QVERIFY2(w.OpenImages(paths, &err), qPrintable(err));
+		QCOMPARE(w.document().Proj().pages.size(), size_t(3));
+		QCOMPARE(QString::fromStdString(w.document().Proj().pages[0].name), QString("page01.png"));
+		QCOMPARE(w.pagesPanel()->count(), 3);
+		QCOMPARE(w.seekBar()->maximum(), 2);
+		QCOMPARE(int(w.screen()->PageCount()), 3);
+		QVERIFY(w.document().IsModified());
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 0);
+		w.actionByName("edit/redo")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 3);
+		w.actionByName("screen/close")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 0);
+	}
+
+	void badImageGivesError() {
+		QTemporaryDir dir;
+		QString path = dir.filePath("bad.png");
+		QFile f(path);
+		f.open(QIODevice::WriteOnly);
+		f.write("not an image");
+		f.close();
+		MainWindow w;
+		QString err;
+		QVERIFY(!w.OpenImages({path}, &err));
+		QVERIFY(!err.isEmpty());
+		QCOMPARE(w.document().Proj().pages.size(), size_t(0));
+	}
+
+	void selectingLineScrollsToItsPage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.grid()->selectRow(1);   // "World" is on page 2 (second slot)
+		QCOMPARE(int(w.screen()->CurrentPage()), 1);
+		QCOMPARE(w.screen()->PageRect(1).top(), 0);
+		QCOMPARE(w.pagesPanel()->currentRow(), 1);
+		QCOMPARE(w.seekBar()->value(), 1);
+		w.grid()->selectRow(0);
+		QCOMPARE(int(w.screen()->CurrentPage()), 0);
+		QCOMPARE(w.screen()->PageRect(0).top(), 0);
+		QCOMPARE(w.seekBar()->value(), 0);
+	}
+
+	void panelAndSeekBarScrollScreen() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.seekBar()->setValue(1);
+		QCOMPARE(int(w.screen()->CurrentPage()), 1);
+		QCOMPARE(w.pagesPanel()->currentRow(), 1);
+		w.pagesPanel()->setCurrentRow(0);
+		QCOMPARE(int(w.screen()->CurrentPage()), 0);
+		QCOMPARE(w.seekBar()->value(), 0);
+		// Scrolling the screen by hand moves the panel and the seek bar.
+		w.screen()->verticalScrollBar()->setValue(w.screen()->PageRect(2).top() + w.screen()->verticalScrollBar()->value());
+		QCOMPARE(int(w.screen()->CurrentPage()), 2);
+		QCOMPARE(w.seekBar()->value(), 2);
+		QCOMPARE(w.pagesPanel()->currentRow(), 2);
+	}
+
+	void overlayAppearsOnTheRightPage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir, true)));   // one line, on page 2
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+
+		// Skip where libass finds no fonts (the rendering itself is covered by the core tests).
+		subbl::PageRenderer probe;
+		probe.SetScript(w.document().ScriptText());
+		if (probe.Render({800, 1200}, 1).images.empty()) QSKIP("libass produced no glyphs on this machine");
+
+		auto non_white = [&](size_t page) {
+			w.screen()->ScrollToPage(page);
+			QCoreApplication::processEvents();
+			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QRect r = w.screen()->PageRect(page).intersected(img.rect());
+			int count = 0;
+			for (int y = r.top(); y <= r.bottom(); ++y)
+				for (int x = r.left(); x <= r.right(); ++x)
+					if ((img.pixel(x, y) & 0xFFFFFF) != 0xFFFFFF) ++count;
+			return count;
+		};
+		QCOMPARE(non_white(0), 0);
+		QVERIFY(non_white(1) > 50);
+		QCOMPARE(non_white(2), 0);
+
+		// Editing the text redraws the overlay.
+		w.grid()->selectRow(0);
+		w.editBox()->setPlainText("");
+		QCOMPARE(non_white(1), 0);
+	}
+
+	void insertedLineGoesOnTheCurrentPage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.seekBar()->setValue(2);
+		w.actionByName("subtitle/insert/after")->trigger();
+		int row = w.document().ActiveRow();
+		QVERIFY(w.document().PageOfLine(row).has_value());
+		QCOMPARE(int(*w.document().PageOfLine(row)), 2);
+	}
+
+	void zoomActions() {
+		MainWindow w;
+		QCOMPARE(w.screen()->Zoom(), 1.0);
+		w.actionByName("screen/zoom/in")->trigger();
+		QVERIFY(w.screen()->Zoom() > 1.0);
+		w.actionByName("screen/zoom/200")->trigger();
+		QCOMPARE(w.screen()->Zoom(), 2.0);
+		w.actionByName("screen/zoom/100")->trigger();
+		QCOMPARE(w.screen()->Zoom(), 1.0);
 	}
 };

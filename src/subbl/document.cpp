@@ -253,7 +253,7 @@ void Document::SetLineText(int row, std::string const& text, std::string const& 
 	Commit("edit text", DocumentChange::Kind::LineText, {row}, coalesce_id);
 }
 
-int Document::InsertLine(int row) {
+int Document::InsertLine(int row, std::optional<size_t> page) {
 	int count = LineCount();
 	row = std::clamp(row, 0, count);
 	AssDialogue const* above = row > 0 ? Line(row - 1) : nullptr;
@@ -268,6 +268,11 @@ int Document::InsertLine(int row) {
 	else {
 		line->Style = ass_->Styles.empty() ? std::string("Default") : ass_->Styles.front().name;
 		auto slot = PageLayout::SlotOf(0);
+		line->Start = slot.start_ms;
+		line->End = slot.end_ms;
+	}
+	if (page) {
+		auto slot = PageLayout::SlotOf(*page);
 		line->Start = slot.start_ms;
 		line->End = slot.end_ms;
 	}
@@ -312,6 +317,26 @@ std::optional<size_t> Document::PageOfLine(int row) const {
 	AssDialogue const* line = Line(row);
 	if (!line) return std::nullopt;
 	return project_.Layout().PageAtTime(int(line->Start));
+}
+
+void Document::AddPages(std::vector<PageInfo> pages, std::vector<ZipEntry> files) {
+	if (pages.empty()) return;
+	for (auto &f : files) project_.files.push_back(std::move(f));
+	for (auto &p : pages) project_.pages.push_back(std::move(p));
+	Commit("add pages", DocumentChange::Kind::Pages);
+}
+
+void Document::ClearPages() {
+	if (project_.pages.empty()) return;
+	project_.pages.clear();
+	project_.chapters.clear();
+	Commit("close images", DocumentChange::Kind::Pages);
+}
+
+ZipEntry const* Document::FindPageFile(size_t index) const {
+	if (index >= project_.pages.size()) return nullptr;
+	PageInfo const& p = project_.pages[index];
+	return p.embedded ? project_.FindFile(p.source) : nullptr;
 }
 
 void Document::SetLinePage(int row, size_t page) {

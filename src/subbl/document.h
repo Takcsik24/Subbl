@@ -86,12 +86,19 @@ public:
 	// ---- Editing helpers (each one commits) ----
 	void SetLineText(int row, std::string const& text, std::string const& coalesce_id = {});
 	/// Insert a new empty line so it gets row number `row` (0 to LineCount()). It copies style, layer and
-	/// slot from the line above, or uses the first style and page 1's slot. Returns the new row.
-	int InsertLine(int row);
+	/// slot from the line above, or uses the first style and page 1's slot. With `page` it goes on that
+	/// page's slot instead. Returns the new row.
+	int InsertLine(int row, std::optional<size_t> page = std::nullopt);
 	/// Delete lines (duplicates and out-of-range rows are ignored). The selection moves to a nearby line.
 	void DeleteLines(std::vector<int> rows);
 
 	// ---- Pages and slots ----
+	/// Append pages; `files` are the embedded image entries they refer to. One undo step.
+	void AddPages(std::vector<PageInfo> pages, std::vector<ZipEntry> files);
+	/// Remove every page (the image entries stay in the project until it is saved anew). One undo step.
+	void ClearPages();
+	/// The embedded image entry of page `index`, nullptr for linked pages or when missing.
+	ZipEntry const* FindPageFile(size_t index) const;
 	/// Page index of a line from its start time, nullopt if the time is outside every page's slot.
 	std::optional<size_t> PageOfLine(int row) const;
 	/// Put a line on a page: start and end become the page's hidden slot. Does not commit.

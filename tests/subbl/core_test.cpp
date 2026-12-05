@@ -397,6 +397,40 @@ static void ThreePages(subbl::Document &d) {
 	d.Proj().pages = {{"a.png", "a.png", false, 800, 1200, 0}, {"b.png", "b.png", false, 800, 1200, 0}, {"c.png", "c.png", false, 800, 1200, 0}};
 }
 
+static void TestDocumentPages() {
+	using namespace subbl;
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(DocScript(), err));
+	CHECK(!d.IsModified());
+
+	PageInfo a{"a.png", "pages/001-a.png", true, 800, 1200, 0};
+	PageInfo b{"b.png", "pages/002-b.png", true, 800, 900, 0};
+	d.AddPages({a, b}, {{"pages/001-a.png", "AAA"}, {"pages/002-b.png", "BBB"}});
+	CHECK_EQ(d.Proj().pages.size(), size_t(2));
+	CHECK(d.IsModified() && d.CanUndo());
+	CHECK_EQ(d.UndoDescription(), std::string("add pages"));
+	CHECK(d.FindPageFile(1) && d.FindPageFile(1)->data == "BBB");
+
+	// A line inserted with a page goes onto that page's slot.
+	int row = d.InsertLine(0, size_t(1));
+	CHECK(d.PageOfLine(row).has_value() && *d.PageOfLine(row) == 1);
+
+	// Save and reopen keeps pages and image bytes.
+	auto bytes = d.SaveProject(err);
+	CHECK(bytes.has_value());
+	Document e;
+	CHECK(e.OpenProject(*bytes, err));
+	CHECK_EQ(e.Proj().pages.size(), size_t(2));
+	CHECK(e.FindPageFile(0) && e.FindPageFile(0)->data == "AAA");
+
+	// Undo of adding pages
+	e.ClearPages();
+	CHECK(e.Proj().pages.empty());
+	e.Undo();
+	CHECK_EQ(e.Proj().pages.size(), size_t(2));
+}
+
 static void TestDocument() {
 	using namespace subbl;
 	std::string err;
@@ -608,6 +642,7 @@ int main() {
 	TestTxt();
 	TestAssIo();
 	TestDocument();
+	TestDocumentPages();
 	TestPageScript();
 	TestPageRenderer();
 	TestJson();

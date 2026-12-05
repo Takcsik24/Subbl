@@ -4,6 +4,7 @@
 #include "document_model.h"
 #include "edit_box.h"
 #include "i18n.h"
+#include "screen_widget.h"
 #include "subbl/document.h"
 
 #include <QAction>
@@ -15,11 +16,14 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
-#include <QScrollArea>
 #include <QSlider>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QCloseEvent>
+#include <algorithm>
+#include <QCollator>
+#include <QIcon>
+#include <QPixmap>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -205,6 +209,9 @@ void MainWindow::BuildCentral() {
 	pages_ = new QListWidget;
 	pages_->setObjectName("pagesPanel");
 	pages_->setMinimumWidth(120);
+	pages_->setIconSize(QSize(96, 128));
+	pages_->setMovement(QListView::Static);
+	pages_->setUniformItemSizes(false);
 
 	visual_tools_ = new QToolBar(T("Visual tools"));
 	visual_tools_->setObjectName("visualToolsBar");
@@ -215,13 +222,10 @@ void MainWindow::BuildCentral() {
 		visual_tools_->addAction(a);
 	}
 
-	auto *screen_label = new QLabel(T("No images"));
-	screen_label->setAlignment(Qt::AlignCenter);
-	screen_ = new QScrollArea;
+	screen_ = new ScreenWidget;
 	screen_->setObjectName("screen");
-	screen_->setWidget(screen_label);
-	screen_->setWidgetResizable(true);
 	screen_->setMinimumSize(200, 150);
+	screen_->SetRenderer(&renderer_);
 
 	auto *screen_row = new QWidget;
 	auto *row = new QHBoxLayout(screen_row);
@@ -233,6 +237,7 @@ void MainWindow::BuildCentral() {
 	seek_ = new QSlider(Qt::Horizontal);
 	seek_->setObjectName("seekBar");
 	seek_->setEnabled(false);
+	seek_->setRange(0, 0);
 
 	edit_box_ = new EditBox;
 	edit_box_->setObjectName("editBox");
@@ -285,16 +290,27 @@ void MainWindow::WireActions() {
 	on("edit/undo", [this] { doc_.Undo(); });
 	on("edit/redo", [this] { doc_.Redo(); });
 	on("subtitle/select/all", [this] { grid_->selectAll(); });
-	on("subtitle/insert/before", [this] {
+	on("subtitle/insert/before", [this, current_page] {
 		int row = doc_.ActiveRow() < 0 ? 0 : doc_.ActiveRow();
-		int n = doc_.InsertLine(row);
+		int n = doc_.InsertLine(row, current_page());
 		doc_.SetSelection({n}, n);
 	});
-	on("subtitle/insert/after", [this] {
+	on("subtitle/insert/after", [this, current_page] {
 		int row = doc_.ActiveRow() < 0 ? doc_.LineCount() : doc_.ActiveRow() + 1;
 		int n = doc_.InsertLine(row);
 		doc_.SetSelection({n}, n);
 	});
+	on("screen/open", [this] { OpenImagesDialog(); });
+	on("screen/close", [this] { doc_.ClearPages(); });
+	on("screen/zoom/in", [this] { screen_->SetZoom(screen_->Zoom() * 1.25); });
+	on("screen/zoom/out", [this] { screen_->SetZoom(screen_->Zoom() / 1.25); });
+	on("screen/zoom/50", [this] { screen_->SetZoom(0.5); });
+	on("screen/zoom/100", [this] { screen_->SetZoom(1.0); });
+	on("screen/zoom/200", [this] { screen_->SetZoom(2.0); });
+	on("screen/reset_pan", [this] { screen_->ResetPan(); });
+	auto current_page = [this]() -> std::optional<size_t> {
+		return screen_->PageCount() ? std::optional<size_t>(screen_->CurrentPage()) : std::nullopt;
+	};
 	on("edit/line/delete", [this] { doc_.DeleteLines(doc_.Selection()); });
 
 	edit_box_->on_commit = [this] {
@@ -310,6 +326,28 @@ void MainWindow::WireActions() {
 		if (line && line->Text.get() == text) return;
 		doc_.SetLineText(row, text, "edit:" + std::to_string(row));
 	});
+	// The screen, the pages panel and the seek bar stay in step.
+	screen_->on_page_changed = [this](size_t page) {
+		const bool guard = syncing_;
+		syncing_ = true;
+		pages_->setCurrentRow(int(page));
+		seek_->setValue(int(page));
+		syncing_ = guard;
+	};
+	connect(pages_, &QListWidget::currentRowChanged, this, [this](int row) {
+		if (syncing_ || row < 0) return;
+		syncing_ = true;
+		seek_->setValue(row);
+		syncing_ = false;
+		screen_->ScrollToPage(size_t(row));
+	});
+	connect(seek_, &QSlider::valueChanged, this, [this](int value) {
+		if (syncing_) return;
+		syncing_ = true;
+		pages_->setCurrentRow(value);
+		syncing_ = false;
+		screen_->ScrollToPage(size_t(value));
+	});
 	connect(grid_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
 	        [this] { SyncSelectionToDocument(); });
 	connect(grid_->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
@@ -323,6 +361,9 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	model_->Refresh(change);
 	syncing_ = guard;
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) SyncSelectionFromDocument();
+	if (change.kind == Kind::Everything || change.kind == Kind::Pages) RefreshPages();
+	if (change.kind != Kind::Selection && change.kind != Kind::Saved) RefreshOverlay();
+	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
 }
@@ -336,8 +377,71 @@ void MainWindow::SyncSelectionToDocument() {
 	syncing_ = true;
 	doc_.SetSelection(std::move(rows), active);
 	syncing_ = false;
+	FollowSelection();
 	LoadEditBox();
 	UpdateUi();
+}
+
+void MainWindow::FollowSelection() {
+	// Scroll the screen to the page of the active line.
+	int row = doc_.ActiveRow();
+	if (row < 0 || screen_->PageCount() == 0) return;
+	auto page = doc_.PageOfLine(row);
+	if (!page || *page >= screen_->PageCount() || *page == screen_->CurrentPage()) return;
+	const bool guard = syncing_;
+	syncing_ = true;
+	screen_->ScrollToPage(*page);
+	pages_->setCurrentRow(int(*page));
+	seek_->setValue(int(*page));
+	syncing_ = guard;
+}
+
+void MainWindow::RefreshOverlay() {
+	if (screen_->PageCount() == 0) return;
+	renderer_.SetScript(doc_.ScriptText());
+	screen_->InvalidateOverlays();
+}
+
+void MainWindow::RefreshPages() {
+	auto const &pages = doc_.Proj().pages;
+	std::vector<QImage> images;
+	std::vector<subbl::Page> sizes;
+	QHash<QString, QImage> used;
+	for (size_t i = 0; i < pages.size(); ++i) {
+		QString key = QString::fromStdString(pages[i].source);
+		QImage img = image_cache_.value(key);
+		if (img.isNull()) {
+			if (auto const *file = doc_.FindPageFile(i))
+				img = QImage::fromData(reinterpret_cast<const uchar *>(file->data.data()), int(file->data.size()));
+			else if (!pages[i].embedded)
+				img = QImage(key);
+		}
+		used.insert(key, img);
+		images.push_back(img);
+		sizes.push_back({pages[i].width, pages[i].height});
+	}
+	image_cache_ = used;   // drops images of pages that are gone
+
+	const bool guard = syncing_;
+	syncing_ = true;
+	pages_->clear();
+	for (size_t i = 0; i < images.size(); ++i) {
+		auto *item = new QListWidgetItem(QString::number(i + 1));
+		if (!images[i].isNull())
+			item->setIcon(QIcon(QPixmap::fromImage(images[i].scaled(96, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation))));
+		pages_->addItem(item);
+	}
+	seek_->setEnabled(images.size() > 1);
+	seek_->setRange(0, images.empty() ? 0 : int(images.size()) - 1);
+	screen_->SetPages(std::move(images), std::move(sizes));
+	if (screen_->PageCount()) {
+		pages_->setCurrentRow(int(screen_->CurrentPage()));
+		seek_->setValue(int(screen_->CurrentPage()));
+	}
+	syncing_ = guard;
+	actionByName("screen/close")->setEnabled(!pages.empty());
+	renderer_.SetScript(doc_.ScriptText());
+	screen_->InvalidateOverlays();
 }
 
 void MainWindow::SyncSelectionFromDocument() {
@@ -389,6 +493,7 @@ bool MainWindow::NewDocument() {
 	if (!ConfirmDiscard()) return false;
 	path_.clear();
 	doc_.NewEmpty();
+	RefreshPages();
 	UpdateUi();
 	return true;
 }
@@ -406,6 +511,8 @@ bool MainWindow::OpenFile(QString const &path, QString *error) {
 	// An imported ASS script has no project yet, so Save asks for a .subbl name.
 	path_ = project ? path : QString();
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
+	RefreshPages();
+	FollowSelection();
 	UpdateUi();
 	return true;
 }
@@ -438,6 +545,54 @@ bool MainWindow::ConfirmDiscard() {
 	if (answer == QMessageBox::No) return true;   // discard
 	SaveDialog(false);
 	return !doc_.IsModified();                    // false if the save was cancelled or failed
+}
+
+bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
+	QStringList sorted = paths;
+	QCollator collator;
+	collator.setNumericMode(true);
+	collator.setCaseSensitivity(Qt::CaseInsensitive);
+	std::sort(sorted.begin(), sorted.end(), [&](QString const &a, QString const &b) {
+		return collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
+	});
+	std::vector<subbl::PageInfo> pages;
+	std::vector<subbl::ZipEntry> files;
+	size_t counter = doc_.Proj().files.size();
+	for (QString const &path : sorted) {
+		QFile file(path);
+		if (!file.open(QIODevice::ReadOnly)) {
+			if (error) *error = path + ": " + file.errorString();
+			return false;
+		}
+		QByteArray bytes = file.readAll();
+		QImage img = QImage::fromData(bytes);
+		if (img.isNull()) {
+			if (error) *error = path + ": " + T("not an image Subbl can read");
+			return false;
+		}
+		QString name = QFileInfo(path).fileName();
+		QString safe = name;
+		for (QChar &c : safe) if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != '.' && c != '-' && c != '_') c = '_';
+		QString entry = QString("pages/%1-%2").arg(++counter, 3, 10, QChar('0')).arg(safe);
+		subbl::PageInfo info;
+		info.name = name.toStdString();
+		info.source = entry.toStdString();
+		info.embedded = true;
+		info.width = img.width();
+		info.height = img.height();
+		pages.push_back(info);
+		files.push_back({entry.toStdString(), std::string(bytes.constData(), size_t(bytes.size()))});
+	}
+	doc_.AddPages(std::move(pages), std::move(files));
+	return true;
+}
+
+void MainWindow::OpenImagesDialog() {
+	QStringList paths = QFileDialog::getOpenFileNames(this, T("Open Image(s)"), QString(),
+		T("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*)"));
+	if (paths.isEmpty()) return;
+	QString err;
+	if (!OpenImages(paths, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
 }
 
 void MainWindow::OpenDialog() {
