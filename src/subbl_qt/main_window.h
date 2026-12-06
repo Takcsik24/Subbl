@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QImage>
 #include "subbl/document.h"
+#include "subbl/export.h"
 #include "subbl/page_renderer.h"
 
 #include <QMainWindow>
