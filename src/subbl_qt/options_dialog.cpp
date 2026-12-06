@@ -2,6 +2,7 @@
 
 #include "i18n.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -12,7 +13,7 @@
 
 namespace subbl_qt {
 
-OptionsDialog::OptionsDialog(int scroll_step, QWidget *parent) : QDialog(parent) {
+OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *parent) : QDialog(parent) {
 	setWindowTitle(T("Options"));
 	setObjectName("optionsDialog");
 
@@ -33,6 +34,12 @@ OptionsDialog::OptionsDialog(int scroll_step, QWidget *parent) : QDialog(parent)
 	auto *form = new QFormLayout(interface_page);
 	form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
 
+	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
+	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
+	soft_->setObjectName("softLineBreak");
+	soft_->setChecked(soft_line_break);
+	form->addRow(soft_);
+
 	auto *stack = new QStackedWidget;
 	stack->addWidget(interface_page);
 	pages->setCurrentRow(0);
@@ -50,5 +57,6 @@ OptionsDialog::OptionsDialog(int scroll_step, QWidget *parent) : QDialog(parent)
 }
 
 int OptionsDialog::ScrollStep() const { return scroll_->value(); }
+bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
 }

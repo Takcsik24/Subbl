@@ -12,6 +12,7 @@
 #include <QSettings>
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
+#include <QCheckBox>
 #include <QIcon>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -660,6 +661,22 @@ private Q_SLOTS:
 		d.scrollSpin()->setValue(500);
 		QCOMPARE(d.ScrollStep(), 500);
 		QVERIFY(d.findChild<QListWidget *>("optionsPages")->item(0)->text() == "Interface");
+	}
+
+	void softLineBreakOption() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		subbl_qt::OptionsDialog d(240, true);
+		QVERIFY(d.softBreakBox()->isChecked());
+		QCOMPARE(d.SoftLineBreak(), true);
+		w.editBox()->moveCursor(QTextCursor::End);
+		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
+		QVERIFY(w.editBox()->toPlainText().endsWith("\\N"));
+		w.SetSoftLineBreak(true);
+		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
+		QVERIFY(w.editBox()->toPlainText().endsWith("\\N\\n"));
+		w.SetSoftLineBreak(false);
 	}
 
 	void firstImagesAskEmbedOrLink() {

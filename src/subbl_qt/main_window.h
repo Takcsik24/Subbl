@@ -52,6 +52,7 @@ public:
 	/// Set how pages hold their images. With pages present they are converted: to linked, the embedded images
 	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
 	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
+	void SetSoftLineBreak(bool on);   ///< Aegisub "Soft Line Break" option, remembered
 	void SetScrollStep(int pixels);   ///< also remembered in the user's settings
 	/// Returns true to link, false to embed, nullopt to cancel. The default shows a message box.
 	std::function<std::optional<bool>()> ask_image_mode;

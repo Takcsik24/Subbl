@@ -393,6 +393,7 @@ void MainWindow::WireActions() {
 	on("image/mode/embed", [this] { ChangeImageModeFromMenu(false); });
 	{
 		QSettings settings;
+		edit_box_->soft_line_break = settings.value("edit_box/soft_line_break", false).toBool();
 		SetScrollStep(settings.value("interface/scroll_step", OptionsDialog::kDefaultScrollStep).toInt());
 	}
 	on("screen/remove", [this] { RemoveSelectedPages(); });
@@ -944,9 +945,18 @@ void MainWindow::SetScrollStep(int pixels) {
 	settings.setValue("interface/scroll_step", screen_->ScrollStep());
 }
 
+void MainWindow::SetSoftLineBreak(bool on) {
+	edit_box_->soft_line_break = on;
+	QSettings settings;
+	settings.setValue("edit_box/soft_line_break", on);
+}
+
 void MainWindow::OpenOptions() {
-	OptionsDialog dialog(screen_->ScrollStep(), this);
-	if (dialog.exec() == QDialog::Accepted) SetScrollStep(dialog.ScrollStep());
+	OptionsDialog dialog(screen_->ScrollStep(), edit_box_->soft_line_break, this);
+	if (dialog.exec() == QDialog::Accepted) {
+		SetScrollStep(dialog.ScrollStep());
+		SetSoftLineBreak(dialog.SoftLineBreak());
+	}
 }
 
 void MainWindow::OpenImagesDialog() {
