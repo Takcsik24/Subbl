@@ -169,6 +169,12 @@ void Document::SetSelection(std::vector<int> rows, int active) {
 	if (rows == selection_ && active == active_row_) return;
 	selection_ = std::move(rows);
 	active_row_ = active;
+	// Like Aegisub's SubsController: the newest undo entry follows the selection, so undo restores the
+	// selection that was current while that state was current.
+	if (current_ < states_.size()) {
+		states_[current_].selection = selection_;
+		states_[current_].active_row = active_row_;
+	}
 	Notify({DocumentChange::Kind::Selection, {}});
 }
 

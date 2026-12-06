@@ -9,7 +9,9 @@ namespace subbl_qt {
 
 class EditBox : public QPlainTextEdit {
 public:
-	explicit EditBox(QWidget *parent = nullptr) : QPlainTextEdit(parent) { }
+	explicit EditBox(QWidget *parent = nullptr) : QPlainTextEdit(parent) {
+		setTabChangesFocus(true);   // Aegisub: Tab moves the focus instead of typing a tab
+	}
 
 	/// Called on a plain Enter (the main window moves to the next line).
 	std::function<void()> on_commit;

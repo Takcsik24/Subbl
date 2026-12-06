@@ -28,7 +28,7 @@ public:
 
 	/// Display pixels per page pixel (1.0 = 100%, the real size of the image).
 	double Scale() const { return scale_; }
-	/// Set the scale (clamped to 12.5%..300%). `anchor` is a viewport point that stays where it is.
+	/// Set the scale (clamped to 1.6%..10000%: window zoom times content zoom). `anchor` is a viewport point that stays where it is.
 	void SetScale(double scale, std::optional<QPoint> anchor = std::nullopt);
 	/// Scale at which the widest page just fits `width` pixels, never above 100% (no upscaling).
 	double FitScale(int width) const;

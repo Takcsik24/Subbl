@@ -7,6 +7,17 @@ namespace subbl_qt {
 
 void EditBox::keyPressEvent(QKeyEvent *event) {
 	const int key = event->key();
+	// Aegisub: Ctrl+Shift+Space (Alt+Space on macOS) inserts a hard space, \h.
+#ifdef Q_OS_MACOS
+	const Qt::KeyboardModifiers hard_space = Qt::AltModifier;
+#else
+	const Qt::KeyboardModifiers hard_space = Qt::ControlModifier | Qt::ShiftModifier;
+#endif
+	if (key == Qt::Key_Space && (event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) == hard_space) {
+		insertPlainText(QStringLiteral("\\h"));
+		event->accept();
+		return;
+	}
 	if (key == Qt::Key_Return || key == Qt::Key_Enter) {
 		const auto mods = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
 		if (mods == Qt::ShiftModifier) insertPlainText(soft_line_break ? QStringLiteral("\\n") : QStringLiteral("\\N"));

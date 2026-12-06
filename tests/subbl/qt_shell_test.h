@@ -209,6 +209,47 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(1)->Text.get()), QString("World\\N"));
 	}
 
+	void enterOnTheLastLineCreatesALine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		w.grid()->selectRow(1);
+		QCOMPARE(w.document().LineCount(), 2);
+		QTest::keyClick(w.editBox(), Qt::Key_Return);   // Aegisub grid/line/next/create
+		QCOMPARE(w.document().LineCount(), 3);
+		QCOMPARE(w.document().ActiveRow(), 2);
+		QCOMPARE(w.editBox()->toPlainText(), QString());
+		QCOMPARE(QString::fromStdString(w.document().Line(2)->Style.get()), QString("Default"));
+	}
+
+	void hardSpaceAndTab() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		w.editBox()->moveCursor(QTextCursor::End);
+		QTest::keyClick(w.editBox(), Qt::Key_Space, Qt::ControlModifier | Qt::ShiftModifier);
+#ifndef Q_OS_MACOS
+		QVERIFY(w.editBox()->toPlainText().endsWith("\\h"));
+#endif
+		QVERIFY(w.editBox()->tabChangesFocus());   // Aegisub: Tab moves the focus
+	}
+
+	void gridWheelScrollsThreeRows() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		for (int i = 0; i < 60; ++i) w.document().InsertLine(w.document().LineCount(), std::nullopt);
+		QWidget *vp = w.grid()->viewport();
+		w.grid()->verticalScrollBar()->setValue(0);
+		QWheelEvent down(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		                 Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &down);
+		QCOMPARE(w.grid()->verticalScrollBar()->value(), 3);   // Aegisub base_grid: 3 rows per notch
+	}
+
 	void insertAndDeleteLines() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -414,10 +455,17 @@ private Q_SLOTS:
 		QCOMPARE(w.screen()->Scale(), 1.5);
 		Q_EMIT box->activated(7);
 		QCOMPARE(w.screen()->Scale(), 1.0);
-		// With no pages Reset Screen Pan has nothing to fit and shows 100%.
+		// Reset Screen Pan only resets the content zoom; the window zoom stays (Aegisub video/reset_pan).
 		w.actionByName("screen/zoom/200")->trigger();
 		w.actionByName("screen/reset_pan")->trigger();
-		QCOMPARE(w.screen()->Scale(), 1.0);
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		// Aegisub's zoom hotkeys: Ctrl+KP_Add and Ctrl+KP_Subtract
+		QCOMPARE(w.actionByName("screen/zoom/in")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Plus));
+		QCOMPARE(w.actionByName("screen/zoom/out")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Minus));
+		// The window zoom goes up to 1000%
+		box->setEditText("1000%");
+		QTest::keyClick(box->lineEdit(), Qt::Key_Return);
+		QCOMPARE(w.screen()->Scale(), 10.0);
 	}
 
 	void screenMenuEntries() {
@@ -451,11 +499,11 @@ private Q_SLOTS:
 		QVERIFY(w2.OpenImages(WriteImages(dir, 1, 3000, 4000)));
 		QVERIFY(w2.screen()->Scale() < 1.0);
 		QVERIFY(w2.screen()->Scale() >= 0.125);
-		// Reset Screen Pan fits the pane (never above 100%)
+		// Reset Screen Pan returns to the window zoom
 		w.actionByName("screen/zoom/200")->trigger();
 		QCOMPARE(w.screen()->Scale(), 2.0);
 		w.actionByName("screen/reset_pan")->trigger();
-		QVERIFY(w.screen()->Scale() <= 1.0);
+		QCOMPARE(w.screen()->Scale(), 2.0);
 	}
 
 	void ctrlWheelZoomsAndMiddleDragPans() {
@@ -477,19 +525,24 @@ private Q_SLOTS:
 		                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
 		QApplication::sendEvent(vp, &plain);
 		QCOMPARE(w.screen()->Scale(), 1.0);   // an ordinary wheel only scrolls
-		// Ctrl+wheel steps the zoom by 12.5% and resizes the pane, like Set Zoom
+		const int pane_before = w.screen()->width();
+		// Ctrl+wheel zooms the content by 12.5% per notch inside the pane (Aegisub ZOOM_VIDEO): the pane and the
+		// drop-down (window zoom) do not change.
 		QWheelEvent zoom(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
 		                 Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
 		QApplication::sendEvent(vp, &zoom);
 		QCOMPARE(w.screen()->Scale(), 1.125);
-		QCOMPARE(w.zoomBox()->currentText(), QString("112.5%"));
+		QCOMPARE(w.zoomBox()->currentText(), QString("100%"));
 		QApplication::sendEvent(vp, &zoom);
-		QCOMPARE(w.screen()->Scale(), 1.25);
+		QVERIFY(qAbs(w.screen()->Scale() - 1.125 * 1.125) < 1e-9);
 		QWheelEvent zoom_out(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
 		                     Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
 		QApplication::sendEvent(vp, &zoom_out);
-		QCOMPARE(w.screen()->Scale(), 1.125);
-		QVERIFY(w.screen()->ContentWidth() <= w.screen()->viewport()->width() + 1);   // the pane grew with the zoom
+		QVERIFY(qAbs(w.screen()->Scale() - 1.125 * 1.125 * (1 - 0.125)) < 1e-9);
+		QCOMPARE(w.screen()->width(), pane_before);
+		// Reset Screen Pan: content zoom back to 1, window zoom unchanged
+		w.actionByName("screen/reset_pan")->trigger();
+		QCOMPARE(w.screen()->Scale(), 1.0);
 		// Middle button drag pans
 		w.screen()->verticalScrollBar()->setValue(500);
 		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 100));

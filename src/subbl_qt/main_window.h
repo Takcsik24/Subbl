@@ -86,7 +86,11 @@ private:
 	void SyncSelectionToDocument();
 	void SyncSelectionFromDocument();
 	void RefreshPages();
+	/// Window zoom (Aegisub SetWindowZoom): the pane takes the size of the picture. Content zoom is kept.
 	void ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor = std::nullopt);
+	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
+	void ZoomContent(int steps, QPoint anchor);
+	void ResetContentZoom();
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();
@@ -118,6 +122,8 @@ private:
 	int missing_images_ = 0;   ///< linked images that could not be read
 	QStringList last_sources_;   ///< embedded names of the pages shown last time
 	EditBox *edit_box_ = nullptr;
+	double window_scale_ = 1.0;    ///< what the zoom drop-down shows (12.5%..1000%)
+	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;
 	QSplitter *main_split_ = nullptr;

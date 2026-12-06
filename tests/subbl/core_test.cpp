@@ -521,6 +521,20 @@ static void TestDocumentPages() {
 	CHECK_EQ(e.Proj().pages.size(), size_t(2));
 }
 
+static void TestUndoSelection() {
+	using namespace subbl;
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(DocScript(), err));
+	d.SetLineText(0, "A");
+	d.SetSelection({2}, 2);   // moved after the edit: the newest undo entry follows the selection
+	d.SetLineText(2, "B");
+	d.Undo();
+	CHECK_EQ(d.ActiveRow(), 2);   // Aegisub restores the selection that was current in the earlier state
+	d.Redo();
+	CHECK_EQ(d.ActiveRow(), 2);
+}
+
 static void TestDocument() {
 	using namespace subbl;
 	std::string err;
@@ -732,6 +746,7 @@ int main() {
 	TestTxt();
 	TestAssIo();
 	TestDocument();
+	TestUndoSelection();
 	TestDocumentPages();
 	TestPageScript();
 	TestPageRenderer();

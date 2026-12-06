@@ -45,8 +45,33 @@
 #include <QTableView>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <QWheelEvent>
+#include <cmath>
 
 namespace subbl_qt {
+
+namespace {
+// Aegisub's grid wheel (base_grid.cpp): 3 rows per notch, a page minus 2 rows with Shift.
+class GridView : public QTableView {
+public:
+	using QTableView::QTableView;
+protected:
+	void wheelEvent(QWheelEvent *event) override {
+		progress_ += event->angleDelta().y();
+		const int notches = progress_ / 120;
+		progress_ %= 120;
+		if (notches != 0) {
+			const int row_height = std::max(1, verticalHeader()->defaultSectionSize());
+			const int page = std::max(1, viewport()->height() / row_height - 2);
+			const int step = (event->modifiers() & Qt::ShiftModifier) ? page : 3;
+			verticalScrollBar()->setValue(verticalScrollBar()->value() - step * notches);
+		}
+		event->accept();
+	}
+private:
+	int progress_ = 0;
+};
+}
 
 static QString ZoomText(double scale) {
 	double percent = scale * 100.0;
@@ -330,7 +355,8 @@ void MainWindow::BuildCentral() {
 	edit_layout->addLayout(controls);
 	edit_layout->addWidget(edit_box_, 1);
 
-	grid_ = new QTableView;
+	grid_ = new GridView;
+	grid_->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
 	grid_->setObjectName("grid");
 	grid_->setSelectionBehavior(QAbstractItemView::SelectRows);
 	grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -398,17 +424,27 @@ void MainWindow::WireActions() {
 	}
 	on("screen/remove", [this] { RemoveSelectedPages(); });
 	actionByName("screen/remove")->setEnabled(false);
-	on("screen/zoom/in", [this] { ApplyScale(screen_->Scale() + 0.125, true); });
-	on("screen/zoom/out", [this] { ApplyScale(screen_->Scale() - 0.125, true); });
+	on("screen/zoom/in", [this] { ApplyScale(window_scale_ + 0.125, true); });
+	on("screen/zoom/out", [this] { ApplyScale(window_scale_ - 0.125, true); });
 	on("screen/zoom/50", [this] { ApplyScale(0.5, true); });
 	on("screen/zoom/100", [this] { ApplyScale(1.0, true); });
 	on("screen/zoom/200", [this] { ApplyScale(2.0, true); });
-	on("screen/reset_pan", [this] { screen_->ResetPan(); });
+	on("screen/reset_pan", [this] { ResetContentZoom(); });
+	// Aegisub default hotkeys: video/zoom/in and video/zoom/out.
+	actionByName("screen/zoom/in")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Plus));
+	actionByName("screen/zoom/out")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Minus));
 	on("edit/line/delete", [this] { doc_.DeleteLines(doc_.Selection()); });
 
 	edit_box_->on_commit = [this] {
-		int next = doc_.ActiveRow() + 1;
+		// Aegisub grid/line/next/create: go to the next line, creating one after the last line.
+		int row = doc_.ActiveRow();
+		if (row < 0) return;
+		int next = row + 1;
 		if (next < doc_.LineCount()) doc_.SetSelection({next}, next);
+		else {
+			int n = doc_.InsertLine(next, std::nullopt);   // same style and page as the last line
+			doc_.SetSelection({n}, n);
+		}
 	};
 	connect(edit_box_, &QPlainTextEdit::textChanged, this, [this] {
 		if (syncing_) return;
@@ -427,16 +463,10 @@ void MainWindow::WireActions() {
 		seek_->setValue(int(page));
 		syncing_ = guard;
 	};
-	screen_->on_zoom_wheel = [this](int steps, QPoint at) {
-		// One notch is one 12.5% step on the drop-down's grid.
-		const double grid = 0.125;
-		const double s = screen_->Scale() / grid;
-		const double base = steps > 0 ? std::floor(s + 1e-6) : std::ceil(s - 1e-6);
-		ApplyScale((base + steps) * grid, true, at);
-	};
-	screen_->on_scale_changed = [this](double scale) {
+	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
+	screen_->on_scale_changed = [this](double) {
 		QSignalBlocker block(zoom_box_);
-		zoom_box_->setEditText(ZoomText(scale));
+		zoom_box_->setEditText(ZoomText(window_scale_));   // like Aegisub the box shows the window zoom only
 	};
 	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
 	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
@@ -636,18 +666,39 @@ void MainWindow::UpdateLineControls() {
 }
 
 void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor) {
-	screen_->SetScale(scale, anchor);
+	if (!std::isfinite(scale) || scale <= 0) return;
+	window_scale_ = std::clamp(scale, 0.125, 10.0);
+	screen_->SetScale(window_scale_ * content_zoom_, anchor);
+	{
+		QSignalBlocker block(zoom_box_);
+		zoom_box_->setEditText(ZoomText(window_scale_));
+	}
 	if (!resize_pane || top_split_->width() <= 0) return;
 	// Like Aegisub's window zoom: the screen pane takes the size of the picture at this zoom.
 	const int total = top_split_->width();
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
-	const int wanted = screen_->ContentWidth() + chrome;
+	const int wanted = int(screen_->ContentWidth() / content_zoom_) + chrome;
 	const int edit_min = 260;
 	const int width = std::max(200, std::min(wanted, total - edit_min));
 	top_split_->setSizes({width, total - width});
 }
 
+void MainWindow::ZoomContent(int steps, QPoint anchor) {
+	// Aegisub: contentZoom *= 1 + 0.125 per notch, limited to 12.5%..1000%, around the mouse position.
+	content_zoom_ = std::clamp(content_zoom_ * (1 + 0.125 * steps), 0.125, 10.0);
+	screen_->SetScale(window_scale_ * content_zoom_, anchor);
+}
+
+void MainWindow::ResetContentZoom() {
+	// Aegisub video/reset_pan: content zoom back to 1 and the picture back to its place; window zoom stays.
+	content_zoom_ = 1.0;
+	screen_->SetScale(window_scale_);
+	screen_->horizontalScrollBar()->setValue(0);
+	if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
+}
+
 void MainWindow::ApplyDefaultZoom() {
+	content_zoom_ = 1.0;
 	// Start at 100%, or smaller when the picture is wider than the room beside the edit box. Never zoom in.
 	if (screen_->PageCount() == 0) return;
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;

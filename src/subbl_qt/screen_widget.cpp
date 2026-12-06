@@ -79,7 +79,7 @@ void ScreenWidget::SetPageSpacing(int px) {
 }
 
 void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
-	scale = std::clamp(scale, 0.125, 3.0);
+	scale = std::clamp(scale, 0.125 * 0.125, 100.0);   // window zoom 12.5%-1000% times content zoom 12.5%-1000%, as in Aegisub
 	if (scale == scale_) return;
 	// Keep the page point under the anchor where it is.
 	QPoint at = anchor.value_or(QPoint(viewport()->width() / 2, 0));
@@ -202,7 +202,7 @@ void ScreenWidget::wheelEvent(QWheelEvent *event) {
 	if (event->modifiers() & Qt::ControlModifier) {
 		const int steps = int(std::lround(event->angleDelta().y() / 120.0));
 		if (steps != 0 && on_zoom_wheel) on_zoom_wheel(steps, event->position().toPoint());
-		else if (steps != 0) SetScale(scale_ + 0.125 * steps, event->position().toPoint());
+		else if (steps != 0) SetScale(scale_ * std::max(0.125, 1 + 0.125 * steps), event->position().toPoint());
 		event->accept();
 		return;
 	}
