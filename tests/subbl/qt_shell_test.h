@@ -13,6 +13,7 @@
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
 #include <QCheckBox>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QSplitter>
 #include <QIcon>
