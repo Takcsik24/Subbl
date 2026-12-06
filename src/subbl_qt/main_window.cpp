@@ -73,6 +73,8 @@ private:
 };
 }
 
+static constexpr int kDefaultZoomIndex = OptionsDialog::kDefaultZoomIndex;
+
 static QString ZoomText(double scale) {
 	double percent = scale * 100.0;
 	return (percent == double(int(percent)) ? QString::number(int(percent)) : QString::number(percent, 'f', 1)) + "%";
@@ -711,11 +713,13 @@ void MainWindow::ResetContentZoom() {
 
 void MainWindow::ApplyDefaultZoom() {
 	content_zoom_ = 1.0;
-	// Start at 100%, or smaller when the picture is wider than the room beside the edit box. Never zoom in.
+	// Aegisub's "Default Zoom" option (here 50% unless changed in Options), or smaller when the picture is
+	// wider than the room beside the edit box.
 	if (screen_->PageCount() == 0) return;
+	const double wanted = (QSettings().value("interface/default_zoom", kDefaultZoomIndex).toInt() + 1) * 0.125;
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
 	const int room = top_split_->width() - 260 - chrome;
-	ApplyScale(room > 0 ? screen_->FitScale(room) : 1.0, true, std::nullopt, false);
+	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, true, std::nullopt, false);
 }
 
 bool MainWindow::RemoveSelectedPages() {
@@ -809,7 +813,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error) {
 	path_ = project ? path : QString();
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
 	RefreshPages();
-	ApplyDefaultZoom();   // a newly opened project starts at 100% (or fitted if wider)
+	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
 	FollowSelection();
 	UpdateUi();
 	return true;
@@ -1016,7 +1020,9 @@ void MainWindow::SetSoftLineBreak(bool on) {
 
 void MainWindow::OpenOptions() {
 	OptionsDialog dialog(screen_->ScrollStep(), edit_box_->soft_line_break, this);
+	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	if (dialog.exec() == QDialog::Accepted) {
+		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());
 	}

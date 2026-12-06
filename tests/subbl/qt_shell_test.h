@@ -509,7 +509,7 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 12000)));
-		QCOMPARE(w.screen()->Scale(), 1.0);
+		QCOMPARE(w.screen()->Scale(), 0.5);   // the default zoom is 50%
 		QVERIFY(w.editBox()->width() >= 240);
 		// Wider than the room: it is fitted down (never up)
 		MainWindow w2;
@@ -534,9 +534,10 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
-		// The default is 100% (these pages are 300 px wide and fit beside the edit box), never zoomed in.
-		QCOMPARE(w.screen()->Scale(), 1.0);
-		QCOMPARE(w.zoomBox()->currentText(), QString("100%"));
+		// The default zoom is 50%, as the Default Zoom option says.
+		QCOMPARE(w.screen()->Scale(), 0.5);
+		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));
+		w.actionByName("screen/zoom/100")->trigger();
 		// The pane is sized to the picture, so the edit box keeps its room.
 		QVERIFY(w.editBox()->width() >= 240);
 		QWidget *vp = w.screen()->viewport();
@@ -734,6 +735,8 @@ private Q_SLOTS:
 		d.scrollSpin()->setValue(500);
 		QCOMPARE(d.ScrollStep(), 500);
 		QVERIFY(d.findChild<QListWidget *>("optionsPages")->item(0)->text() == "Interface");
+		QCOMPARE(d.DefaultZoomIndex(), 3);   // 50%
+		QCOMPARE(d.defaultZoomBox()->itemText(7), QString("100%"));
 	}
 
 	void softLineBreakOption() {
