@@ -13,6 +13,7 @@
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
 #include <QCheckBox>
+#include <QScopeGuard>
 #include <QIcon>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -238,6 +239,8 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
 		w.actionByName("screen/zoom/100")->trigger();
+		// the wheel settings are remembered, so always put the Subbl default back
+		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 4); });
 		QWidget *vp = w.screen()->viewport();
 		auto wheel = [&](int dy, Qt::KeyboardModifiers m) {
 			QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, dy),
@@ -261,10 +264,10 @@ private Q_SLOTS:
 		QCOMPARE(w.screen()->Scale(), 1.0);
 		// "Does nothing"
 		w.SetWheelActions(6, 2, 4);
+		const int kept = w.screen()->verticalScrollBar()->value();
 		wheel(-120, Qt::NoModifier);
 		QCOMPARE(w.screen()->Scale(), 1.0);
-		QCOMPARE(w.screen()->verticalScrollBar()->value(), 495);
-		w.SetWheelActions(7, 2, 4);   // back to the Subbl default for the other tests
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), kept);
 	}
 
 	void enterOnTheLastLineCreatesALine() {
