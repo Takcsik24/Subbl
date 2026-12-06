@@ -341,7 +341,8 @@ void MainWindow::BuildCentral() {
 
 	auto *edit_panel = new QWidget;
 	edit_panel->setObjectName("editPanel");
-	edit_panel->setMinimumWidth(0);   // like Aegisub, the zoomed screen may squeeze the edit box away
+	// like Aegisub, the zoomed screen may squeeze the edit box away. (A minimum of 0 would mean "use the size hint".)
+	edit_panel->setMinimumSize(1, 1);
 	auto *edit_layout = new QVBoxLayout(edit_panel);
 	edit_layout->setContentsMargins(4, 0, 0, 0);
 	auto *controls = new QHBoxLayout;
@@ -360,7 +361,7 @@ void MainWindow::BuildCentral() {
 
 	grid_ = new GridView;
 	grid_->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
-	grid_->setMinimumHeight(0);
+	grid_->setMinimumHeight(1);
 	grid_->setObjectName("grid");
 	grid_->setSelectionBehavior(QAbstractItemView::SelectRows);
 	grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
