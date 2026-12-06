@@ -397,6 +397,144 @@ static void ThreePages(subbl::Document &d) {
 	d.Proj().pages = {{"a.png", "a.png", false, 800, 1200, 0}, {"b.png", "b.png", false, 800, 1200, 0}, {"c.png", "c.png", false, 800, 1200, 0}};
 }
 
+static void TestDocumentPages() {
+	using namespace subbl;
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(DocScript(), err));
+	CHECK(!d.IsModified());
+
+	PageInfo a{"a.png", "pages/001-a.png", true, 800, 1200, 0};
+	PageInfo b{"b.png", "pages/002-b.png", true, 800, 900, 0};
+	d.AddPages({a, b}, {{"pages/001-a.png", "AAA"}, {"pages/002-b.png", "BBB"}});
+	CHECK_EQ(d.Proj().pages.size(), size_t(2));
+	CHECK(d.IsModified() && d.CanUndo());
+	CHECK_EQ(d.UndoDescription(), std::string("add pages"));
+	CHECK(d.FindPageFile(1) && d.FindPageFile(1)->data == "BBB");
+
+	// A line inserted with a page goes onto that page's slot.
+	int row = d.InsertLine(0, size_t(1));
+	CHECK(d.PageOfLine(row).has_value() && *d.PageOfLine(row) == 1);
+
+	// Save and reopen keeps pages and image bytes.
+	auto bytes = d.SaveProject(err);
+	CHECK(bytes.has_value());
+	Document e;
+	CHECK(e.OpenProject(*bytes, err));
+	CHECK_EQ(e.Proj().pages.size(), size_t(2));
+	CHECK(e.FindPageFile(0) && e.FindPageFile(0)->data == "AAA");
+
+	// Spacing is saved and undoable
+	d.SetPageSpacing(40);
+	CHECK_EQ(d.PageSpacing(), 40);
+	d.Undo();
+	CHECK_EQ(d.PageSpacing(), 20);   // the default
+	d.Redo();
+	auto with_spacing = d.SaveProject(err);
+	Document sp;
+	CHECK(with_spacing && sp.OpenProject(*with_spacing, err));
+	CHECK_EQ(sp.PageSpacing(), 40);
+
+	// Embedded <-> linked
+	{
+		Document m;
+		CHECK(m.OpenScript(DocScript(), err));
+		CHECK(!m.LinkImages());
+		m.AddPages({a}, {{"pages/001-a.png", "AAA"}});
+		auto embedded_bytes = m.SaveProject(err);
+		PageInfo linked{"a.png", "/some/dir/a.png", false, 800, 1200, 0};
+		m.ReplacePages({linked}, {}, true, "image mode");
+		CHECK(m.LinkImages());
+		CHECK(m.FindPageFile(0) == nullptr);
+		auto linked_bytes = m.SaveProject(err);
+		CHECK(embedded_bytes && linked_bytes && linked_bytes->size() < embedded_bytes->size());
+		Document m2;
+		CHECK(linked_bytes && m2.OpenProject(*linked_bytes, err));
+		CHECK(m2.LinkImages());
+		CHECK(!m2.Proj().pages[0].embedded && m2.Proj().pages[0].source == "/some/dir/a.png");
+		CHECK(m2.Proj().files.empty());
+		m.Undo();
+		CHECK(!m.LinkImages() && m.FindPageFile(0) && m.FindPageFile(0)->data == "AAA");
+		m.ReplacePages({a}, {{"pages/001-a.png", "NEW"}}, false, "image mode");
+		CHECK(m.FindPageFile(0)->data == "NEW");
+	}
+
+	// Remove pages: lines follow their pages
+	{
+		Document r;
+		CHECK(r.OpenScript(DocScript(), err));
+		std::vector<PageInfo> infos;
+		std::vector<ZipEntry> files;
+		for (int i = 0; i < 4; ++i) {
+			std::string n = "pages/00" + std::to_string(i + 1) + ".png";
+			infos.push_back({n, n, true, 800, 1000, 0});
+			files.push_back({n, std::string(1, char('A' + i))});
+		}
+		r.AddPages(infos, files);
+		CHECK_EQ(r.LineCount(), 3);
+		r.SetLinePage(0, 0);
+		r.SetLinePage(1, 2);   // will be removed
+		r.SetLinePage(2, 3);
+		r.Commit("place lines");
+		r.RemovePages({2, 0, 99});
+		CHECK_EQ(r.Proj().pages.size(), size_t(2));
+		CHECK_EQ(r.Proj().pages[0].name, std::string("pages/002.png"));
+		// line 0 was on removed page 0: it takes page 0's place (now "002")
+		CHECK(r.PageOfLine(0) && *r.PageOfLine(0) == 0);
+		// line 1 was on removed page 2: the next kept page (old 3) is new index 1
+		CHECK(r.PageOfLine(1) && *r.PageOfLine(1) == 1);
+		// line 2 was on old page 3, now index 1
+		CHECK(r.PageOfLine(2) && *r.PageOfLine(2) == 1);
+		r.Undo();
+		CHECK_EQ(r.Proj().pages.size(), size_t(4));
+		CHECK(r.PageOfLine(1) && *r.PageOfLine(1) == 2);
+		r.Redo();
+		// Saving writes only the images that pages still use
+		auto saved = r.SaveProject(err);
+		CHECK(saved.has_value());
+		Document r2;
+		CHECK(saved && r2.OpenProject(*saved, err));
+		CHECK_EQ(r2.Proj().files.size(), size_t(2));
+		// Removing everything leaves lines where they are
+		r.RemovePages({0, 1});
+		CHECK(r.Proj().pages.empty());
+		r.SetLinesPage({0, 1}, 0);
+	}
+
+	// SetLinesPage
+	{
+		Document r;
+		CHECK(r.OpenScript(DocScript(), err));
+		r.AddPages({a, b}, {{"pages/001-a.png", "AAA"}, {"pages/002-b.png", "BBB"}});
+		r.SetLinesPage({0, 2}, 1);
+		CHECK(r.PageOfLine(0) && *r.PageOfLine(0) == 1);
+		CHECK(r.PageOfLine(2) && *r.PageOfLine(2) == 1);
+		CHECK_EQ(r.UndoDescription(), std::string("set page"));
+		r.Undo();
+		CHECK(r.PageOfLine(0) && *r.PageOfLine(0) == 0);
+	}
+
+	// Undo of adding pages
+	e.ClearPages();
+	CHECK(e.Proj().pages.empty());
+	e.Undo();
+	CHECK_EQ(e.Proj().pages.size(), size_t(2));
+}
+
+static void TestUndoSelection() {
+	using namespace subbl;
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(DocScript(), err));
+	d.SetLineText(0, "A");
+	d.SetSelection({2}, 2);   // moved after the edit: the newest undo entry follows the selection
+	d.SetLineText(2, "B");
+	d.Undo();
+	CHECK_EQ(d.ActiveRow(), 2);   // Aegisub restores the selection that was current in the earlier state
+	d.Redo();
+	CHECK_EQ(d.ActiveRow(), 2);
+}
+
 static void TestDocument() {
 	using namespace subbl;
 	std::string err;
@@ -608,6 +746,8 @@ int main() {
 	TestTxt();
 	TestAssIo();
 	TestDocument();
+	TestUndoSelection();
+	TestDocumentPages();
 	TestPageScript();
 	TestPageRenderer();
 	TestJson();

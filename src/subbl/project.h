@@ -38,6 +38,8 @@ struct EditorState {
 	bool number_boxes = true;
 	bool linked_move = false;
 	int selected_line = -1;   ///< grid row, -1 for none
+	bool link_images = false; ///< new pages are linked to their files instead of embedded
+	int page_spacing = 20;     ///< gap between stacked pages on the screen, in page pixels
 };
 
 struct Project {

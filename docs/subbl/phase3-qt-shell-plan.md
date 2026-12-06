@@ -29,7 +29,7 @@ The page renderer must render from a per-page copy of the script header (`PlayRe
   - Pages panel: `QListView` with thumbnails, loaded in the background and cached into the project.
   - Seek bar: custom slider, position as a share of pages, markers at page, strip and chapter boundaries.
   - Grid: `QAbstractTableModel` over `Document`, columns #, Style, Text.
-  - Edit box: `QPlainTextEdit` with the commit rules from section 6 of the requirements (Enter commits and moves on, Shift+Enter `\N`, Ctrl+Enter `\n`, auto-commit).
+  - Edit box: `QPlainTextEdit` with the commit rules from section 6 of the requirements (Enter commits and moves on, Shift+Enter `\N` (as in Aegisub), auto-commit).
   - Menus follow the Aegisub names and order; only the File, Edit, Subtitle (subset), View and Help entries that already have core support are enabled, the rest are present but disabled.
 - **Image input.** PNG, JPEG, WebP and folders through `QImageReader` in this phase. CBZ (ZIP of images, the ZIP code exists) is a small addition. PDF later.
 

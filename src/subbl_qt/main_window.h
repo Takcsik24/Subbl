@@ -1,20 +1,27 @@
 // Subbl main window: the empty shell with every panel, the menus and the toolbar.
 #pragma once
 #include <QHash>
+#include <QImage>
 #include "subbl/document.h"
+#include "subbl/page_renderer.h"
 
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
+
+#include <functional>
+#include <optional>
 
 class QAction;
 class QLabel;
 class QMenu;
 class QPlainTextEdit;
-class QScrollArea;
 class QSlider;
 class QSplitter;
 class QToolBar;
 class QListWidget;
+class QComboBox;
+class QSpinBox;
 class QTableView;
 class QCloseEvent;
 
@@ -22,6 +29,7 @@ namespace subbl_qt {
 
 class DocumentModel;
 class EditBox;
+class ScreenWidget;
 
 class MainWindow : public QMainWindow {
 public:
@@ -30,8 +38,25 @@ public:
 	// Panels, exposed so tests can check the layout.
 	QListWidget *pagesPanel() const { return pages_; }
 	QToolBar *visualToolsBar() const { return visual_tools_; }
-	QScrollArea *screen() const { return screen_; }
+	ScreenWidget *screen() const { return screen_; }
 	QSlider *seekBar() const { return seek_; }
+	QComboBox *zoomBox() const { return zoom_box_; }
+	QSpinBox *pageSpin() const { return page_spin_; }
+	QSpinBox *spacingSpin() const { return spacing_spin_; }
+	/// Right-click menu of the pages panel (the caller owns it).
+	QMenu *BuildPagesMenu();
+	bool RemoveSelectedPages();
+	/// Add images the way the Add Image(s) command does: on the first images of a project it asks whether
+	/// to embed or link them (through `ask_image_mode`), then adds them in that mode.
+	bool AddImagesAsking(QStringList const &paths, QString *error = nullptr);
+	/// Set how pages hold their images. With pages present they are converted: to linked, the embedded images
+	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
+	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
+	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
+	void SetSoftLineBreak(bool on);   ///< Aegisub "Soft Line Break" option, remembered
+	void SetScrollStep(int pixels);   ///< also remembered in the user's settings
+	/// Returns true to link, false to embed, nullopt to cancel. The default shows a message box.
+	std::function<std::optional<bool>()> ask_image_mode;
 	QPlainTextEdit *editBox() const;
 	QTableView *grid() const { return grid_; }
 	subbl::Document &document() { return doc_; }
@@ -41,6 +66,8 @@ public:
 	bool OpenFile(QString const &path, QString *error = nullptr);   ///< .subbl or ASS text
 	bool SaveFile(QString const &path, QString *error = nullptr);   ///< always a .subbl project
 	bool NewDocument();
+	/// Add image files as pages (embedded in the project), in natural file name order.
+	bool OpenImages(QStringList const &paths, QString *error = nullptr);
 	/// True when it is fine to discard the document (unmodified, or the user chose to).
 	bool ConfirmDiscard();
 	QToolBar *mainToolBar() const { return toolbar_; }
@@ -59,6 +86,28 @@ private:
 	void LoadEditBox();
 	void SyncSelectionToDocument();
 	void SyncSelectionFromDocument();
+	void RefreshPages();
+	/// Window zoom (Aegisub SetWindowZoom): the pane takes the size of the picture. Content zoom is kept.
+	void ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor = std::nullopt, bool squeeze = true);
+	// squeeze: like Aegisub the pane may push the edit box and the grid out completely; the default zoom on open keeps them.
+	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
+	void ZoomContent(int steps, QPoint anchor);
+	void ResetContentZoom();
+	void ShowZoom();   ///< the drop-down shows the window zoom (text and selected item)
+	QSize ConfiguredScreenSize() const;   ///< Screen width and height options (pixels at 50% zoom)
+	double DefaultZoom() const;
+	int ApplyPaneSize(double zoom, bool squeeze);   ///< pane from the options scaled by the zoom; returns its width
+	int ApplyPaneSizePx(double w, double h, bool squeeze);
+	void KeepAspectRatio(bool from_width);
+	void ApplyDefaultZoom();
+	void SetPanelCurrent(int row);
+	void UpdateLineControls();
+	void RefreshOverlay();
+	void FollowSelection();
+	void OpenImagesDialog();
+	void OpenOptions();
+	void ChangeImageModeFromMenu(bool link);
+	QString NewEntryName(QString const &safe_name, std::vector<subbl::ZipEntry> const &pending, size_t &counter) const;
 	void OpenDialog();
 	void SaveDialog(bool force_ask);
 	void closeEvent(QCloseEvent *event) override;
@@ -66,13 +115,25 @@ private:
 	subbl::Document doc_;
 	QString path_;
 	bool syncing_ = false;
+	subbl::PageRenderer renderer_;
+	QHash<QString, QImage> image_cache_;   ///< decoded page images by embedded name
 
 	QListWidget *pages_ = nullptr;
 	QToolBar *toolbar_ = nullptr;
 	QToolBar *visual_tools_ = nullptr;
-	QScrollArea *screen_ = nullptr;
+	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;
+	QComboBox *zoom_box_ = nullptr;
+	QSpinBox *page_spin_ = nullptr;
+	QSpinBox *spacing_spin_ = nullptr;
+	QSplitter *top_split_ = nullptr;
+	int missing_images_ = 0;   ///< linked images that could not be read
+	QStringList last_sources_;   ///< embedded names of the pages shown last time
 	EditBox *edit_box_ = nullptr;
+	double window_scale_ = 1.0;    ///< what the zoom drop-down shows (12.5%..1000%)
+	double pane_zoom_ = 0.5;       ///< the zoom the pane size was computed for
+	bool adjusting_pane_ = false;
+	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;
 	QSplitter *main_split_ = nullptr;

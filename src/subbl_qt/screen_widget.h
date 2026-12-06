@@ -1,0 +1,95 @@
+// The screen: all pages stacked top to bottom (webtoon scrolling) with the subtitle overlay on top.
+#pragma once
+#include "subbl/page_layout.h"
+#include "subbl/page_renderer.h"
+
+#include <QAbstractScrollArea>
+#include <QImage>
+
+#include <functional>
+#include <optional>
+#include <map>
+#include <vector>
+
+namespace subbl_qt {
+
+class ScreenWidget : public QAbstractScrollArea {
+public:
+	explicit ScreenWidget(QWidget *parent = nullptr);
+
+	/// Page images (a null image is drawn as a grey placeholder) and the real page sizes.
+	void SetPages(std::vector<QImage> images, std::vector<subbl::Page> sizes);
+	void SetRenderer(subbl::PageRenderer *renderer) { renderer_ = renderer; }
+	void InvalidateOverlays();   ///< call when the script changed
+
+	size_t PageCount() const { return sizes_.size(); }
+	size_t CurrentPage() const { return current_page_; }
+	void ScrollToPage(size_t index);   ///< aligns the top of the page with the top of the screen
+
+	/// Display pixels per page pixel (1.0 = 100%, the real size of the image).
+	double Scale() const { return scale_; }
+	/// Set the scale (clamped to 1.6%..10000%: window zoom times content zoom). `anchor` is a viewport point that stays where it is.
+	void SetScale(double scale, std::optional<QPoint> anchor = std::nullopt);
+	/// Scale at which the widest page just fits `width` pixels, never above 100% (no upscaling).
+	double FitScale(int width) const;
+	void ResetPan();                   ///< like Aegisub's Reset Video Pan: fit the pages to the pane (up to 100%) and recentre
+	void SetPageSpacing(int px);       ///< gap between pages, in page pixels
+	int PageSpacing() const { return spacing_; }
+	/// Width the screen needs to show the widest page whole at the current scale.
+	int ContentWidth() const;
+	/// Pixels the screen scrolls per mouse wheel step (a touchpad scrolls by its own pixel amount).
+	int ScrollStep() const { return scroll_step_; }
+	void SetScrollStep(int pixels);
+
+	/// What the mouse wheel does over the screen, as Aegisub's Video options: 0 resizes the box, 1 reversed,
+	/// 2 zooms, 3 reversed, 4 pans, 5 pans (X/Y swapped), 6 does nothing, 7 (Subbl) scrolls the pages,
+	/// 8 (Subbl) scrolls the pages horizontally.
+	enum WheelAction { ResizeBox, ResizeBoxReversed, Zoom, ZoomReversed, Pan, PanSwapped, Nothing, Scroll, ScrollHorizontal };
+	void SetWheelActions(int plain, int ctrl, int shift);
+	int VerticalMax() const;   ///< last scroll position that still shows pages (dragging may go beyond it)
+	/// Resize-the-box actions: signed number of wheel notches (the main window steps the window zoom).
+	std::function<void(int)> on_resize_wheel;
+
+	/// Where page `index` is inside the viewport right now (may lie partly or fully outside it).
+	QRect PageRect(size_t index) const;
+
+	/// Called when the person scrolls to another page.
+	std::function<void(size_t)> on_page_changed;
+	/// Called whenever the scale changes (zoom actions, Ctrl+wheel, fit on resize).
+	std::function<void(double)> on_scale_changed;
+	/// Ctrl+wheel: the number of wheel notches (positive = zoom in) and where the pointer is. The main window
+	/// steps the zoom and resizes the pane, as Aegisub's window zoom does.
+	std::function<void(int, QPoint)> on_zoom_wheel;
+
+protected:
+	void paintEvent(QPaintEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
+	void wheelEvent(QWheelEvent *event) override;
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+
+private:
+	struct OverlayImage { QPoint pos; QImage image; };
+	std::vector<OverlayImage> const& OverlayOf(size_t page);
+	void Recompute();
+	void Relayout();   ///< offsets and scroll ranges from the current scale
+	void OnScrolled();
+
+	std::vector<QImage> images_;
+	std::vector<subbl::Page> sizes_;
+	std::vector<long long> offsets_;   ///< top of each page in display pixels
+	long long total_height_ = 0;
+	double scale_ = 1.0;
+	int spacing_ = 0;
+	int wheel_actions_[3] = {Scroll, Zoom, ScrollHorizontal};   // plain, Ctrl, Shift
+	int scroll_step_ = 240;
+	QPoint pan_from_;
+	bool panning_ = false;
+	size_t current_page_ = 0;
+	bool programmatic_ = false;
+	subbl::PageRenderer *renderer_ = nullptr;
+	std::map<size_t, std::vector<OverlayImage>> overlays_;
+};
+
+}

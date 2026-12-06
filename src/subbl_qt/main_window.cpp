@@ -4,6 +4,8 @@
 #include "document_model.h"
 #include "edit_box.h"
 #include "i18n.h"
+#include "options_dialog.h"
+#include "screen_widget.h"
 #include "subbl/document.h"
 
 #include <QAction>
@@ -15,11 +17,24 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
-#include <QScrollArea>
 #include <QSlider>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QActionGroup>
 #include <QCloseEvent>
+#include <QSettings>
+#include <QDir>
+#include <QLineEdit>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <algorithm>
+#include <QCollator>
+#include <QComboBox>
+#include <QSpinBox>
+#include <QIcon>
+#include <QPixmap>
+#include <QPushButton>
+#include <QAbstractButton>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -30,8 +45,41 @@
 #include <QTableView>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <QTimer>
+#include <QWheelEvent>
+#include <cmath>
 
 namespace subbl_qt {
+
+namespace {
+// Aegisub's grid wheel (base_grid.cpp): 3 rows per notch, a page minus 2 rows with Shift.
+class GridView : public QTableView {
+public:
+	using QTableView::QTableView;
+protected:
+	void wheelEvent(QWheelEvent *event) override {
+		progress_ += event->angleDelta().y();
+		const int notches = progress_ / 120;
+		progress_ %= 120;
+		if (notches != 0) {
+			const int row_height = std::max(1, verticalHeader()->defaultSectionSize());
+			const int page = std::max(1, viewport()->height() / row_height - 2);
+			const int step = (event->modifiers() & Qt::ShiftModifier) ? page : 3;
+			verticalScrollBar()->setValue(verticalScrollBar()->value() - step * notches);
+		}
+		event->accept();
+	}
+private:
+	int progress_ = 0;
+};
+}
+
+static constexpr int kDefaultZoomIndex = OptionsDialog::kDefaultZoomIndex;
+
+static QString ZoomText(double scale) {
+	double percent = scale * 100.0;
+	return (percent == double(int(percent)) ? QString::number(int(percent)) : QString::number(percent, 'f', 1)) + "%";
+}
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 	setWindowTitle(T("Untitled - Subbl"));
@@ -87,6 +135,16 @@ void MainWindow::BuildMenus() {
 	file->addSeparator();
 	AddAction(file, "subtitle/properties", T("Script P&roperties..."));
 	AddAction(file, "subtitle/attachment", T("A&ttachments..."));
+	auto *mode_menu = file->addMenu(T("&Image Connection Mode"));
+	mode_menu->setObjectName("imageMode");
+	auto *mode_group = new QActionGroup(this);
+	mode_group->setExclusive(true);
+	for (auto const &entry : {std::pair{"image/mode/link", "&Link the Image(s)"}, std::pair{"image/mode/embed", "&Embed the Image(s)"}}) {
+		QAction *a = AddAction(mode_menu, entry.first, T(entry.second), QKeySequence(), true);
+		a->setCheckable(true);
+		mode_group->addAction(a);
+	}
+	actionByName("image/mode/embed")->setChecked(true);
 	AddAction(file, "tool/font_collector", T("&Fonts Collector..."));
 	file->addSeparator();
 	AddAction(file, "app/new_window", T("New &Window"));
@@ -122,7 +180,8 @@ void MainWindow::BuildMenus() {
 	AddAction(sub, "grid/swap", T("S&wap Lines"));
 
 	auto *screen = AddMenu(T("S&creen"));
-	AddAction(screen, "screen/open", T("&Open Image(s)..."));
+	AddAction(screen, "screen/open", T("&Add Image(s)..."));
+	AddAction(screen, "screen/remove", T("&Remove Selected Image(s)"));
 	AddAction(screen, "screen/close", T("&Close Image(s)"));
 	auto *screen_recent = screen->addMenu(T("Recent"));
 	screen_recent->setObjectName("recent/images");
@@ -204,7 +263,16 @@ void MainWindow::BuildToolBar() {
 void MainWindow::BuildCentral() {
 	pages_ = new QListWidget;
 	pages_->setObjectName("pagesPanel");
-	pages_->setMinimumWidth(120);
+	pages_->setMinimumWidth(150);
+	pages_->setViewMode(QListView::IconMode);
+	pages_->setFlow(QListView::TopToBottom);
+	pages_->setWrapping(false);
+	pages_->setResizeMode(QListView::Adjust);
+	pages_->setMovement(QListView::Static);
+	pages_->setIconSize(QSize(120, 480));
+	pages_->setSpacing(6);
+	pages_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	pages_->setContextMenuPolicy(Qt::CustomContextMenu);
 
 	visual_tools_ = new QToolBar(T("Visual tools"));
 	visual_tools_->setObjectName("visualToolsBar");
@@ -215,13 +283,10 @@ void MainWindow::BuildCentral() {
 		visual_tools_->addAction(a);
 	}
 
-	auto *screen_label = new QLabel(T("No images"));
-	screen_label->setAlignment(Qt::AlignCenter);
-	screen_ = new QScrollArea;
+	screen_ = new ScreenWidget;
 	screen_->setObjectName("screen");
-	screen_->setWidget(screen_label);
-	screen_->setWidgetResizable(true);
 	screen_->setMinimumSize(200, 150);
+	screen_->SetRenderer(&renderer_);
 
 	auto *screen_row = new QWidget;
 	auto *row = new QHBoxLayout(screen_row);
@@ -230,36 +295,95 @@ void MainWindow::BuildCentral() {
 	row->addWidget(visual_tools_);
 	row->addWidget(screen_, 1);
 
+	// Zoom drop-down and seek bar under the screen, like Aegisub's video controls.
+	zoom_box_ = new QComboBox;
+	zoom_box_->setObjectName("zoomBox");
+	zoom_box_->setEditable(true);
+	zoom_box_->setInsertPolicy(QComboBox::NoInsert);
+	for (int i = 1; i <= 24; ++i) zoom_box_->addItem(ZoomText(i * 0.125));
+	zoom_box_->setEditText(ZoomText(1.0));
+	zoom_box_->setMinimumWidth(90);
+
 	seek_ = new QSlider(Qt::Horizontal);
 	seek_->setObjectName("seekBar");
 	seek_->setEnabled(false);
+	seek_->setRange(0, 0);
 
-	edit_box_ = new EditBox;
-	edit_box_->setObjectName("editBox");
-	edit_box_->setMaximumHeight(110);
-	edit_box_->setPlaceholderText(T("Enter the text of the selected line"));
-
-	grid_ = new QTableView;
-	grid_->setObjectName("grid");
-	grid_->setSelectionBehavior(QAbstractItemView::SelectRows);
-	grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-	grid_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-	grid_->verticalHeader()->hide();
+	auto *seek_row = new QWidget;
+	auto *seek_layout = new QHBoxLayout(seek_row);
+	seek_layout->setContentsMargins(0, 0, 0, 0);
+	seek_layout->addWidget(zoom_box_);
+	seek_layout->addWidget(seek_, 1);
 
 	auto *screen_block = new QWidget;
 	auto *col = new QVBoxLayout(screen_block);
 	col->setContentsMargins(0, 0, 0, 0);
 	col->setSpacing(0);
 	col->addWidget(screen_row, 1);
-	col->addWidget(seek_);
+	col->addWidget(seek_row);
+
+	// The edit box and the controls that belong to it sit beside the screen.
+	page_spin_ = new QSpinBox;
+	page_spin_->setObjectName("pageSpin");
+	page_spin_->setRange(0, 1);
+	page_spin_->setSpecialValueText("-");
+	page_spin_->setToolTip(T("Page the selected line(s) belong to"));
+	spacing_spin_ = new QSpinBox;
+	spacing_spin_->setObjectName("spacingSpin");
+	spacing_spin_->setRange(0, 10000);
+	spacing_spin_->setSuffix(" px");
+	spacing_spin_->setToolTip(T("Space between pages on the screen, saved in the project"));
+
+	edit_box_ = new EditBox;
+	edit_box_->setObjectName("editBox");
+	edit_box_->setMinimumWidth(0);
+	edit_box_->setPlaceholderText(T("Enter the text of the selected line"));
+
+	auto *edit_panel = new QWidget;
+	edit_panel->setObjectName("editPanel");
+	// like Aegisub, the zoomed screen may squeeze the edit box away. (A minimum of 0 would mean "use the size hint".)
+	edit_panel->setMinimumSize(1, 1);
+	auto *edit_layout = new QVBoxLayout(edit_panel);
+	edit_layout->setContentsMargins(4, 0, 0, 0);
+	auto *controls = new QHBoxLayout;
+	auto *page_label = new QLabel(T("Page"));
+	page_label->setBuddy(page_spin_);
+	auto *spacing_label = new QLabel(T("Page spacing"));
+	spacing_label->setBuddy(spacing_spin_);
+	controls->addWidget(page_label);
+	controls->addWidget(page_spin_);
+	controls->addSpacing(12);
+	controls->addWidget(spacing_label);
+	controls->addWidget(spacing_spin_);
+	controls->addStretch(1);
+	edit_layout->addLayout(controls);
+	edit_layout->addWidget(edit_box_, 1);
+
+	grid_ = new GridView;
+	grid_->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
+	grid_->setMinimumHeight(1);
+	grid_->setObjectName("grid");
+	grid_->setSelectionBehavior(QAbstractItemView::SelectRows);
+	grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	grid_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	grid_->verticalHeader()->hide();
+
+	top_split_ = new QSplitter(Qt::Horizontal);
+	top_split_->addWidget(screen_block);
+	top_split_->addWidget(edit_panel);
+	top_split_->setStretchFactor(0, 3);
+	top_split_->setStretchFactor(1, 1);
+	top_split_->setChildrenCollapsible(false);
+	top_split_->setCollapsible(1, true);
+	connect(top_split_, &QSplitter::splitterMoved, this, [this] { QTimer::singleShot(0, this, [this] { KeepAspectRatio(true); }); });
 
 	right_split_ = new QSplitter(Qt::Vertical);
-	right_split_->addWidget(screen_block);
-	right_split_->addWidget(edit_box_);
+	right_split_->addWidget(top_split_);
 	right_split_->addWidget(grid_);
 	right_split_->setStretchFactor(0, 4);
-	right_split_->setStretchFactor(1, 0);
-	right_split_->setStretchFactor(2, 2);
+	right_split_->setStretchFactor(1, 2);
+	right_split_->setCollapsible(1, true);
+	connect(right_split_, &QSplitter::splitterMoved, this, [this] { QTimer::singleShot(0, this, [this] { KeepAspectRatio(false); }); });
 
 	main_split_ = new QSplitter(Qt::Horizontal);
 	main_split_->addWidget(pages_);
@@ -268,7 +392,6 @@ void MainWindow::BuildCentral() {
 	main_split_->setStretchFactor(1, 1);
 	setCentralWidget(main_split_);
 }
-
 
 // ---- Wiring ----
 
@@ -285,21 +408,60 @@ void MainWindow::WireActions() {
 	on("edit/undo", [this] { doc_.Undo(); });
 	on("edit/redo", [this] { doc_.Redo(); });
 	on("subtitle/select/all", [this] { grid_->selectAll(); });
-	on("subtitle/insert/before", [this] {
+	auto current_page = [this]() -> std::optional<size_t> {
+		return screen_->PageCount() ? std::optional<size_t>(screen_->CurrentPage()) : std::nullopt;
+	};
+	on("subtitle/insert/before", [this, current_page] {
 		int row = doc_.ActiveRow() < 0 ? 0 : doc_.ActiveRow();
-		int n = doc_.InsertLine(row);
+		int n = doc_.InsertLine(row, current_page());
 		doc_.SetSelection({n}, n);
 	});
-	on("subtitle/insert/after", [this] {
+	on("subtitle/insert/after", [this, current_page] {
 		int row = doc_.ActiveRow() < 0 ? doc_.LineCount() : doc_.ActiveRow() + 1;
-		int n = doc_.InsertLine(row);
+		int n = doc_.InsertLine(row, current_page());
 		doc_.SetSelection({n}, n);
 	});
+	on("screen/open", [this] { OpenImagesDialog(); });
+	on("screen/close", [this] { doc_.ClearPages(); });
+	on("app/options", [this] { OpenOptions(); });
+	on("image/mode/link", [this] { ChangeImageModeFromMenu(true); });
+	on("image/mode/embed", [this] { ChangeImageModeFromMenu(false); });
+	{
+		QSettings settings;
+		edit_box_->soft_line_break = settings.value("edit_box/soft_line_break", false).toBool();
+		// Builds before this one saved Shift = "pans" (4) as if it were a choice: the new default replaces it once.
+		if (settings.value("screen/wheel_defaults", 1).toInt() < 2) {
+			if (settings.value("screen/shift_scroll_action", 4).toInt() == 4) settings.setValue("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]);
+			settings.setValue("screen/wheel_defaults", 2);
+		}
+		SetWheelActions(settings.value("screen/scroll_action", OptionsDialog::kDefaultWheel[0]).toInt(),
+		                settings.value("screen/ctrl_scroll_action", OptionsDialog::kDefaultWheel[1]).toInt(),
+		                settings.value("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]).toInt());
+		SetScrollStep(settings.value("interface/scroll_step", OptionsDialog::kDefaultScrollStep).toInt());
+	}
+	on("screen/remove", [this] { RemoveSelectedPages(); });
+	actionByName("screen/remove")->setEnabled(false);
+	on("screen/zoom/in", [this] { ApplyScale(window_scale_ + 0.125, true); });
+	on("screen/zoom/out", [this] { ApplyScale(window_scale_ - 0.125, true); });
+	on("screen/zoom/50", [this] { ApplyScale(0.5, true); });
+	on("screen/zoom/100", [this] { ApplyScale(1.0, true); });
+	on("screen/zoom/200", [this] { ApplyScale(2.0, true); });
+	on("screen/reset_pan", [this] { ResetContentZoom(); });
+	// Aegisub default hotkeys: video/zoom/in and video/zoom/out.
+	actionByName("screen/zoom/in")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Plus));
+	actionByName("screen/zoom/out")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Minus));
 	on("edit/line/delete", [this] { doc_.DeleteLines(doc_.Selection()); });
 
 	edit_box_->on_commit = [this] {
-		int next = doc_.ActiveRow() + 1;
+		// Aegisub grid/line/next/create: go to the next line, creating one after the last line.
+		int row = doc_.ActiveRow();
+		if (row < 0) return;
+		int next = row + 1;
 		if (next < doc_.LineCount()) doc_.SetSelection({next}, next);
+		else {
+			int n = doc_.InsertLine(next, std::nullopt);   // same style and page as the last line
+			doc_.SetSelection({n}, n);
+		}
 	};
 	connect(edit_box_, &QPlainTextEdit::textChanged, this, [this] {
 		if (syncing_) return;
@@ -309,6 +471,60 @@ void MainWindow::WireActions() {
 		AssDialogue *line = doc_.Line(row);
 		if (line && line->Text.get() == text) return;
 		doc_.SetLineText(row, text, "edit:" + std::to_string(row));
+	});
+	// The screen, the pages panel and the seek bar stay in step.
+	screen_->on_page_changed = [this](size_t page) {
+		const bool guard = syncing_;
+		syncing_ = true;
+		SetPanelCurrent(int(page));
+		seek_->setValue(int(page));
+		syncing_ = guard;
+	};
+	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
+	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
+	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
+	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
+	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
+	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
+		QString text = zoom_box_->currentText();
+		text.remove('%');
+		bool ok = false;
+		double percent = text.trimmed().toDouble(&ok);
+		if (ok && percent > 0) ApplyScale(percent / 100.0, true);
+		else {
+			ShowZoom();
+		}
+	});
+	connect(pages_, &QListWidget::customContextMenuRequested, this, [this](QPoint pos) {
+		QMenu *menu = BuildPagesMenu();
+		menu->exec(pages_->viewport()->mapToGlobal(pos));
+		delete menu;
+	});
+	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
+		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
+	});
+	connect(page_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
+		if (syncing_ || value < 1) return;
+		doc_.SetLinesPage(doc_.Selection(), size_t(value - 1));
+		screen_->ScrollToPage(size_t(value - 1));
+	});
+	connect(spacing_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
+		if (syncing_) return;
+		doc_.SetPageSpacing(value);
+	});
+	connect(pages_, &QListWidget::currentRowChanged, this, [this](int row) {
+		if (syncing_ || row < 0) return;
+		syncing_ = true;
+		seek_->setValue(row);
+		syncing_ = false;
+		screen_->ScrollToPage(size_t(row));
+	});
+	connect(seek_, &QSlider::valueChanged, this, [this](int value) {
+		if (syncing_) return;
+		syncing_ = true;
+		SetPanelCurrent(value);
+		syncing_ = false;
+		screen_->ScrollToPage(size_t(value));
 	});
 	connect(grid_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
 	        [this] { SyncSelectionToDocument(); });
@@ -323,6 +539,9 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	model_->Refresh(change);
 	syncing_ = guard;
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) SyncSelectionFromDocument();
+	if (change.kind == Kind::Everything || change.kind == Kind::Pages) RefreshPages();
+	if (change.kind != Kind::Selection && change.kind != Kind::Saved) RefreshOverlay();
+	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
 }
@@ -336,8 +555,249 @@ void MainWindow::SyncSelectionToDocument() {
 	syncing_ = true;
 	doc_.SetSelection(std::move(rows), active);
 	syncing_ = false;
+	FollowSelection();
 	LoadEditBox();
 	UpdateUi();
+}
+
+void MainWindow::FollowSelection() {
+	// Scroll the screen to the page of the active line.
+	int row = doc_.ActiveRow();
+	if (row < 0 || screen_->PageCount() == 0) return;
+	auto page = doc_.PageOfLine(row);
+	if (!page || *page >= screen_->PageCount() || *page == screen_->CurrentPage()) return;
+	const bool guard = syncing_;
+	syncing_ = true;
+	screen_->ScrollToPage(*page);
+	SetPanelCurrent(int(*page));
+	seek_->setValue(int(*page));
+	syncing_ = guard;
+}
+
+void MainWindow::RefreshOverlay() {
+	if (screen_->PageCount() == 0) return;
+	renderer_.SetScript(doc_.ScriptText());
+	screen_->InvalidateOverlays();
+}
+
+static QPixmap MakeThumbnail(QImage const &img) {
+	// 120 px wide. A tall strip (webtoon) shows as much of its top as fits in 480 px instead of a sliver.
+	const int w = 120, max_h = 480;
+	if (img.isNull()) return QPixmap();
+	const int source_h = std::min(img.height(), std::max(1, max_h * img.width() / w));
+	QImage top = img.copy(0, 0, img.width(), source_h);
+	return QPixmap::fromImage(top.scaledToWidth(w, Qt::SmoothTransformation));
+}
+
+void MainWindow::RefreshPages() {
+	auto const &pages = doc_.Proj().pages;
+	// Cache key: name plus a hash of the data, so two projects with equal entry names never mix up.
+	QStringList sources;
+	for (size_t i = 0; i < pages.size(); ++i) {
+		QString key = QString::fromStdString(pages[i].source);
+		if (auto const *file = doc_.FindPageFile(i)) {
+			QByteArray head = QByteArray::fromRawData(file->data.data(), int(std::min<size_t>(file->data.size(), 65536)));
+			key += "|" + QString::number(file->data.size()) + "|" + QString::number(qHash(head));
+		}
+		sources << key;
+	}
+	if (sources == last_sources_ && screen_->PageCount() == pages.size()) {
+		// Same pages: only the spacing can have changed.
+		screen_->SetPageSpacing(doc_.PageSpacing());
+		UpdateLineControls();
+		return;
+	}
+	last_sources_ = sources;
+
+	std::vector<QImage> images;
+	std::vector<subbl::Page> sizes;
+	QHash<QString, QImage> used;
+	int missing = 0;
+	for (size_t i = 0; i < pages.size(); ++i) {
+		QString key = sources[int(i)];
+		QImage img = image_cache_.value(key);
+		if (img.isNull()) {
+			if (auto const *file = doc_.FindPageFile(i))
+				img = QImage::fromData(reinterpret_cast<const uchar *>(file->data.data()), int(file->data.size()));
+			else if (!pages[i].embedded)
+				img = QImage(key);
+		}
+		used.insert(key, img);
+		if (img.isNull() && !pages[i].embedded) ++missing;
+		images.push_back(img);
+		sizes.push_back({pages[i].width, pages[i].height});
+	}
+	image_cache_ = used;   // drops images of pages that are gone
+	missing_images_ = missing;
+
+	const bool guard = syncing_;
+	syncing_ = true;
+	pages_->clear();
+	for (size_t i = 0; i < images.size(); ++i) {
+		auto *item = new QListWidgetItem(QString::number(i + 1));
+		QPixmap thumb = MakeThumbnail(images[i]);
+		item->setIcon(QIcon(thumb));
+		item->setSizeHint(QSize(136, (thumb.isNull() ? 60 : thumb.height()) + 28));
+		item->setTextAlignment(Qt::AlignHCenter);
+		pages_->addItem(item);
+	}
+	seek_->setEnabled(images.size() > 1);
+	seek_->setRange(0, images.empty() ? 0 : int(images.size()) - 1);
+	const bool first_pages = screen_->PageCount() == 0;
+	screen_->SetPageSpacing(doc_.PageSpacing());
+	screen_->SetPages(std::move(images), std::move(sizes));
+	if (first_pages) ApplyDefaultZoom();
+	if (screen_->PageCount()) {
+		SetPanelCurrent(int(screen_->CurrentPage()));
+		seek_->setValue(int(screen_->CurrentPage()));
+	}
+	syncing_ = guard;
+	actionByName("screen/close")->setEnabled(!pages.empty());
+	renderer_.SetScript(doc_.ScriptText());
+	screen_->InvalidateOverlays();
+	UpdateLineControls();
+}
+
+void MainWindow::SetPanelCurrent(int row) {
+	QModelIndex index = pages_->model()->index(row, 0);
+	if (!index.isValid()) return;
+	auto *sm = pages_->selectionModel();
+	sm->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+	// A single selection follows the screen; a multiple selection stays as the person made it.
+	if (sm->selectedIndexes().size() <= 1) sm->select(index, QItemSelectionModel::ClearAndSelect);
+}
+
+void MainWindow::UpdateLineControls() {
+	const bool guard = syncing_;
+	syncing_ = true;
+	const int pages = int(doc_.Proj().pages.size());
+	page_spin_->setRange(0, std::max(1, pages));
+	int row = doc_.ActiveRow();
+	auto page = row >= 0 ? doc_.PageOfLine(row) : std::nullopt;
+	page_spin_->setValue(page && int(*page) < pages ? int(*page) + 1 : 0);
+	page_spin_->setEnabled(pages > 0 && !doc_.Selection().empty());
+	spacing_spin_->setValue(doc_.PageSpacing());
+	syncing_ = guard;
+}
+
+void MainWindow::ShowZoom() {
+	// The text and the selected item must agree, or the mouse wheel over the drop-down steps from a stale item.
+	QSignalBlocker block(zoom_box_);
+	const int index = int(std::lround(window_scale_ / 0.125)) - 1;
+	if (index >= 0 && index < zoom_box_->count() && std::abs(window_scale_ - (index + 1) * 0.125) < 1e-9) zoom_box_->setCurrentIndex(index);
+	else {
+		zoom_box_->setCurrentIndex(-1);
+		zoom_box_->setEditText(ZoomText(window_scale_));
+	}
+}
+
+void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor, bool squeeze) {
+	if (!std::isfinite(scale) || scale <= 0) return;
+	window_scale_ = std::clamp(scale, 0.125, 10.0);
+	screen_->SetScale(window_scale_ * content_zoom_, anchor);
+	ShowZoom();
+	if (!resize_pane) return;
+	pane_zoom_ = window_scale_;
+	ApplyPaneSize(pane_zoom_, squeeze);
+}
+
+QSize MainWindow::ConfiguredScreenSize() const {
+	QSettings settings;
+	return {std::max(100, settings.value("screen/width", OptionsDialog::kDefaultScreenWidth).toInt()),
+	        std::max(100, settings.value("screen/height", OptionsDialog::kDefaultScreenHeight).toInt())};
+}
+
+int MainWindow::ApplyPaneSize(double zoom, bool squeeze) {
+	// The Screen width and Screen height options are the pane at 50% zoom (Aegisub's pane is the video size times
+	// the zoom): the pane scales with the zoom and keeps their aspect ratio.
+	const QSize base = ConfiguredScreenSize();
+	return ApplyPaneSizePx(base.width() * zoom / 0.5, base.height() * zoom / 0.5, squeeze);
+}
+
+int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
+	const int total = top_split_->width();
+	const int all = right_split_->height();
+	if (total <= 0 || all <= 0) return int(w);
+	// the room around the screen widget inside its block (visual tools, scroll bar, seek bar)
+	QWidget *block = top_split_->widget(0);
+	if (block->layout()) block->layout()->activate();
+	const int chrome_w = std::max(0, block->width() - screen_->width());
+	const int chrome_h = std::max(0, top_split_->height() - screen_->height());
+	const int edit_min = squeeze ? 0 : 260;
+	const int grid_min = squeeze ? 0 : 120;
+	// Too big for the window: smaller, but with the same aspect ratio.
+	const double fit = std::min({1.0, std::max(50.0, double(total - edit_min - chrome_w)) / w,
+	                             std::max(50.0, double(all - grid_min - chrome_h)) / h});
+	w *= fit;
+	h *= fit;
+	const int left = std::min(total, int(std::lround(w)) + chrome_w);
+	const int top = std::min(all, int(std::lround(h)) + chrome_h);
+	top_split_->setSizes({left, total - left});
+	right_split_->setSizes({top, all - top});
+	return int(std::lround(w));
+}
+
+void MainWindow::KeepAspectRatio(bool from_width) {
+	// The person dragged a splitter: the other side of the pane follows so the aspect ratio stays.
+	if (adjusting_pane_ || screen_->PageCount() == 0) return;
+	adjusting_pane_ = true;
+	QWidget *block = top_split_->widget(0);
+	if (block->layout()) block->layout()->activate();
+	const QSize base = ConfiguredScreenSize();
+	const double ratio = double(base.width()) / base.height();
+	double w = screen_->width(), h = screen_->height();
+	if (from_width) h = w / ratio;
+	else w = h * ratio;
+	ApplyPaneSizePx(w, h, true);
+	adjusting_pane_ = false;
+}
+
+void MainWindow::ZoomContent(int steps, QPoint anchor) {
+	// Aegisub: contentZoom *= 1 + 0.125 per notch, limited to 12.5%..1000%, around the mouse position.
+	content_zoom_ = std::clamp(content_zoom_ * (1 + 0.125 * steps), 0.125, 10.0);
+	screen_->SetScale(window_scale_ * content_zoom_, anchor);
+}
+
+void MainWindow::ResetContentZoom() {
+	// Aegisub video/reset_pan: content zoom back to 1 and the picture back to its place; window zoom stays.
+	// Subbl also puts the splitters back: the screen gets the size from the options, with their aspect ratio.
+	content_zoom_ = 1.0;
+	screen_->SetScale(window_scale_);
+	screen_->horizontalScrollBar()->setValue(0);
+	pane_zoom_ = window_scale_;
+	ApplyPaneSize(pane_zoom_, window_scale_ > DefaultZoom());
+	if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
+}
+
+double MainWindow::DefaultZoom() const {
+	return (QSettings().value("interface/default_zoom", kDefaultZoomIndex).toInt() + 1) * 0.125;
+}
+
+void MainWindow::ApplyDefaultZoom() {
+	content_zoom_ = 1.0;
+	// Aegisub's "Default Zoom" option (here 50% unless changed in Options), or smaller when the picture is
+	// wider than the screen. The screen itself gets the size from the options.
+	if (screen_->PageCount() == 0) return;
+	const double wanted = DefaultZoom();
+	pane_zoom_ = wanted;
+	const int pane_w = ApplyPaneSize(wanted, false);
+	const int room = pane_w - screen_->verticalScrollBar()->sizeHint().width();
+	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, false);
+}
+
+bool MainWindow::RemoveSelectedPages() {
+	std::vector<size_t> rows;
+	for (QListWidgetItem *item : pages_->selectedItems()) rows.push_back(size_t(pages_->row(item)));
+	if (rows.empty()) return false;
+	doc_.RemovePages(std::move(rows));
+	return true;
+}
+
+QMenu *MainWindow::BuildPagesMenu() {
+	auto *menu = new QMenu(this);
+	menu->addAction(actionByName("screen/open"));
+	menu->addAction(actionByName("screen/remove"));
+	return menu;
 }
 
 void MainWindow::SyncSelectionFromDocument() {
@@ -380,7 +840,15 @@ void MainWindow::UpdateUi() {
 	set("edit/redo", doc_.CanRedo(), r.isEmpty() ? T("&Redo") : T("&Redo") + " " + r);
 	const bool has_selection = !doc_.Selection().empty();
 	actionByName("edit/line/delete")->setEnabled(has_selection);
-	statusBar()->showMessage(T("%1 lines").replace("%1", QString::number(doc_.LineCount())));
+	UpdateLineControls();
+	{
+		QSignalBlocker b1(actionByName("image/mode/link")), b2(actionByName("image/mode/embed"));
+		actionByName("image/mode/link")->setChecked(doc_.LinkImages());
+		actionByName("image/mode/embed")->setChecked(!doc_.LinkImages());
+	}
+	QString message = T("%1 lines").replace("%1", QString::number(doc_.LineCount()));
+	if (missing_images_ > 0) message += "  -  " + T("%1 linked image(s) not found").replace("%1", QString::number(missing_images_));
+	statusBar()->showMessage(message);
 }
 
 // ---- Files ----
@@ -389,6 +857,7 @@ bool MainWindow::NewDocument() {
 	if (!ConfirmDiscard()) return false;
 	path_.clear();
 	doc_.NewEmpty();
+	RefreshPages();
 	UpdateUi();
 	return true;
 }
@@ -406,6 +875,9 @@ bool MainWindow::OpenFile(QString const &path, QString *error) {
 	// An imported ASS script has no project yet, so Save asks for a .subbl name.
 	path_ = project ? path : QString();
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
+	RefreshPages();
+	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
+	FollowSelection();
 	UpdateUi();
 	return true;
 }
@@ -438,6 +910,210 @@ bool MainWindow::ConfirmDiscard() {
 	if (answer == QMessageBox::No) return true;   // discard
 	SaveDialog(false);
 	return !doc_.IsModified();                    // false if the save was cancelled or failed
+}
+
+QString MainWindow::NewEntryName(QString const &safe_name, std::vector<subbl::ZipEntry> const &pending, size_t &counter) const {
+	QString entry;
+	auto taken = [&](QString const &e) {
+		const std::string name = e.toStdString();
+		if (doc_.Proj().FindFile(name)) return true;
+		return std::any_of(pending.begin(), pending.end(), [&](subbl::ZipEntry const &f) { return f.name == name; });
+	};
+	do entry = QString("pages/%1-%2").arg(++counter, 3, 10, QChar('0')).arg(safe_name);
+	while (taken(entry));
+	return entry;
+}
+
+static QString SafeName(QString const &name) {
+	QString safe = name;
+	for (QChar &c : safe) if (!(c.isLetterOrNumber() && c.unicode() < 128) && c != '.' && c != '-' && c != '_') c = '_';
+	return safe;
+}
+
+bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
+	QStringList sorted = paths;
+	QCollator collator;
+	collator.setNumericMode(true);
+	collator.setCaseSensitivity(Qt::CaseInsensitive);
+	std::sort(sorted.begin(), sorted.end(), [&](QString const &a, QString const &b) {
+		return collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
+	});
+	const bool link = doc_.LinkImages();
+	std::vector<subbl::PageInfo> pages;
+	std::vector<subbl::ZipEntry> files;
+	size_t counter = doc_.Proj().files.size();
+	for (QString const &path : sorted) {
+		QFile file(path);
+		if (!file.open(QIODevice::ReadOnly)) {
+			if (error) *error = path + ": " + file.errorString();
+			return false;
+		}
+		QByteArray bytes = file.readAll();
+		QImage img = QImage::fromData(bytes);
+		if (img.isNull()) {
+			if (error) *error = path + ": " + T("not an image Subbl can read");
+			return false;
+		}
+		QString name = QFileInfo(path).fileName();
+		subbl::PageInfo info;
+		info.name = name.toStdString();
+		info.width = img.width();
+		info.height = img.height();
+		if (link) {
+			info.embedded = false;
+			info.source = QFileInfo(path).absoluteFilePath().toStdString();
+		}
+		else {
+			QString entry = NewEntryName(SafeName(name), files, counter);
+			info.embedded = true;
+			info.source = entry.toStdString();
+			files.push_back({entry.toStdString(), std::string(bytes.constData(), size_t(bytes.size()))});
+		}
+		pages.push_back(info);
+	}
+	doc_.AddPages(std::move(pages), std::move(files));
+	return true;
+}
+
+bool MainWindow::AddImagesAsking(QStringList const &paths, QString *error) {
+	if (paths.isEmpty()) return true;
+	if (doc_.Proj().pages.empty()) {
+		std::optional<bool> link;
+		if (ask_image_mode) link = ask_image_mode();
+		else {
+			QMessageBox box(QMessageBox::Question, T("Image connection"),
+			                T("Do you want to embed the image(s) in the project file, or only link them?"),
+			                QMessageBox::NoButton, this);
+			auto *embed = box.addButton(T("Embed"), QMessageBox::AcceptRole);
+			auto *linkb = box.addButton(T("Link"), QMessageBox::AcceptRole);
+			box.addButton(QMessageBox::Cancel);
+			box.setDefaultButton(embed);
+			box.exec();
+			QAbstractButton *clicked = box.clickedButton();
+			if (clicked == static_cast<QAbstractButton *>(embed)) link = false;
+			else if (clicked == static_cast<QAbstractButton *>(linkb)) link = true;
+		}
+		if (!link) return false;   // cancelled
+		doc_.SetImageMode(*link);
+	}
+	return OpenImages(paths, error);
+}
+
+bool MainWindow::SetImageMode(bool link, QString const &folder, QString *error) {
+	auto fail = [&](QString const &why) { if (error) *error = why; return false; };
+	if (link == doc_.LinkImages()) return true;
+	auto const &pages = doc_.Proj().pages;
+	if (pages.empty()) {
+		doc_.SetImageMode(link);
+		UpdateUi();
+		return true;
+	}
+	std::vector<subbl::PageInfo> infos = pages;
+	std::vector<subbl::ZipEntry> files;
+	if (link) {
+		// Write the embedded images into the folder and link to them.
+		QDir dir(folder);
+		if (folder.isEmpty() || !dir.exists()) return fail(T("The folder does not exist."));
+		for (size_t i = 0; i < infos.size(); ++i) {
+			auto const *file = doc_.FindPageFile(i);
+			if (!file) return fail(QString::fromStdString(infos[i].name) + ": " + T("the image is not in the project"));
+			QString base = QFileInfo(QString::fromStdString(infos[i].name)).completeBaseName();
+			QString suffix = QFileInfo(QString::fromStdString(infos[i].name)).suffix();
+			QString target;
+			for (int n = 0;; ++n) {
+				QString name = base + (n ? QString(" (%1)").arg(n) : QString()) + (suffix.isEmpty() ? QString() : "." + suffix);
+				target = dir.absoluteFilePath(name);
+				QFile existing(target);
+				if (!existing.exists()) break;
+				// Reuse an identical file that is already there.
+				if (existing.open(QIODevice::ReadOnly) && existing.readAll() == QByteArray::fromRawData(file->data.data(), int(file->data.size()))) break;
+			}
+			QFile out(target);
+			if (!out.exists()) {
+				if (!out.open(QIODevice::WriteOnly) || out.write(file->data.data(), qint64(file->data.size())) != qint64(file->data.size()))
+					return fail(target + ": " + out.errorString());
+			}
+			infos[i].embedded = false;
+			infos[i].source = target.toStdString();
+		}
+	}
+	else {
+		// Read the linked files into the project.
+		size_t counter = doc_.Proj().files.size();
+		for (auto &info : infos) {
+			QFile file(QString::fromStdString(info.source));
+			if (!file.open(QIODevice::ReadOnly)) return fail(QString::fromStdString(info.source) + ": " + file.errorString());
+			QByteArray bytes = file.readAll();
+			QImage img = QImage::fromData(bytes);
+			if (img.isNull()) return fail(QString::fromStdString(info.source) + ": " + T("not an image Subbl can read"));
+			QString entry = NewEntryName(SafeName(QString::fromStdString(info.name)), files, counter);
+			info.embedded = true;
+			info.source = entry.toStdString();
+			info.width = img.width();
+			info.height = img.height();
+			files.push_back({entry.toStdString(), std::string(bytes.constData(), size_t(bytes.size()))});
+		}
+	}
+	doc_.ReplacePages(std::move(infos), std::move(files), link, "image mode");
+	return true;
+}
+
+void MainWindow::ChangeImageModeFromMenu(bool link) {
+	if (link == doc_.LinkImages()) { UpdateUi(); return; }
+	QString folder, err;
+	if (link && !doc_.Proj().pages.empty()) {
+		folder = QFileDialog::getExistingDirectory(this, T("Choose a folder for the images that were embedded in the project"));
+		if (folder.isEmpty()) { UpdateUi(); return; }   // cancelled: keep the mode
+	}
+	if (!SetImageMode(link, folder, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not change the image connection mode:") + "\n" + err);
+	UpdateUi();
+}
+
+void MainWindow::SetScrollStep(int pixels) {
+	screen_->SetScrollStep(pixels);
+	QSettings settings;
+	settings.setValue("interface/scroll_step", screen_->ScrollStep());
+}
+
+void MainWindow::SetWheelActions(int plain, int ctrl, int shift) {
+	screen_->SetWheelActions(plain, ctrl, shift);
+	QSettings settings;
+	settings.setValue("screen/scroll_action", plain);
+	settings.setValue("screen/ctrl_scroll_action", ctrl);
+	settings.setValue("screen/shift_scroll_action", shift);
+}
+
+void MainWindow::SetSoftLineBreak(bool on) {
+	edit_box_->soft_line_break = on;
+	QSettings settings;
+	settings.setValue("edit_box/soft_line_break", on);
+}
+
+void MainWindow::OpenOptions() {
+	OptionsDialog dialog(screen_->ScrollStep(), edit_box_->soft_line_break, this);
+	{
+		QSettings settings;
+		const char *const keys[3] = {"screen/scroll_action", "screen/ctrl_scroll_action", "screen/shift_scroll_action"};
+		for (int i = 0; i < 3; ++i) dialog.SetWheelAction(i, settings.value(keys[i], OptionsDialog::kDefaultWheel[i]).toInt());
+	}
+	dialog.SetScreenSize(ConfiguredScreenSize().width(), ConfiguredScreenSize().height());
+	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
+	if (dialog.exec() == QDialog::Accepted) {
+		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
+		QSettings().setValue("screen/width", dialog.ScreenWidth());
+		QSettings().setValue("screen/height", dialog.ScreenHeight());
+		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
+		SetScrollStep(dialog.ScrollStep());
+		SetSoftLineBreak(dialog.SoftLineBreak());
+	}
+}
+
+void MainWindow::OpenImagesDialog() {
+	QStringList paths = QFileDialog::getOpenFileNames(this, T("Open Image(s)"), QString(),
+		T("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*)"));
+	if (paths.isEmpty()) return;
+	QString err;
+	if (!AddImagesAsking(paths, &err) && !err.isEmpty()) QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
 }
 
 void MainWindow::OpenDialog() {

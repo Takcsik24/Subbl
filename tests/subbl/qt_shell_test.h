@@ -4,19 +4,36 @@
 #include "../../src/subbl_qt/core_init.h"
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/main_window.h"
+#include "../../src/subbl_qt/screen_widget.h"
 
 #include <QAction>
+#include <QComboBox>
+#include <QDir>
+#include <QSettings>
+#include <QStatusBar>
+#include "../../src/subbl_qt/options_dialog.h"
+#include <QCheckBox>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QSplitter>
+#include <QIcon>
+#include <QLineEdit>
+#include <QSpinBox>
+#include <QWheelEvent>
 #include <QFile>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
-#include <QScrollArea>
+#include <QImage>
+#include <QScrollBar>
 #include <QSlider>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QtTest>
+
+#include <optional>
 
 using subbl_qt::MainWindow;
 
@@ -26,7 +43,11 @@ static QString Plain(QString s) { return s.remove('&'); }
 class ShellTest : public QObject {
 	Q_OBJECT
 private Q_SLOTS:
-	void initTestCase() { subbl_qt::InitCore(); }
+	void initTestCase() {
+		subbl_qt::InitCore();
+		QCoreApplication::setOrganizationName("SubblTest");
+		QSettings().clear();
+	}
 
 	void menuBarOrder() {
 		MainWindow w;
@@ -43,7 +64,7 @@ private Q_SLOTS:
 		QCOMPARE(items, (QStringList{
 			"New Subtitles", "Open Subtitles...", "Open Subtitles with Charset...",
 			"Open Autosaved Subtitles...", "Save Subtitles", "Save Subtitles as...",
-			"Export Subtitles...", "Recent", "Script Properties...", "Attachments...",
+			"Export Subtitles...", "Recent", "Script Properties...", "Attachments...", "Image Connection Mode",
 			"Fonts Collector...", "New Window", "Exit"}));
 	}
 
@@ -93,13 +114,20 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		auto pos = [&](QWidget *x) { return x->mapTo(&w, QPoint(0, 0)); };
-		// Left to right: pages panel, visual tools bar, screen.
+		// Left to right: pages panel, visual tools bar, screen, then the edit box beside the screen.
 		QVERIFY(pos(w.pagesPanel()).x() < pos(w.visualToolsBar()).x());
 		QVERIFY(pos(w.visualToolsBar()).x() < pos(w.screen()).x());
-		// Top to bottom: screen, seek bar, edit box, grid.
+		QVERIFY(pos(w.screen()).x() + w.screen()->width() <= pos(w.editBox()).x());
+		// Under the screen: the zoom drop-down left of the seek bar.
 		QVERIFY(pos(w.screen()).y() < pos(w.seekBar()).y());
-		QVERIFY(pos(w.seekBar()).y() < pos(w.editBox()).y());
-		QVERIFY(pos(w.editBox()).y() < pos(w.grid()).y());
+		QVERIFY(pos(w.zoomBox()).x() < pos(w.seekBar()).x());
+		QVERIFY(qAbs(pos(w.zoomBox()).y() - pos(w.seekBar()).y()) < 40);
+		// The edit box and its controls sit at the height of the screen, the grid is below all of them.
+		QVERIFY(pos(w.pageSpin()).y() < pos(w.editBox()).y());
+		QVERIFY(pos(w.pageSpin()).x() > pos(w.screen()).x() + w.screen()->width() - 1);
+		QVERIFY(pos(w.editBox()).y() < pos(w.seekBar()).y());
+		QVERIFY(pos(w.seekBar()).y() < pos(w.grid()).y());
+		QVERIFY(pos(w.editBox()).y() + w.editBox()->height() <= pos(w.grid()).y());
 		// The pages panel is the left column over the full working height.
 		QVERIFY(w.pagesPanel()->height() >= w.grid()->geometry().bottom() - w.screen()->geometry().top());
 		QCOMPARE(w.grid()->model()->columnCount(), 3);
@@ -113,7 +141,7 @@ private Q_SLOTS:
 		QVERIFY(!w.isVisible());
 	}
 
-	static QString WriteAss(QTemporaryDir &dir) {
+	static QString WriteAss(QTemporaryDir &dir, bool only_second = false) {
 		QString path = dir.filePath("in.ass");
 		QFile f(path);
 		f.open(QIODevice::WriteOnly);
@@ -123,8 +151,10 @@ private Q_SLOTS:
 		        "MarginL, MarginR, MarginV, Encoding\n"
 		        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
 		        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-		        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,Hello\n"
-		        "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 2,World\n");
+		        );
+		if (!only_second)
+			f.write("Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,Hello\n");
+		f.write("Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 2,World\n");
 		return path;
 	}
 
@@ -180,8 +210,204 @@ private Q_SLOTS:
 		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
 		QCOMPARE(w.editBox()->toPlainText(), QString("World\\N"));
 		QCOMPARE(QString::fromStdString(w.document().Line(1)->Text.get()), QString("World\\N"));
-		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ControlModifier);
-		QCOMPARE(w.editBox()->toPlainText(), QString("World\\N\\n"));
+	}
+
+	void windowZoomResizesPaneAndSqueezesTheEditBox() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1900, 900);   // a small runner screen clamps this, so the checks are relative
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 400)));
+		w.zoomBox()->setEditText("12.5%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		const int before = w.screen()->width();
+		const int edit_before = w.editBox()->width();
+		w.actionByName("screen/zoom/100")->trigger();   // like Aegisub Set Zoom: the pane follows the zoom
+		QApplication::processEvents();
+		QVERIFY(w.screen()->width() > before);
+		QVERIFY(w.editBox()->width() < edit_before);
+		// the pane keeps the aspect ratio of the Screen width and Screen height options (960:540)
+		QVERIFY2(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06,
+		         qPrintable(QString("screen %1x%2, window %3x%4").arg(w.screen()->width()).arg(w.screen()->height()).arg(w.width()).arg(w.height())));
+		w.zoomBox()->setEditText("1000%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06);
+	}
+
+	void screenSizeOptionsAndResetScreenPan() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1900, 1000);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QSettings().setValue("screen/width", 400);
+		QSettings().setValue("screen/height", 250);
+		auto restore = qScopeGuard([] {
+			QSettings().remove("screen/width");
+			QSettings().remove("screen/height");
+		});
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
+		QApplication::processEvents();
+		// images open at the options' size at the 50% default zoom
+		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		// drag the horizontal splitter (screen against grid): the width follows, the aspect ratio stays
+		QSplitter *vertical = nullptr;
+		for (auto *s : w.findChildren<QSplitter *>())
+			if (s->orientation() == Qt::Vertical && s->count() == 2 && s->widget(1) == w.grid()) vertical = s;
+		QVERIFY(vertical);
+		const int all = vertical->height();
+		vertical->setSizes({all / 2, all - all / 2});
+		vertical->splitterMoved(all / 2, 1);
+		QApplication::processEvents();
+		QVERIFY(w.screen()->height() > 250 + 50);
+		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 400.0 / 250.0) < 0.05);
+		// Reset Screen Pan puts the size from the options back (both splitters)
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		// a changed option applies on the next reset, again with its own aspect ratio
+		QSettings().setValue("screen/width", 360);   // small enough for the narrow window of a CI runner
+		QSettings().setValue("screen/height", 300);
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(qAbs(w.screen()->width() - 360) <= 3);
+		QVERIFY(qAbs(w.screen()->height() - 300) <= 3);
+	}
+
+	void pictureCanBeDraggedFreelyAndResetCentresIt() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
+		QWidget *vp = w.screen()->viewport();
+		const int centred = w.screen()->PageRect(0).center().x();
+		// a middle-button drag may take the picture far to the right, until a tenth of the pane still shows it
+		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50, 50));
+		QTest::mouseMove(vp, QPoint(50 + vp->width() * 2, 50));
+		QTest::mouseRelease(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50 + vp->width() * 2, 50));
+		const QRect moved = w.screen()->PageRect(0);
+		QVERIFY(moved.left() > vp->width() / 2);
+		QVERIFY(moved.left() < vp->width());
+		// and above the first page (black space)
+		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50, 50));
+		QTest::mouseMove(vp, QPoint(50, 50 + vp->height() / 2));
+		QTest::mouseRelease(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50, 50 + vp->height() / 2));
+		QVERIFY(w.screen()->PageRect(0).top() > 0);
+		w.actionByName("screen/reset_pan")->trigger();
+		QCOMPARE(w.screen()->PageRect(0).center().x(), centred);
+		QCOMPARE(w.screen()->PageRect(0).top(), 0);
+	}
+
+	void shiftWheelScrollsSideways() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 2400, 400)));
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.screen()->ContentWidth() > w.screen()->viewport()->width() + 600);
+		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 8); });
+		w.SetWheelActions(7, 2, 8);   // the default
+		QWidget *vp = w.screen()->viewport();
+		const int before = w.screen()->horizontalScrollBar()->value();
+		QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		              Qt::NoButton, Qt::ShiftModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &e);
+		QCOMPARE(w.screen()->horizontalScrollBar()->value(), before + w.screen()->ScrollStep());
+	}
+
+	void wheelActionsFollowTheOptions() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1900, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
+		w.actionByName("screen/zoom/100")->trigger();
+		// the wheel settings are remembered, so always put the Subbl default back
+		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 8); });
+		QWidget *vp = w.screen()->viewport();
+		auto wheel = [&](int dy, Qt::KeyboardModifiers m) {
+			QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, dy),
+			              Qt::NoButton, m, Qt::NoScrollPhase, false);
+			QApplication::sendEvent(vp, &e);
+		};
+		// Aegisub's own defaults: plain wheel resizes the box, Shift pans 5 pixels per notch
+		w.SetWheelActions(0, 2, 4);
+		wheel(120, Qt::NoModifier);
+		QCOMPARE(w.screen()->Scale(), 1.125);
+		QCOMPARE(w.zoomBox()->currentText(), QString("112.5%"));
+		w.screen()->verticalScrollBar()->setValue(500);
+		wheel(120, Qt::ShiftModifier);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 495);
+		// Ctrl+Shift does nothing
+		wheel(120, Qt::ControlModifier | Qt::ShiftModifier);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 495);
+		// Reversed resize
+		w.SetWheelActions(1, 2, 4);
+		wheel(120, Qt::NoModifier);
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		// "Does nothing"
+		w.SetWheelActions(6, 2, 4);
+		const int kept = w.screen()->verticalScrollBar()->value();
+		wheel(-120, Qt::NoModifier);
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), kept);
+	}
+
+	void enterOnTheLastLineCreatesALine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		w.grid()->selectRow(1);
+		QCOMPARE(w.document().LineCount(), 2);
+		QTest::keyClick(w.editBox(), Qt::Key_Return);   // Aegisub grid/line/next/create
+		QCOMPARE(w.document().LineCount(), 3);
+		QCOMPARE(w.document().ActiveRow(), 2);
+		QCOMPARE(w.editBox()->toPlainText(), QString());
+		QCOMPARE(QString::fromStdString(w.document().Line(2)->Style.get()), QString("Default"));
+	}
+
+	void hardSpaceAndTab() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		w.editBox()->moveCursor(QTextCursor::End);
+		QTest::keyClick(w.editBox(), Qt::Key_Space, Qt::ControlModifier | Qt::ShiftModifier);
+#ifndef Q_OS_MACOS
+		QVERIFY(w.editBox()->toPlainText().endsWith("\\h"));
+#endif
+		QVERIFY(w.editBox()->tabChangesFocus());   // Aegisub: Tab moves the focus
+	}
+
+	void gridWheelScrollsThreeRows() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		for (int i = 0; i < 60; ++i) w.document().InsertLine(w.document().LineCount(), std::nullopt);
+		QWidget *vp = w.grid()->viewport();
+		w.grid()->verticalScrollBar()->setValue(0);
+		QWheelEvent down(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		                 Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &down);
+		QCOMPARE(w.grid()->verticalScrollBar()->value(), 3);   // Aegisub base_grid: 3 rows per notch
 	}
 
 	void insertAndDeleteLines() {
@@ -226,5 +452,571 @@ private Q_SLOTS:
 		QVERIFY(!w.OpenFile(path, &err));
 		QVERIFY(!err.isEmpty());
 		QVERIFY(!w.OpenFile(dir.filePath("missing.ass"), &err));
+	}
+
+	static QStringList WriteImages(QTemporaryDir &dir, int count, int w = 800, int h = 1200) {
+		QStringList paths;
+		for (int i = 0; i < count; ++i) {
+			QImage img(w, h, QImage::Format_RGB32);
+			img.fill(Qt::white);
+			QString path = dir.filePath(QString("page%1.png").arg(i + 1, 2, 10, QChar('0')));
+			img.save(path);
+			paths << path;
+		}
+		return paths;
+	}
+
+	void openImagesAddsPages() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QString err;
+		// Given in reverse order: pages come out in natural file name order.
+		QStringList paths = WriteImages(dir, 3);
+		std::reverse(paths.begin(), paths.end());
+		QVERIFY2(w.OpenImages(paths, &err), qPrintable(err));
+		QCOMPARE(w.document().Proj().pages.size(), size_t(3));
+		QCOMPARE(QString::fromStdString(w.document().Proj().pages[0].name), QString("page01.png"));
+		QCOMPARE(w.pagesPanel()->count(), 3);
+		QCOMPARE(w.seekBar()->maximum(), 2);
+		QCOMPARE(int(w.screen()->PageCount()), 3);
+		QVERIFY(w.document().IsModified());
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 0);
+		w.actionByName("edit/redo")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 3);
+		w.actionByName("screen/close")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 0);
+	}
+
+	void badImageGivesError() {
+		QTemporaryDir dir;
+		QString path = dir.filePath("bad.png");
+		QFile f(path);
+		f.open(QIODevice::WriteOnly);
+		f.write("not an image");
+		f.close();
+		MainWindow w;
+		QString err;
+		QVERIFY(!w.OpenImages({path}, &err));
+		QVERIFY(!err.isEmpty());
+		QCOMPARE(w.document().Proj().pages.size(), size_t(0));
+	}
+
+	void selectingLineScrollsToItsPage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.grid()->selectRow(1);   // "World" is on page 2 (second slot)
+		QCOMPARE(int(w.screen()->CurrentPage()), 1);
+		QCOMPARE(w.screen()->PageRect(1).top(), 0);
+		QCOMPARE(w.pagesPanel()->currentRow(), 1);
+		QCOMPARE(w.seekBar()->value(), 1);
+		w.grid()->selectRow(0);
+		QCOMPARE(int(w.screen()->CurrentPage()), 0);
+		QCOMPARE(w.screen()->PageRect(0).top(), 0);
+		QCOMPARE(w.seekBar()->value(), 0);
+	}
+
+	void panelAndSeekBarScrollScreen() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.seekBar()->setValue(1);
+		QCOMPARE(int(w.screen()->CurrentPage()), 1);
+		QCOMPARE(w.pagesPanel()->currentRow(), 1);
+		w.pagesPanel()->setCurrentRow(0);
+		QCOMPARE(int(w.screen()->CurrentPage()), 0);
+		QCOMPARE(w.seekBar()->value(), 0);
+		// Scrolling the screen by hand moves the panel and the seek bar.
+		w.screen()->verticalScrollBar()->setValue(w.screen()->PageRect(2).top() + w.screen()->verticalScrollBar()->value());
+		QCOMPARE(int(w.screen()->CurrentPage()), 2);
+		QCOMPARE(w.seekBar()->value(), 2);
+		QCOMPARE(w.pagesPanel()->currentRow(), 2);
+	}
+
+	void overlayAppearsOnTheRightPage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir, true)));   // one line, on page 2
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+
+		// Skip where libass finds no fonts (the rendering itself is covered by the core tests).
+		subbl::PageRenderer probe;
+		probe.SetScript(w.document().ScriptText());
+		if (probe.Render({800, 1200}, 1).images.empty()) QSKIP("libass produced no glyphs on this machine");
+
+		auto non_white = [&](size_t page) {
+			// The subtitle sits at the bottom of the page, so scroll until the page bottom is visible.
+			w.screen()->ScrollToPage(page);
+			auto *bar = w.screen()->verticalScrollBar();
+			bar->setValue(bar->value() + w.screen()->PageRect(page).bottom() - w.screen()->viewport()->height() + 1);
+			QCoreApplication::processEvents();
+			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QRect r = w.screen()->PageRect(page).intersected(img.rect());
+			int count = 0;
+			for (int y = r.top(); y <= r.bottom(); ++y)
+				for (int x = r.left(); x <= r.right(); ++x)
+					if ((img.pixel(x, y) & 0xFFFFFF) != 0xFFFFFF) ++count;
+			return count;
+		};
+		QCOMPARE(non_white(0), 0);
+		QVERIFY(non_white(1) > 50);
+		QCOMPARE(non_white(2), 0);
+
+		// Editing the text redraws the overlay.
+		w.grid()->selectRow(0);
+		w.editBox()->setPlainText("");
+		QCOMPARE(non_white(1), 0);
+	}
+
+	void insertedLineGoesOnTheCurrentPage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.seekBar()->setValue(2);
+		w.actionByName("subtitle/insert/after")->trigger();
+		int row = w.document().ActiveRow();
+		QVERIFY(w.document().PageOfLine(row).has_value());
+		QCOMPARE(int(*w.document().PageOfLine(row)), 2);
+	}
+
+	void zoomActionsAndDropDown() {
+		MainWindow w;
+		QComboBox *box = w.zoomBox();
+		QCOMPARE(box->count(), 24);
+		QCOMPARE(box->itemText(0), QString("12.5%"));
+		QCOMPARE(box->itemText(7), QString("100%"));
+		QCOMPARE(box->itemText(23), QString("300%"));
+		w.actionByName("screen/zoom/200")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		QCOMPARE(box->currentText(), QString("200%"));
+		w.actionByName("screen/zoom/in")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.125);
+		w.actionByName("screen/zoom/50")->trigger();
+		QCOMPARE(box->currentText(), QString("50%"));
+		w.actionByName("screen/zoom/out")->trigger();
+		QCOMPARE(box->currentText(), QString("37.5%"));
+		// Typing a value and choosing from the list both work.
+		box->setEditText("150%");
+		QTest::keyClick(box->lineEdit(), Qt::Key_Return);
+		QCOMPARE(w.screen()->Scale(), 1.5);
+		Q_EMIT box->activated(7);
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		// Reset Screen Pan only resets the content zoom; the window zoom stays (Aegisub video/reset_pan).
+		w.actionByName("screen/zoom/200")->trigger();
+		w.actionByName("screen/reset_pan")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		// Aegisub's zoom hotkeys: Ctrl+KP_Add and Ctrl+KP_Subtract
+		QCOMPARE(w.actionByName("screen/zoom/in")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Plus));
+		QCOMPARE(w.actionByName("screen/zoom/out")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Minus));
+		// The window zoom goes up to 1000%
+		box->setEditText("1000%");
+		QTest::keyClick(box->lineEdit(), Qt::Key_Return);
+		QCOMPARE(w.screen()->Scale(), 10.0);
+	}
+
+	void screenMenuEntries() {
+		MainWindow w;
+		QMenu *screen = w.menuBar()->actions().at(3)->menu();
+		QStringList items;
+		for (QAction *a : screen->actions()) if (!a->isSeparator()) items << Plain(a->text());
+		QCOMPARE(items.mid(0, 4), (QStringList{"Add Image(s)...", "Remove Selected Image(s)", "Close Image(s)", "Recent"}));
+		QMenu *pages_menu = w.BuildPagesMenu();
+		QStringList ctx;
+		for (QAction *a : pages_menu->actions()) ctx << Plain(a->text());
+		QCOMPARE(ctx, (QStringList{"Add Image(s)...", "Remove Selected Image(s)"}));
+		delete pages_menu;
+	}
+
+	void narrowStripStartsAtHundredPercent() {
+		// A narrow, very long strip must not be zoomed up to fill the whole pane (it was 211% before).
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(2000, 1000);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 12000)));
+		QCOMPARE(w.screen()->Scale(), 0.5);   // the default zoom is 50%
+		QVERIFY(w.editBox()->width() >= 240);
+		// Wider than the room: it is fitted down (never up)
+		MainWindow w2;
+		w2.resize(1000, 800);
+		w2.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w2));
+		QVERIFY(w2.OpenImages(WriteImages(dir, 1, 3000, 4000)));
+		QVERIFY(w2.screen()->Scale() < 1.0);
+		QVERIFY(w2.screen()->Scale() >= 0.125);
+		// Reset Screen Pan returns to the window zoom
+		w.actionByName("screen/zoom/200")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		w.actionByName("screen/reset_pan")->trigger();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+	}
+
+	void ctrlWheelZoomsAndMiddleDragPans() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1900, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
+		// The default zoom is 50%, as the Default Zoom option says.
+		QCOMPARE(w.screen()->Scale(), 0.5);
+		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));
+		QCOMPARE(w.zoomBox()->currentIndex(), 3);   // the selected item follows, so the wheel over the box steps from here
+		w.actionByName("screen/zoom/100")->trigger();
+		QCOMPARE(w.zoomBox()->currentIndex(), 7);
+		QWidget *vp = w.screen()->viewport();
+		w.screen()->verticalScrollBar()->setValue(0);
+		QWheelEvent plain(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
+		                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &plain);
+		QCOMPARE(w.screen()->Scale(), 1.0);   // an ordinary wheel only scrolls
+		const int pane_before = w.screen()->width();
+		// Ctrl+wheel zooms the content by 12.5% per notch inside the pane (Aegisub ZOOM_VIDEO): the pane and the
+		// drop-down (window zoom) do not change.
+		QWheelEvent zoom(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
+		                 Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &zoom);
+		QCOMPARE(w.screen()->Scale(), 1.125);
+		QCOMPARE(w.zoomBox()->currentText(), QString("100%"));
+		QApplication::sendEvent(vp, &zoom);
+		QVERIFY(qAbs(w.screen()->Scale() - 1.125 * 1.125) < 1e-9);
+		QWheelEvent zoom_out(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		                     Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &zoom_out);
+		QVERIFY(qAbs(w.screen()->Scale() - 1.125 * 1.125 * (1 - 0.125)) < 1e-9);
+		QCOMPARE(w.screen()->width(), pane_before);
+		// Reset Screen Pan: content zoom back to 1, window zoom unchanged
+		w.actionByName("screen/reset_pan")->trigger();
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		// Middle button drag pans
+		w.screen()->verticalScrollBar()->setValue(500);
+		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 100));
+		QTest::mouseMove(vp, QPoint(100, 60));
+		QTest::mouseRelease(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 60));
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 540);
+	}
+
+	void removePagesWithCtrlAndShiftSelection() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 4)));
+		// Ctrl+click style: rows 0 and 2
+		w.pagesPanel()->clearSelection();
+		w.pagesPanel()->item(0)->setSelected(true);
+		w.pagesPanel()->item(2)->setSelected(true);
+		QVERIFY(w.actionByName("screen/remove")->isEnabled());
+		w.actionByName("screen/remove")->trigger();
+		QCOMPARE(w.document().Proj().pages.size(), size_t(2));
+		QCOMPARE(w.pagesPanel()->count(), 2);
+		QCOMPARE(QString::fromStdString(w.document().Proj().pages[0].name), QString("page02.png"));
+		// "World" was on page 2 (index 1) which stays, now index 0
+		QCOMPARE(int(*w.document().PageOfLine(1)), 0);
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(w.pagesPanel()->count(), 4);
+		QCOMPARE(int(*w.document().PageOfLine(1)), 1);
+		// A range, as Shift+click gives
+		w.pagesPanel()->clearSelection();
+		for (int i = 1; i <= 3; ++i) w.pagesPanel()->item(i)->setSelected(true);
+		QVERIFY(w.RemoveSelectedPages());
+		QCOMPARE(w.pagesPanel()->count(), 1);
+	}
+
+	void pageSpinSetsThePageOfSelectedLines() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(!w.pageSpin()->isEnabled());   // no pages yet
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		QVERIFY(w.pageSpin()->isEnabled());
+		QCOMPARE(w.pageSpin()->maximum(), 3);
+		QCOMPARE(w.pageSpin()->value(), 1);   // "Hello" is on page 1
+		w.grid()->selectRow(1);
+		QCOMPARE(w.pageSpin()->value(), 2);
+		w.pageSpin()->setValue(3);
+		QCOMPARE(int(*w.document().PageOfLine(1)), 2);
+		QCOMPARE(int(w.screen()->CurrentPage()), 2);
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(int(*w.document().PageOfLine(1)), 1);
+		// Undo restores the selection of that undo point; the spin shows the active line's page.
+		QCOMPARE(w.pageSpin()->value(), int(*w.document().PageOfLine(w.document().ActiveRow())) + 1);
+		// Several selected lines move together
+		w.grid()->selectAll();
+		w.pageSpin()->setValue(3);
+		QCOMPARE(int(*w.document().PageOfLine(0)), 2);
+		QCOMPARE(int(*w.document().PageOfLine(1)), 2);
+	}
+
+	void pageSpacingIsAppliedSavedAndRestored() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		auto gap = [&] { return w.screen()->PageRect(1).top() - w.screen()->PageRect(0).bottom() - 1; };
+		QCOMPARE(w.document().PageSpacing(), 20);   // the default is 20 px
+		QCOMPARE(w.spacingSpin()->value(), 20);
+		w.screen()->SetScale(1.0);
+		QVERIFY(qAbs(gap() - 20) <= 1);
+		w.spacingSpin()->setValue(50);
+		QCOMPARE(w.document().PageSpacing(), 50);
+		QCOMPARE(w.screen()->PageSpacing(), 50);
+		QVERIFY(qAbs(gap() - 50) <= 1);
+		QString out = dir.filePath("spacing.subbl");
+		QString err;
+		QVERIFY2(w.SaveFile(out, &err), qPrintable(err));
+		MainWindow w2;
+		QVERIFY2(w2.OpenFile(out, &err), qPrintable(err));
+		QCOMPARE(w2.spacingSpin()->value(), 50);
+		QCOMPARE(w2.screen()->PageSpacing(), 50);
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(w.spacingSpin()->value(), 20);
+		QCOMPARE(w.screen()->PageSpacing(), 20);
+	}
+
+	void tallPagesGetReadableThumbnails() {
+		QTemporaryDir dir;
+		QImage tall(800, 20000, QImage::Format_RGB32);
+		tall.fill(Qt::white);
+		QString path = dir.filePath("strip.png");
+		QVERIFY(tall.save(path));
+		MainWindow w;
+		QVERIFY(w.OpenImages({path}));
+		QIcon icon = w.pagesPanel()->item(0)->icon();
+		QVERIFY(!icon.availableSizes().isEmpty());
+		QSize size = icon.availableSizes().first();
+		QCOMPARE(size.width(), 120);
+		QCOMPARE(size.height(), 480);   // a long preview of the top of the strip, not a thin sliver
+	}
+
+	void reopeningAnotherProjectWithSameNamesShowsItsOwnImages() {
+		QTemporaryDir dir;
+		QImage red(100, 100, QImage::Format_RGB32), blue(100, 100, QImage::Format_RGB32);
+		red.fill(Qt::red);
+		blue.fill(Qt::blue);
+		QDir().mkpath(dir.filePath("one"));
+		QDir().mkpath(dir.filePath("two"));
+		QString a = dir.filePath("one/page.png"), b = dir.filePath("two/page.png");
+		QVERIFY(red.save(a));
+		QVERIFY(blue.save(b));
+		QString err, pa = dir.filePath("a.subbl"), pb = dir.filePath("b.subbl");
+		{
+			MainWindow x;
+			QVERIFY(x.OpenImages({a}));
+			QVERIFY(x.SaveFile(pa, &err));
+		}
+		{
+			MainWindow x;
+			QVERIFY(x.OpenImages({b}));
+			QVERIFY(x.SaveFile(pb, &err));
+		}
+		MainWindow w;
+		w.resize(900, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(pa, &err));
+		auto center_color = [&] {
+			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QRect r = w.screen()->PageRect(0).intersected(img.rect());
+			return img.pixel(r.center().x(), r.center().y()) & 0xFFFFFF;
+		};
+		QCOMPARE(center_color(), 0xFF0000u);
+		QVERIFY(w.OpenFile(pb, &err));
+		QCOMPARE(center_color(), 0x0000FFu);
+	}
+
+	void scrollSpeedIsFasterAndConfigurable() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.screen()->ScrollStep() >= 200);   // far above Qt's default of 60 pixels per step
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
+		w.SetScrollStep(300);
+		QCOMPARE(w.screen()->ScrollStep(), 300);
+		w.screen()->verticalScrollBar()->setValue(0);
+		QWidget *vp = w.screen()->viewport();
+		QWheelEvent down(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		                 Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &down);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 300);
+		QWheelEvent up(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
+		               Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &up);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 0);
+		// The setting is remembered for the next window.
+		MainWindow w2;
+		QCOMPARE(w2.screen()->ScrollStep(), 300);
+	}
+
+	void optionsDialogChangesScrollSpeed() {
+		MainWindow w;
+		QVERIFY(w.actionByName("app/options")->isEnabled());
+		subbl_qt::OptionsDialog d(240);
+		QCOMPARE(d.scrollSpin()->value(), 240);
+		d.scrollSpin()->setValue(500);
+		QCOMPARE(d.ScrollStep(), 500);
+		QVERIFY(d.findChild<QListWidget *>("optionsPages")->item(0)->text() == "Interface");
+		QCOMPARE(d.DefaultZoomIndex(), 3);   // 50%
+		QCOMPARE(d.findChild<QListWidget *>("optionsPages")->item(1)->text(), QString("Screen"));
+		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
+		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
+		QCOMPARE(d.WheelAction(2), 8);   // Shift scrolls sideways
+		d.SetWheelAction(2, 4);
+		QCOMPARE(d.WheelAction(2), 4);   // "Pans the screen" stays a choice
+		QCOMPARE(d.ScreenWidth(), 960);    // Aegisub's 1920x1080 video at 50%
+		QCOMPARE(d.ScreenHeight(), 540);
+		d.screenWidthSpin()->setValue(1234);
+		d.screenHeightSpin()->setValue(777);
+		d.screenWidthReset()->click();     // each value has a reset button
+		QCOMPARE(d.ScreenWidth(), 960);
+		QCOMPARE(d.ScreenHeight(), 777);
+		d.screenHeightReset()->click();
+		QCOMPARE(d.ScreenHeight(), 540);
+		d.SetWheelAction(0, 0);
+		QCOMPARE(d.WheelAction(0), 0);
+		QCOMPARE(d.defaultZoomBox()->itemText(7), QString("100%"));
+	}
+
+	void softLineBreakOption() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		subbl_qt::OptionsDialog d(240, true);
+		QVERIFY(d.softBreakBox()->isChecked());
+		QCOMPARE(d.SoftLineBreak(), true);
+		w.editBox()->moveCursor(QTextCursor::End);
+		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
+		QVERIFY(w.editBox()->toPlainText().endsWith("\\N"));
+		w.SetSoftLineBreak(true);
+		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
+		QVERIFY(w.editBox()->toPlainText().endsWith("\\N\\n"));
+		w.SetSoftLineBreak(false);
+	}
+
+	void firstImagesAskEmbedOrLink() {
+		QTemporaryDir dir;
+		MainWindow w;
+		int asked = 0;
+		std::optional<bool> answer = true;
+		w.ask_image_mode = [&] { ++asked; return answer; };
+		QStringList images = WriteImages(dir, 2);
+		// Cancel adds nothing
+		answer = std::nullopt;
+		QVERIFY(!w.AddImagesAsking(images));
+		QCOMPARE(asked, 1);
+		QCOMPARE(w.document().Proj().pages.size(), size_t(0));
+		// Link
+		answer = true;
+		QString err;
+		QVERIFY2(w.AddImagesAsking(images, &err), qPrintable(err));
+		QCOMPARE(asked, 2);
+		QVERIFY(w.document().LinkImages());
+		auto const &pages = w.document().Proj().pages;
+		QCOMPARE(pages.size(), size_t(2));
+		QVERIFY(!pages[0].embedded);
+		QCOMPARE(QString::fromStdString(pages[0].source), QFileInfo(images[0]).absoluteFilePath());
+		QVERIFY(w.actionByName("image/mode/link")->isChecked());
+		QVERIFY(!w.actionByName("image/mode/embed")->isChecked());
+		// Later images follow the mode without asking
+		QVERIFY(w.AddImagesAsking(WriteImages(dir, 1), &err));
+		QCOMPARE(asked, 2);
+		QCOMPARE(w.document().Proj().pages.size(), size_t(3));
+	}
+
+	void linkedProjectIsSmallerAndReopens() {
+		QTemporaryDir dir;
+		QStringList images = WriteImages(dir, 2);
+		QString err;
+		QString embedded_path = dir.filePath("embedded.subbl"), linked_path = dir.filePath("linked.subbl");
+		{
+			MainWindow w;
+			w.ask_image_mode = [] { return std::optional<bool>(false); };
+			QVERIFY(w.AddImagesAsking(images));
+			QVERIFY2(w.SaveFile(embedded_path, &err), qPrintable(err));
+		}
+		{
+			MainWindow w;
+			w.ask_image_mode = [] { return std::optional<bool>(true); };
+			QVERIFY(w.AddImagesAsking(images));
+			QVERIFY2(w.SaveFile(linked_path, &err), qPrintable(err));
+		}
+		QVERIFY(QFileInfo(linked_path).size() < QFileInfo(embedded_path).size());
+		MainWindow w2;
+		QVERIFY2(w2.OpenFile(linked_path, &err), qPrintable(err));
+		QCOMPARE(int(w2.screen()->PageCount()), 2);
+		QVERIFY(w2.document().LinkImages());
+		QVERIFY(w2.actionByName("image/mode/link")->isChecked());
+		QVERIFY(!w2.pagesPanel()->item(0)->icon().isNull());
+		// A missing linked file is reported
+		QVERIFY(QFile::remove(images[1]));
+		MainWindow w3;
+		QVERIFY2(w3.OpenFile(linked_path, &err), qPrintable(err));
+		QVERIFY(w3.statusBar()->currentMessage().contains("not found"));
+	}
+
+	void switchingModeConvertsThePages() {
+		QTemporaryDir dir, out;
+		QStringList images = WriteImages(dir, 2);
+		MainWindow w;
+		w.ask_image_mode = [] { return std::optional<bool>(false); };
+		QVERIFY(w.AddImagesAsking(images));
+		QVERIFY(w.document().Proj().pages[0].embedded);
+		QVERIFY(w.actionByName("image/mode/embed")->isChecked());
+		// embedded -> linked: images are written into the folder and leave the project
+		QString err;
+		QVERIFY2(w.SetImageMode(true, out.path(), &err), qPrintable(err));
+		QVERIFY(w.document().LinkImages());
+		QVERIFY(!w.document().Proj().pages[0].embedded);
+		QVERIFY(QFile::exists(out.filePath("page01.png")));
+		QVERIFY(QFile::exists(out.filePath("page02.png")));
+		QCOMPARE(QString::fromStdString(w.document().Proj().pages[1].source), QDir(out.path()).absoluteFilePath("page02.png"));
+		QVERIFY(w.actionByName("image/mode/link")->isChecked());
+		QCOMPARE(int(w.screen()->PageCount()), 2);
+		QString saved = dir.filePath("linked.subbl");
+		QVERIFY2(w.SaveFile(saved, &err), qPrintable(err));
+		MainWindow check;
+		QVERIFY(check.OpenFile(saved));
+		QVERIFY(check.document().Proj().files.empty());   // nothing embedded any more
+		// undo goes back to embedded
+		w.actionByName("edit/undo")->trigger();
+		QVERIFY(!w.document().LinkImages());
+		QVERIFY(w.document().Proj().pages[0].embedded && w.document().FindPageFile(0));
+		w.actionByName("edit/redo")->trigger();
+		// linked -> embedded: the files are read into the project
+		QVERIFY2(w.SetImageMode(false, QString(), &err), qPrintable(err));
+		QVERIFY(w.document().Proj().pages[0].embedded);
+		QVERIFY(w.document().FindPageFile(1));
+		QVERIFY(w.actionByName("image/mode/embed")->isChecked());
+		// a missing file stops the conversion and changes nothing
+		QVERIFY2(w.SetImageMode(true, out.path(), &err), qPrintable(err));
+		QVERIFY(QFile::remove(out.filePath("page02.png")));
+		QVERIFY(!w.SetImageMode(false, QString(), &err));
+		QVERIFY(!err.isEmpty());
+		QVERIFY(w.document().LinkImages());
+		// with no pages the mode is only a preference
+		MainWindow empty;
+		QVERIFY(empty.SetImageMode(true));
+		QVERIFY(empty.document().LinkImages());
 	}
 };

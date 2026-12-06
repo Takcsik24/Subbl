@@ -1,0 +1,311 @@
+#include "screen_widget.h"
+
+#include <utility>
+
+#include <QMouseEvent>
+#include <QPaintEvent>
+#include <QWheelEvent>
+#include <QPainter>
+#include <QScrollBar>
+
+#include <algorithm>
+#include <cmath>
+
+namespace subbl_qt {
+
+ScreenWidget::ScreenWidget(QWidget *parent) : QAbstractScrollArea(parent) {
+	setFrameShape(QFrame::NoFrame);
+	viewport()->setAutoFillBackground(false);
+	SetScrollStep(scroll_step_);
+	connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { OnScrolled(); });
+	connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] { viewport()->update(); });
+}
+
+void ScreenWidget::SetPages(std::vector<QImage> images, std::vector<subbl::Page> sizes) {
+	images_ = std::move(images);
+	sizes_ = std::move(sizes);
+	overlays_.clear();
+	if (current_page_ >= sizes_.size()) current_page_ = 0;
+	Recompute();
+	ScrollToPage(current_page_);
+}
+
+void ScreenWidget::InvalidateOverlays() {
+	overlays_.clear();
+	viewport()->update();
+}
+
+int ScreenWidget::ContentWidth() const {
+	long long widest = 0;
+	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
+	return int(std::llround(double(widest) * scale_));
+}
+
+void ScreenWidget::Recompute() {
+	long long widest = 0;
+	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
+	(void)widest;   // the zoom stays as chosen when the pane is resized, like Aegisub's video
+	Relayout();
+}
+
+void ScreenWidget::Relayout() {
+	offsets_.clear();
+	double y = 0;
+	for (auto const &p : sizes_) {
+		offsets_.push_back(std::llround(y));
+		y += (double(p.height) + spacing_) * scale_;
+	}
+	total_height_ = sizes_.empty() ? 0 : std::llround(y - spacing_ * scale_);
+
+	const bool was = programmatic_;
+	programmatic_ = true;
+	// Like Aegisub's video pan the picture can be dragged freely: it may leave the pane until a tenth of the pane
+	// still shows it (Aegisub limits the pan to half the picture plus 40% of the pane).
+	const long long vh = viewport()->height();
+	verticalScrollBar()->setRange(int(-(vh * 9 / 10)), int(std::max<long long>(0, total_height_ - vh / 10)));
+	verticalScrollBar()->setPageStep(viewport()->height());
+	const int limit = ContentWidth() / 2 + int(viewport()->width() * 0.4);
+	horizontalScrollBar()->setRange(-limit, limit);   // 0 = centred
+	horizontalScrollBar()->setPageStep(viewport()->width());
+	programmatic_ = was;
+	viewport()->update();
+}
+
+void ScreenWidget::SetScrollStep(int pixels) {
+	scroll_step_ = std::clamp(pixels, 20, 2000);
+	verticalScrollBar()->setSingleStep(std::max(1, scroll_step_ / 3));
+	horizontalScrollBar()->setSingleStep(std::max(1, scroll_step_ / 3));
+}
+
+void ScreenWidget::SetPageSpacing(int px) {
+	spacing_ = std::max(0, px);
+	const size_t page = current_page_;
+	Relayout();
+	ScrollToPage(page);
+}
+
+void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
+	scale = std::clamp(scale, 0.125 * 0.125, 100.0);   // window zoom 12.5%-1000% times content zoom 12.5%-1000%, as in Aegisub
+	if (scale == scale_) return;
+	// Keep the page point under the anchor where it is.
+	QPoint at = anchor.value_or(QPoint(viewport()->width() / 2, 0));
+	const double old = scale_;
+	const double doc_y = (verticalScrollBar()->value() + at.y()) / old;
+	// x measured from the centre of the pages (the centre sits at viewport/2 - horizontal value)
+	const double doc_x = (at.x() - (viewport()->width() / 2.0 - horizontalScrollBar()->value())) / old;
+	scale_ = scale;
+	Relayout();
+	const bool was = programmatic_;
+	programmatic_ = true;
+	verticalScrollBar()->setValue(int(std::llround(doc_y * scale_ - at.y())));
+	horizontalScrollBar()->setValue(int(std::llround(viewport()->width() / 2.0 - (at.x() - doc_x * scale_))));
+	programmatic_ = was;
+	OnScrolled();
+	if (on_scale_changed) on_scale_changed(scale_);
+}
+
+double ScreenWidget::FitScale(int width) const {
+	long long widest = 0;
+	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
+	if (widest <= 0 || width <= 0) return 1.0;
+	return std::clamp(double(width) / double(widest), 0.125, 1.0);
+}
+
+void ScreenWidget::ResetPan() {
+	SetScale(FitScale(viewport()->width()));
+	horizontalScrollBar()->setValue(0);
+	ScrollToPage(current_page_);
+}
+
+void ScreenWidget::ScrollToPage(size_t index) {
+	if (index >= sizes_.size()) return;
+	current_page_ = index;
+	const bool was = programmatic_;
+	programmatic_ = true;
+	verticalScrollBar()->setValue(int(std::min<long long>(offsets_[index], VerticalMax())));
+	programmatic_ = was;
+	viewport()->update();
+}
+
+void ScreenWidget::OnScrolled() {
+	viewport()->update();
+	if (programmatic_ || sizes_.empty()) return;
+	// The page under the top edge of the screen.
+	const long long y = verticalScrollBar()->value();
+	size_t page = size_t(std::upper_bound(offsets_.begin(), offsets_.end(), y) - offsets_.begin());
+	page = page == 0 ? 0 : page - 1;
+	if (page != current_page_) {
+		current_page_ = page;
+		if (on_page_changed) on_page_changed(page);
+	}
+}
+
+QRect ScreenWidget::PageRect(size_t index) const {
+	if (index >= sizes_.size()) return {};
+	const int w = int(std::llround(double(sizes_[index].width) * scale_));
+	const int h = int(std::llround(double(sizes_[index].height) * scale_));
+	const long long content = ContentWidth();
+	(void)content;
+	const long long x = (viewport()->width() - w) / 2 - horizontalScrollBar()->value();   // pages are centred, 0 = centred
+	return QRect(int(x), int(offsets_[index] - verticalScrollBar()->value()), w, h);
+}
+
+std::vector<ScreenWidget::OverlayImage> const& ScreenWidget::OverlayOf(size_t page) {
+	auto it = overlays_.find(page);
+	if (it != overlays_.end()) return it->second;
+	std::vector<OverlayImage> result;
+	if (renderer_) {
+		subbl::Overlay overlay = renderer_->Render(sizes_[page], page);
+		for (auto const &m : overlay.images) {
+			if (m.w <= 0 || m.h <= 0) continue;
+			// libass colour is 0xRRGGBBAA where AA is transparency (0 = opaque).
+			const int r = (m.color >> 24) & 0xFF, g = (m.color >> 16) & 0xFF, b = (m.color >> 8) & 0xFF;
+			const int opacity = 255 - int(m.color & 0xFF);
+			QImage img(m.w, m.h, QImage::Format_ARGB32_Premultiplied);
+			for (int y = 0; y < m.h; ++y) {
+				auto *row = reinterpret_cast<uint32_t *>(img.scanLine(y));
+				for (int x = 0; x < m.w; ++x) {
+					const int a = m.alpha[size_t(y) * size_t(m.w) + size_t(x)] * opacity / 255;
+					row[x] = (uint32_t(a) << 24) | (uint32_t(r * a / 255) << 16) | (uint32_t(g * a / 255) << 8) | uint32_t(b * a / 255);
+				}
+			}
+			result.push_back({QPoint(m.x, m.y), std::move(img)});
+		}
+	}
+	return overlays_.emplace(page, std::move(result)).first->second;
+}
+
+void ScreenWidget::paintEvent(QPaintEvent *) {
+	QPainter p(viewport());
+	p.fillRect(viewport()->rect(), Qt::black);   // like Aegisub behind the video
+	p.setRenderHint(QPainter::SmoothPixmapTransform);
+	if (sizes_.empty()) {
+		p.setPen(QColor(180, 180, 180));
+		p.drawText(viewport()->rect(), Qt::AlignCenter, QStringLiteral("No images"));
+		return;
+	}
+	const QRect view = viewport()->rect();
+	for (size_t i = 0; i < sizes_.size(); ++i) {
+		QRect r = PageRect(i);
+		if (!r.intersects(view)) continue;
+		if (i < images_.size() && !images_[i].isNull()) p.drawImage(r, images_[i]);
+		else p.fillRect(r, QColor(110, 110, 110));
+		for (auto const &o : OverlayOf(i)) {
+			QRectF target(r.x() + o.pos.x() * scale_, r.y() + o.pos.y() * scale_,
+			              o.image.width() * scale_, o.image.height() * scale_);
+			p.drawImage(target, o.image);
+		}
+	}
+}
+
+void ScreenWidget::resizeEvent(QResizeEvent *event) {
+	QAbstractScrollArea::resizeEvent(event);
+	const size_t page = current_page_;
+	Recompute();
+	ScrollToPage(page);
+}
+
+int ScreenWidget::VerticalMax() const {
+	return int(std::max<long long>(0, total_height_ - viewport()->height()));
+}
+
+void ScreenWidget::SetWheelActions(int plain, int ctrl, int shift) {
+	wheel_actions_[0] = plain;
+	wheel_actions_[1] = ctrl;
+	wheel_actions_[2] = shift;
+}
+
+void ScreenWidget::wheelEvent(QWheelEvent *event) {
+	// Aegisub video_display.cpp OnMouseWheel: Ctrl+Shift does nothing, otherwise the action of the modifier.
+	const bool ctrl = event->modifiers() & Qt::ControlModifier;
+	const bool shift = event->modifiers() & Qt::ShiftModifier;
+	event->accept();
+	if (ctrl && shift) return;
+	const int action = wheel_actions_[ctrl ? 1 : shift ? 2 : 0];
+	const bool horizontal_axis = event->angleDelta().y() == 0 && event->angleDelta().x() != 0;
+	const int steps = int(std::lround((horizontal_axis ? event->angleDelta().x() : event->angleDelta().y()) / 120.0));
+	switch (action) {
+	case ResizeBox:
+	case ResizeBoxReversed:
+		if (steps != 0 && on_resize_wheel) on_resize_wheel(action == ResizeBoxReversed ? -steps : steps);
+		break;
+	case Zoom:
+	case ZoomReversed: {
+		const int s = action == ZoomReversed ? -steps : steps;
+		if (s != 0 && on_zoom_wheel) on_zoom_wheel(s, event->position().toPoint());
+		else if (s != 0) SetScale(scale_ * std::max(0.125, 1 + 0.125 * s), event->position().toPoint());
+		break;
+	}
+	case Pan:
+	case PanSwapped: {
+		// Aegisub pans 5 pixels per notch; the picture moves with the wheel direction.
+		const int distance = 5 * steps;
+		int px = horizontal_axis ? -distance : 0, py = horizontal_axis ? 0 : distance;
+		if (action == PanSwapped) std::swap(px, py);
+		horizontalScrollBar()->setValue(horizontalScrollBar()->value() - px);
+		verticalScrollBar()->setValue(verticalScrollBar()->value() - py);
+		break;
+	}
+	case Scroll: {
+		// Our own step size: Qt's default (three small steps per notch) is far too slow on tall pages.
+		QScrollBar *bar = verticalScrollBar();
+		int delta = 0;
+		if (!event->pixelDelta().isNull()) delta = event->pixelDelta().y();
+		else delta = int(std::lround(event->angleDelta().y() / 120.0 * scroll_step_));
+		if (delta != 0) {
+			// wheel scrolling stays inside the pages; only dragging goes beyond
+			const int v = bar->value();
+			bar->setValue(std::clamp(v - delta, std::min(0, v), std::max(VerticalMax(), v)));
+		}
+		break;
+	}
+	case ScrollHorizontal: {
+		// Subbl: sideways with the same step as the plain wheel, inside the pages (dragging may go beyond)
+		QScrollBar *bar = horizontalScrollBar();
+		const int delta = int(std::lround(steps * double(scroll_step_)));
+		if (delta != 0) {
+			const int v = bar->value();
+			const int n = std::max(0, (ContentWidth() - viewport()->width()) / 2);
+			bar->setValue(std::clamp(v - delta, std::min(-n, v), std::max(n, v)));
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+void ScreenWidget::mousePressEvent(QMouseEvent *event) {
+	if (event->button() == Qt::MiddleButton) {
+		panning_ = true;
+		pan_from_ = event->pos();
+		viewport()->setCursor(Qt::ClosedHandCursor);
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::mousePressEvent(event);
+}
+
+void ScreenWidget::mouseMoveEvent(QMouseEvent *event) {
+	if (panning_) {
+		QPoint d = event->pos() - pan_from_;
+		pan_from_ = event->pos();
+		horizontalScrollBar()->setValue(horizontalScrollBar()->value() - d.x());
+		verticalScrollBar()->setValue(verticalScrollBar()->value() - d.y());
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::mouseMoveEvent(event);
+}
+
+void ScreenWidget::mouseReleaseEvent(QMouseEvent *event) {
+	if (panning_ && event->button() == Qt::MiddleButton) {
+		panning_ = false;
+		viewport()->unsetCursor();
+		event->accept();
+		return;
+	}
+	QAbstractScrollArea::mouseReleaseEvent(event);
+}
+
+}

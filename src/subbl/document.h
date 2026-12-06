@@ -86,12 +86,33 @@ public:
 	// ---- Editing helpers (each one commits) ----
 	void SetLineText(int row, std::string const& text, std::string const& coalesce_id = {});
 	/// Insert a new empty line so it gets row number `row` (0 to LineCount()). It copies style, layer and
-	/// slot from the line above, or uses the first style and page 1's slot. Returns the new row.
-	int InsertLine(int row);
+	/// slot from the line above, or uses the first style and page 1's slot. With `page` it goes on that
+	/// page's slot instead. Returns the new row.
+	int InsertLine(int row, std::optional<size_t> page = std::nullopt);
 	/// Delete lines (duplicates and out-of-range rows are ignored). The selection moves to a nearby line.
 	void DeleteLines(std::vector<int> rows);
 
 	// ---- Pages and slots ----
+	/// Append pages; `files` are the embedded image entries they refer to. One undo step.
+	void AddPages(std::vector<PageInfo> pages, std::vector<ZipEntry> files);
+	/// Remove every page (the image entries stay in the project until it is saved anew). One undo step.
+	void ClearPages();
+	/// Replace the page list (same count, order and slots; used to switch pages between embedded and linked)
+	/// and set the project's image mode. `files` are added or replaced. One undo step.
+	void ReplacePages(std::vector<PageInfo> pages, std::vector<ZipEntry> files, bool link_images, std::string description);
+	/// New pages are linked (true) or embedded (false). Saved in the project; not an undo step by itself.
+	void SetImageMode(bool link_images) { project_.editor.link_images = link_images; }
+	bool LinkImages() const { return project_.editor.link_images; }
+	/// Remove pages by index. Lines move with their page; lines of a removed page go to the page that
+	/// takes its place (the last page when none is left after it). Chapters move the same way.
+	void RemovePages(std::vector<size_t> indices);
+	/// Gap between stacked pages on the screen, in page pixels (0 to 10000). Saved in the project.
+	void SetPageSpacing(int px);
+	int PageSpacing() const { return project_.editor.page_spacing; }
+	/// Put the lines on a page (their hidden slot changes). One undo step that merges with repeats.
+	void SetLinesPage(std::vector<int> const& rows, size_t page);
+	/// The embedded image entry of page `index`, nullptr for linked pages or when missing.
+	ZipEntry const* FindPageFile(size_t index) const;
 	/// Page index of a line from its start time, nullopt if the time is outside every page's slot.
 	std::optional<size_t> PageOfLine(int row) const;
 	/// Put a line on a page: start and end become the page's hidden slot. Does not commit.

@@ -2,6 +2,10 @@
 
 Concept based on the Aegisub subtitle editor. Items marked *(verify)* are assumptions that still need a test or a code check.
 
+## 0. Guiding principle (applies to the whole project)
+
+The primary consideration is to keep the code as compatible as possible with Aegisub's code and functionality, and to change only what is absolutely necessary. Before adding or changing a behaviour, check how Aegisub does it (source, default hotkeys, default config) and follow it. Anything that deviates must be a deliberate decision by the project owner, and anything not verified against Aegisub is marked *(verify)*.
+
 ## 1. Purpose and scope
 
 A cross-platform editor for typesetting and translating comics, manga and webtoons. It keeps Aegisub's workflow and its ASS, libass and Lua automation compatibility, and replaces the video and audio parts with an image-based screen. Pages play the role that video frames have in Aegisub.
@@ -70,7 +74,7 @@ Screen context menu (right-click): Add bubble (shape submenu), Add text for bubb
 
 ### Edit box
 
-All functions kept except the time and frame radio buttons and the longest-line character count. Enter commits and moves to the next line. Auto-commit is on by default. Shift+Enter inserts `\N`, Ctrl+Enter inserts `\n`. Double-click selects the whole text. Ctrl+Z / Ctrl+Y undo and redo.
+All functions kept except the time and frame radio buttons and the longest-line character count. Enter commits and moves to the next line. Auto-commit is on by default. Shift+Enter inserts `\N` (as in Aegisub; Aegisub's "Shift+Enter adds \n" option may be added later). Double-click selects the whole text. Ctrl+Z / Ctrl+Y undo and redo.
 
 ### Subtitle grid
 
