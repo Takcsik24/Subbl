@@ -230,7 +230,8 @@ private Q_SLOTS:
 		QVERIFY(w.screen()->width() > before);
 		QVERIFY(w.editBox()->width() < edit_before);
 		// the pane keeps the aspect ratio of the Screen width and Screen height options (960:540)
-		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06);
+		QVERIFY2(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06,
+		         qPrintable(QString("screen %1x%2, window %3x%4").arg(w.screen()->width()).arg(w.screen()->height()).arg(w.width()).arg(w.height())));
 		w.zoomBox()->setEditText("1000%");
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
 		QApplication::processEvents();
