@@ -42,8 +42,9 @@ public:
 	void SetScrollStep(int pixels);
 
 	/// What the mouse wheel does over the screen, as Aegisub's Video options: 0 resizes the box, 1 reversed,
-	/// 2 zooms, 3 reversed, 4 pans, 5 pans (X/Y swapped), 6 does nothing, 7 (Subbl) scrolls the pages.
-	enum WheelAction { ResizeBox, ResizeBoxReversed, Zoom, ZoomReversed, Pan, PanSwapped, Nothing, Scroll };
+	/// 2 zooms, 3 reversed, 4 pans, 5 pans (X/Y swapped), 6 does nothing, 7 (Subbl) scrolls the pages,
+	/// 8 (Subbl) scrolls the pages horizontally.
+	enum WheelAction { ResizeBox, ResizeBoxReversed, Zoom, ZoomReversed, Pan, PanSwapped, Nothing, Scroll, ScrollHorizontal };
 	void SetWheelActions(int plain, int ctrl, int shift);
 	int VerticalMax() const;   ///< last scroll position that still shows pages (dragging may go beyond it)
 	/// Resize-the-box actions: signed number of wheel notches (the main window steps the window zoom).
@@ -81,7 +82,7 @@ private:
 	long long total_height_ = 0;
 	double scale_ = 1.0;
 	int spacing_ = 0;
-	int wheel_actions_[3] = {Scroll, Zoom, Pan};   // plain, Ctrl, Shift
+	int wheel_actions_[3] = {Scroll, Zoom, ScrollHorizontal};   // plain, Ctrl, Shift
 	int scroll_step_ = 240;
 	QPoint pan_from_;
 	bool panning_ = false;

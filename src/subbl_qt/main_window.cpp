@@ -429,6 +429,11 @@ void MainWindow::WireActions() {
 	{
 		QSettings settings;
 		edit_box_->soft_line_break = settings.value("edit_box/soft_line_break", false).toBool();
+		// Builds before this one saved Shift = "pans" (4) as if it were a choice: the new default replaces it once.
+		if (settings.value("screen/wheel_defaults", 1).toInt() < 2) {
+			if (settings.value("screen/shift_scroll_action", 4).toInt() == 4) settings.setValue("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]);
+			settings.setValue("screen/wheel_defaults", 2);
+		}
 		SetWheelActions(settings.value("screen/scroll_action", OptionsDialog::kDefaultWheel[0]).toInt(),
 		                settings.value("screen/ctrl_scroll_action", OptionsDialog::kDefaultWheel[1]).toInt(),
 		                settings.value("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]).toInt());

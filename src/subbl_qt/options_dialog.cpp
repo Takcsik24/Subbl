@@ -49,11 +49,11 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	auto *screen_form = new QFormLayout(screen_page);
 	static const char *const kWheelLabels[3] = {"Scrolling on the screen", "Ctrl+Scrolling on the screen", "Shift+Scrolling on the screen"};
 	static const char *const kWheelNames[] = {"Resizes the screen", "Resizes the screen (reversed)", "Zooms the screen", "Zooms the screen (reversed)",
-	                                         "Pans the screen", "Pans the screen (X/Y swapped)", "Does nothing", "Scrolls the pages"};
+	                                         "Pans the screen", "Pans the screen (X/Y swapped)", "Does nothing", "Scrolls the pages", "Scrolls the pages horizontally"};
 	for (int i = 0; i < 3; ++i) {
 		wheel_[i] = new QComboBox;
 		wheel_[i]->setObjectName(QString("wheelAction%1").arg(i));
-		for (int a = 0; a < 8; ++a) wheel_[i]->addItem(T(kWheelNames[a]), a);
+		for (int a = 0; a < 9; ++a) wheel_[i]->addItem(T(kWheelNames[a]), a);
 		wheel_[i]->setCurrentIndex(kDefaultWheel[i]);
 		screen_form->addRow(T(kWheelLabels[i]), wheel_[i]);
 	}

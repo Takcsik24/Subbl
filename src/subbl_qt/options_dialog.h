@@ -38,8 +38,8 @@ public:
 	static constexpr int kDefaultZoomIndex = 3;
 	static constexpr int kDefaultScreenWidth = 960;    // Aegisub: 1920x1080 video at 50%
 	static constexpr int kDefaultScreenHeight = 540;
-	// defaults: plain wheel scrolls the pages (Subbl), Ctrl zooms, Shift pans (as in Aegisub)
-	static constexpr int kDefaultWheel[3] = {7, 2, 4};
+	// defaults: plain wheel scrolls the pages, Shift scrolls them sideways (both Subbl), Ctrl zooms (as in Aegisub)
+	static constexpr int kDefaultWheel[3] = {7, 2, 8};
 
 private:
 	QSpinBox *scroll_ = nullptr;

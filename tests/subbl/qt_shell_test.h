@@ -308,6 +308,27 @@ private Q_SLOTS:
 		QCOMPARE(w.screen()->PageRect(0).top(), 0);
 	}
 
+	void shiftWheelScrollsSideways() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 2400, 400)));
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.screen()->ContentWidth() > w.screen()->viewport()->width() + 600);
+		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 8); });
+		w.SetWheelActions(7, 2, 8);   // the default
+		QWidget *vp = w.screen()->viewport();
+		const int before = w.screen()->horizontalScrollBar()->value();
+		QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, -120),
+		              Qt::NoButton, Qt::ShiftModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(vp, &e);
+		QCOMPARE(w.screen()->horizontalScrollBar()->value(), before + w.screen()->ScrollStep());
+	}
+
 	void wheelActionsFollowTheOptions() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -318,7 +339,7 @@ private Q_SLOTS:
 		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
 		w.actionByName("screen/zoom/100")->trigger();
 		// the wheel settings are remembered, so always put the Subbl default back
-		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 4); });
+		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 8); });
 		QWidget *vp = w.screen()->viewport();
 		auto wheel = [&](int dy, Qt::KeyboardModifiers m) {
 			QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, dy),
@@ -856,7 +877,9 @@ private Q_SLOTS:
 		QCOMPARE(d.findChild<QListWidget *>("optionsPages")->item(1)->text(), QString("Screen"));
 		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
 		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
-		QCOMPARE(d.WheelAction(2), 4);   // Shift pans, as in Aegisub
+		QCOMPARE(d.WheelAction(2), 8);   // Shift scrolls sideways
+		d.SetWheelAction(2, 4);
+		QCOMPARE(d.WheelAction(2), 4);   // "Pans the screen" stays a choice
 		QCOMPARE(d.ScreenWidth(), 960);    // Aegisub's 1920x1080 video at 50%
 		QCOMPARE(d.ScreenHeight(), 540);
 		d.screenWidthSpin()->setValue(1234);

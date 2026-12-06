@@ -259,6 +259,17 @@ void ScreenWidget::wheelEvent(QWheelEvent *event) {
 		}
 		break;
 	}
+	case ScrollHorizontal: {
+		// Subbl: sideways with the same step as the plain wheel, inside the pages (dragging may go beyond)
+		QScrollBar *bar = horizontalScrollBar();
+		const int delta = int(std::lround(steps * double(scroll_step_)));
+		if (delta != 0) {
+			const int v = bar->value();
+			const int n = std::max(0, (ContentWidth() - viewport()->width()) / 2);
+			bar->setValue(std::clamp(v - delta, std::min(-n, v), std::max(n, v)));
+		}
+		break;
+	}
 	default:
 		break;
 	}
