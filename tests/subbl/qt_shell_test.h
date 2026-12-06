@@ -273,11 +273,11 @@ private Q_SLOTS:
 		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
 		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
 		// a changed option applies on the next reset, again with its own aspect ratio
-		QSettings().setValue("screen/width", 600);
+		QSettings().setValue("screen/width", 360);   // small enough for the narrow window of a CI runner
 		QSettings().setValue("screen/height", 300);
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY(qAbs(w.screen()->width() - 600) <= 3);
+		QVERIFY(qAbs(w.screen()->width() - 360) <= 3);
 		QVERIFY(qAbs(w.screen()->height() - 300) <= 3);
 	}
 
