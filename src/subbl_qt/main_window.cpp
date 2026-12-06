@@ -333,12 +333,12 @@ void MainWindow::BuildCentral() {
 
 	edit_box_ = new EditBox;
 	edit_box_->setObjectName("editBox");
-	edit_box_->setMinimumWidth(40);
+	edit_box_->setMinimumWidth(0);
 	edit_box_->setPlaceholderText(T("Enter the text of the selected line"));
 
 	auto *edit_panel = new QWidget;
 	edit_panel->setObjectName("editPanel");
-	edit_panel->setMinimumWidth(90);   // like Aegisub, the zoomed screen may squeeze the edit box almost away
+	edit_panel->setMinimumWidth(0);   // like Aegisub, the zoomed screen may squeeze the edit box away
 	auto *edit_layout = new QVBoxLayout(edit_panel);
 	edit_layout->setContentsMargins(4, 0, 0, 0);
 	auto *controls = new QHBoxLayout;
@@ -357,7 +357,7 @@ void MainWindow::BuildCentral() {
 
 	grid_ = new GridView;
 	grid_->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
-	grid_->setMinimumHeight(40);
+	grid_->setMinimumHeight(0);
 	grid_->setObjectName("grid");
 	grid_->setSelectionBehavior(QAbstractItemView::SelectRows);
 	grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -370,12 +370,14 @@ void MainWindow::BuildCentral() {
 	top_split_->setStretchFactor(0, 3);
 	top_split_->setStretchFactor(1, 1);
 	top_split_->setChildrenCollapsible(false);
+	top_split_->setCollapsible(1, true);
 
 	right_split_ = new QSplitter(Qt::Vertical);
 	right_split_->addWidget(top_split_);
 	right_split_->addWidget(grid_);
 	right_split_->setStretchFactor(0, 4);
 	right_split_->setStretchFactor(1, 2);
+	right_split_->setCollapsible(1, true);
 
 	main_split_ = new QSplitter(Qt::Horizontal);
 	main_split_->addWidget(pages_);
@@ -666,7 +668,7 @@ void MainWindow::UpdateLineControls() {
 	syncing_ = guard;
 }
 
-void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor) {
+void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor, bool squeeze) {
 	if (!std::isfinite(scale) || scale <= 0) return;
 	window_scale_ = std::clamp(scale, 0.125, 10.0);
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
@@ -679,16 +681,16 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	const int total = top_split_->width();
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
 	const int wanted = int(screen_->ContentWidth() / content_zoom_) + chrome;
-	const int edit_min = 90;
+	const int edit_min = squeeze ? 0 : 260;
 	const int width = std::max(200, std::min(wanted, total - edit_min));
 	top_split_->setSizes({width, total - width});
 	// Also like Aegisub: the pane gets the height of the picture (here the current page) and the grid gives way.
 	if (screen_->PageCount() && right_split_->height() > 0) {
 		const int all = right_split_->height();
-		const int grid_min = 60;
+		const int grid_min = squeeze ? 0 : 120;
 		const int chrome_h = top_split_->height() - screen_->height();
 		const int page_h = int(screen_->PageRect(screen_->CurrentPage()).height() / content_zoom_);
-		const int top = std::max(150, std::min(page_h + chrome_h, all - grid_min));
+		const int top = std::max(squeeze ? 0 : 150, std::min(page_h + chrome_h, all - grid_min));
 		right_split_->setSizes({top, all - top});
 	}
 }
@@ -713,7 +715,7 @@ void MainWindow::ApplyDefaultZoom() {
 	if (screen_->PageCount() == 0) return;
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
 	const int room = top_split_->width() - 260 - chrome;
-	ApplyScale(room > 0 ? screen_->FitScale(room) : 1.0, true);
+	ApplyScale(room > 0 ? screen_->FitScale(room) : 1.0, true, std::nullopt, false);
 }
 
 bool MainWindow::RemoveSelectedPages() {

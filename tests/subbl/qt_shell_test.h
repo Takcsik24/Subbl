@@ -224,8 +224,8 @@ private Q_SLOTS:
 		QVERIFY(w.editBox()->width() < edit_before);
 		w.zoomBox()->setEditText("1000%");
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
-		// The edit box is squeezed but never lost
-		QVERIFY(w.findChild<QWidget *>("editPanel")->width() >= 90);
+		// Like Aegisub the pane may take the whole width
+		QVERIFY(w.findChild<QWidget *>("editPanel")->width() < 50);
 		QVERIFY(w.screen()->width() > before + 200);
 	}
 

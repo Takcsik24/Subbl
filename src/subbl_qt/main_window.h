@@ -87,7 +87,8 @@ private:
 	void SyncSelectionFromDocument();
 	void RefreshPages();
 	/// Window zoom (Aegisub SetWindowZoom): the pane takes the size of the picture. Content zoom is kept.
-	void ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor = std::nullopt);
+	void ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor = std::nullopt, bool squeeze = true);
+	// squeeze: like Aegisub the pane may push the edit box and the grid out completely; the default zoom on open keeps them.
 	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
 	void ZoomContent(int steps, QPoint anchor);
 	void ResetContentZoom();
