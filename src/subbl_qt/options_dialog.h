@@ -16,17 +16,24 @@ public:
 	void SetDefaultZoomIndex(int index);
 	int DefaultZoomIndex() const;
 	QComboBox *defaultZoomBox() const { return zoom_; }
+	/// Aegisub options "Video/Scroll Action", "Ctrl Scroll Action", "Shift Scroll Action" (0 plain, 1 Ctrl, 2 Shift).
+	void SetWheelAction(int which, int action);
+	int WheelAction(int which) const;
+	QComboBox *wheelBox(int which) const { return wheel_[which]; }
 	QCheckBox *softBreakBox() const { return soft_; }
 	int ScrollStep() const;
 	QSpinBox *scrollSpin() const { return scroll_; }
 
 	static constexpr int kDefaultScrollStep = 240;
 	static constexpr int kDefaultZoomIndex = 3;
+	// defaults: plain wheel scrolls the pages (Subbl), Ctrl zooms, Shift pans (as in Aegisub)
+	static constexpr int kDefaultWheel[3] = {7, 2, 4};
 
 private:
 	QSpinBox *scroll_ = nullptr;
 	QCheckBox *soft_ = nullptr;
 	QComboBox *zoom_ = nullptr;
+	QComboBox *wheel_[3] = {nullptr, nullptr, nullptr};
 };
 
 }

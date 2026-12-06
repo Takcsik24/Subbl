@@ -37,21 +37,37 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	auto *form = new QFormLayout(interface_page);
 	form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
 
-	zoom_ = new QComboBox;
-	zoom_->setObjectName("defaultZoom");
-	for (int i = 1; i <= 24; ++i) zoom_->addItem(QString::number(i * 12.5, 'g', 4) + "%");
-	zoom_->setCurrentIndex(kDefaultZoomIndex);
-	form->addRow(T("Default Zoom"), zoom_);
-
 	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
 	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
 	soft_->setObjectName("softLineBreak");
 	soft_->setChecked(soft_line_break);
 	form->addRow(soft_);
 
+	// The Screen page (Aegisub's Video page).
+	auto *screen_page = new QWidget;
+	auto *screen_form = new QFormLayout(screen_page);
+	static const char *const kWheelLabels[3] = {"Scrolling on the screen", "Ctrl+Scrolling on the screen", "Shift+Scrolling on the screen"};
+	static const char *const kWheelNames[] = {"Resizes the screen", "Resizes the screen (reversed)", "Zooms the screen", "Zooms the screen (reversed)",
+	                                         "Pans the screen", "Pans the screen (X/Y swapped)", "Does nothing", "Scrolls the pages"};
+	for (int i = 0; i < 3; ++i) {
+		wheel_[i] = new QComboBox;
+		wheel_[i]->setObjectName(QString("wheelAction%1").arg(i));
+		for (int a = 0; a < 8; ++a) wheel_[i]->addItem(T(kWheelNames[a]), a);
+		wheel_[i]->setCurrentIndex(kDefaultWheel[i]);
+		screen_form->addRow(T(kWheelLabels[i]), wheel_[i]);
+	}
+	zoom_ = new QComboBox;
+	zoom_->setObjectName("defaultZoom");
+	for (int i = 1; i <= 24; ++i) zoom_->addItem(QString::number(i * 12.5, 'g', 4) + "%");
+	zoom_->setCurrentIndex(kDefaultZoomIndex);
+	screen_form->addRow(T("Default Zoom"), zoom_);
+
 	auto *stack = new QStackedWidget;
 	stack->addWidget(interface_page);
+	stack->addWidget(screen_page);
+	pages->addItem(T("Screen"));
 	pages->setCurrentRow(0);
+	connect(pages, &QListWidget::currentRowChanged, stack, &QStackedWidget::setCurrentIndex);
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -66,6 +82,11 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 }
 
 int OptionsDialog::ScrollStep() const { return scroll_->value(); }
+void OptionsDialog::SetWheelAction(int which, int action) {
+	const int i = wheel_[which]->findData(action);
+	if (i >= 0) wheel_[which]->setCurrentIndex(i);
+}
+int OptionsDialog::WheelAction(int which) const { return wheel_[which]->currentData().toInt(); }
 void OptionsDialog::SetDefaultZoomIndex(int index) { zoom_->setCurrentIndex(std::clamp(index, 0, zoom_->count() - 1)); }
 int OptionsDialog::DefaultZoomIndex() const { return zoom_->currentIndex(); }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }

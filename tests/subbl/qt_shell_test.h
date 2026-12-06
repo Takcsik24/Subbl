@@ -229,6 +229,44 @@ private Q_SLOTS:
 		QVERIFY(w.screen()->width() > before + 200);
 	}
 
+	void wheelActionsFollowTheOptions() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1900, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 1200)));
+		w.actionByName("screen/zoom/100")->trigger();
+		QWidget *vp = w.screen()->viewport();
+		auto wheel = [&](int dy, Qt::KeyboardModifiers m) {
+			QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, dy),
+			              Qt::NoButton, m, Qt::NoScrollPhase, false);
+			QApplication::sendEvent(vp, &e);
+		};
+		// Aegisub's own defaults: plain wheel resizes the box, Shift pans 5 pixels per notch
+		w.SetWheelActions(0, 2, 4);
+		wheel(120, Qt::NoModifier);
+		QCOMPARE(w.screen()->Scale(), 1.125);
+		QCOMPARE(w.zoomBox()->currentText(), QString("112.5%"));
+		w.screen()->verticalScrollBar()->setValue(500);
+		wheel(120, Qt::ShiftModifier);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 495);
+		// Ctrl+Shift does nothing
+		wheel(120, Qt::ControlModifier | Qt::ShiftModifier);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 495);
+		// Reversed resize
+		w.SetWheelActions(1, 2, 4);
+		wheel(120, Qt::NoModifier);
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		// "Does nothing"
+		w.SetWheelActions(6, 2, 4);
+		wheel(-120, Qt::NoModifier);
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), 495);
+		w.SetWheelActions(7, 2, 4);   // back to the Subbl default for the other tests
+	}
+
 	void enterOnTheLastLineCreatesALine() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -736,6 +774,12 @@ private Q_SLOTS:
 		QCOMPARE(d.ScrollStep(), 500);
 		QVERIFY(d.findChild<QListWidget *>("optionsPages")->item(0)->text() == "Interface");
 		QCOMPARE(d.DefaultZoomIndex(), 3);   // 50%
+		QCOMPARE(d.findChild<QListWidget *>("optionsPages")->item(1)->text(), QString("Screen"));
+		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
+		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
+		QCOMPARE(d.WheelAction(2), 4);   // Shift pans, as in Aegisub
+		d.SetWheelAction(0, 0);
+		QCOMPARE(d.WheelAction(0), 0);
 		QCOMPARE(d.defaultZoomBox()->itemText(7), QString("100%"));
 	}
 

@@ -425,6 +425,9 @@ void MainWindow::WireActions() {
 	{
 		QSettings settings;
 		edit_box_->soft_line_break = settings.value("edit_box/soft_line_break", false).toBool();
+		SetWheelActions(settings.value("screen/scroll_action", OptionsDialog::kDefaultWheel[0]).toInt(),
+		                settings.value("screen/ctrl_scroll_action", OptionsDialog::kDefaultWheel[1]).toInt(),
+		                settings.value("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]).toInt());
 		SetScrollStep(settings.value("interface/scroll_step", OptionsDialog::kDefaultScrollStep).toInt());
 	}
 	on("screen/remove", [this] { RemoveSelectedPages(); });
@@ -469,6 +472,8 @@ void MainWindow::WireActions() {
 		syncing_ = guard;
 	};
 	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
+	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
+	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
 	screen_->on_scale_changed = [this](double) {
 		QSignalBlocker block(zoom_box_);
 		zoom_box_->setEditText(ZoomText(window_scale_));   // like Aegisub the box shows the window zoom only
@@ -1012,6 +1017,14 @@ void MainWindow::SetScrollStep(int pixels) {
 	settings.setValue("interface/scroll_step", screen_->ScrollStep());
 }
 
+void MainWindow::SetWheelActions(int plain, int ctrl, int shift) {
+	screen_->SetWheelActions(plain, ctrl, shift);
+	QSettings settings;
+	settings.setValue("screen/scroll_action", plain);
+	settings.setValue("screen/ctrl_scroll_action", ctrl);
+	settings.setValue("screen/shift_scroll_action", shift);
+}
+
 void MainWindow::SetSoftLineBreak(bool on) {
 	edit_box_->soft_line_break = on;
 	QSettings settings;
@@ -1020,9 +1033,15 @@ void MainWindow::SetSoftLineBreak(bool on) {
 
 void MainWindow::OpenOptions() {
 	OptionsDialog dialog(screen_->ScrollStep(), edit_box_->soft_line_break, this);
+	{
+		QSettings settings;
+		const char *const keys[3] = {"screen/scroll_action", "screen/ctrl_scroll_action", "screen/shift_scroll_action"};
+		for (int i = 0; i < 3; ++i) dialog.SetWheelAction(i, settings.value(keys[i], OptionsDialog::kDefaultWheel[i]).toInt());
+	}
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
+		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());
 	}

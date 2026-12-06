@@ -1,5 +1,7 @@
 #include "screen_widget.h"
 
+#include <utility>
+
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QWheelEvent>
@@ -198,21 +200,55 @@ void ScreenWidget::resizeEvent(QResizeEvent *event) {
 	ScrollToPage(page);
 }
 
+void ScreenWidget::SetWheelActions(int plain, int ctrl, int shift) {
+	wheel_actions_[0] = plain;
+	wheel_actions_[1] = ctrl;
+	wheel_actions_[2] = shift;
+}
+
 void ScreenWidget::wheelEvent(QWheelEvent *event) {
-	if (event->modifiers() & Qt::ControlModifier) {
-		const int steps = int(std::lround(event->angleDelta().y() / 120.0));
-		if (steps != 0 && on_zoom_wheel) on_zoom_wheel(steps, event->position().toPoint());
-		else if (steps != 0) SetScale(scale_ * std::max(0.125, 1 + 0.125 * steps), event->position().toPoint());
-		event->accept();
-		return;
-	}
-	// Our own step size: Qt's default (three small steps per notch) is far too slow on tall pages.
-	QScrollBar *bar = (event->modifiers() & Qt::ShiftModifier) ? horizontalScrollBar() : verticalScrollBar();
-	int delta = 0;
-	if (!event->pixelDelta().isNull()) delta = (event->modifiers() & Qt::ShiftModifier) ? event->pixelDelta().x() : event->pixelDelta().y();
-	else delta = int(std::lround(event->angleDelta().y() / 120.0 * scroll_step_));
-	if (delta != 0) bar->setValue(bar->value() - delta);
+	// Aegisub video_display.cpp OnMouseWheel: Ctrl+Shift does nothing, otherwise the action of the modifier.
+	const bool ctrl = event->modifiers() & Qt::ControlModifier;
+	const bool shift = event->modifiers() & Qt::ShiftModifier;
 	event->accept();
+	if (ctrl && shift) return;
+	const int action = wheel_actions_[ctrl ? 1 : shift ? 2 : 0];
+	const bool horizontal_axis = event->angleDelta().y() == 0 && event->angleDelta().x() != 0;
+	const int steps = int(std::lround((horizontal_axis ? event->angleDelta().x() : event->angleDelta().y()) / 120.0));
+	switch (action) {
+	case ResizeBox:
+	case ResizeBoxReversed:
+		if (steps != 0 && on_resize_wheel) on_resize_wheel(action == ResizeBoxReversed ? -steps : steps);
+		break;
+	case Zoom:
+	case ZoomReversed: {
+		const int s = action == ZoomReversed ? -steps : steps;
+		if (s != 0 && on_zoom_wheel) on_zoom_wheel(s, event->position().toPoint());
+		else if (s != 0) SetScale(scale_ * std::max(0.125, 1 + 0.125 * s), event->position().toPoint());
+		break;
+	}
+	case Pan:
+	case PanSwapped: {
+		// Aegisub pans 5 pixels per notch; the picture moves with the wheel direction.
+		const int distance = 5 * steps;
+		int px = horizontal_axis ? -distance : 0, py = horizontal_axis ? 0 : distance;
+		if (action == PanSwapped) std::swap(px, py);
+		horizontalScrollBar()->setValue(horizontalScrollBar()->value() - px);
+		verticalScrollBar()->setValue(verticalScrollBar()->value() - py);
+		break;
+	}
+	case Scroll: {
+		// Our own step size: Qt's default (three small steps per notch) is far too slow on tall pages.
+		QScrollBar *bar = verticalScrollBar();
+		int delta = 0;
+		if (!event->pixelDelta().isNull()) delta = event->pixelDelta().y();
+		else delta = int(std::lround(event->angleDelta().y() / 120.0 * scroll_step_));
+		if (delta != 0) bar->setValue(bar->value() - delta);
+		break;
+	}
+	default:
+		break;
+	}
 }
 
 void ScreenWidget::mousePressEvent(QMouseEvent *event) {

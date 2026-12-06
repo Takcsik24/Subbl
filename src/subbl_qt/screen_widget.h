@@ -41,6 +41,13 @@ public:
 	int ScrollStep() const { return scroll_step_; }
 	void SetScrollStep(int pixels);
 
+	/// What the mouse wheel does over the screen, as Aegisub's Video options: 0 resizes the box, 1 reversed,
+	/// 2 zooms, 3 reversed, 4 pans, 5 pans (X/Y swapped), 6 does nothing, 7 (Subbl) scrolls the pages.
+	enum WheelAction { ResizeBox, ResizeBoxReversed, Zoom, ZoomReversed, Pan, PanSwapped, Nothing, Scroll };
+	void SetWheelActions(int plain, int ctrl, int shift);
+	/// Resize-the-box actions: signed number of wheel notches (the main window steps the window zoom).
+	std::function<void(int)> on_resize_wheel;
+
 	/// Where page `index` is inside the viewport right now (may lie partly or fully outside it).
 	QRect PageRect(size_t index) const;
 
@@ -73,6 +80,7 @@ private:
 	long long total_height_ = 0;
 	double scale_ = 1.0;
 	int spacing_ = 0;
+	int wheel_actions_[3] = {Scroll, Zoom, Pan};   // plain, Ctrl, Shift
 	int scroll_step_ = 240;
 	QPoint pan_from_;
 	bool panning_ = false;
