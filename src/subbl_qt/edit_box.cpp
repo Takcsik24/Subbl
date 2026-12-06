@@ -10,7 +10,6 @@ void EditBox::keyPressEvent(QKeyEvent *event) {
 	if (key == Qt::Key_Return || key == Qt::Key_Enter) {
 		const auto mods = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
 		if (mods == Qt::ShiftModifier) insertPlainText(QStringLiteral("\\N"));
-		else if (mods == Qt::ControlModifier) insertPlainText(QStringLiteral("\\n"));
 		else if (mods == 0 && on_commit) on_commit();
 		event->accept();
 		return;

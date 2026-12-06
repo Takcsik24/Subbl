@@ -206,8 +206,6 @@ private Q_SLOTS:
 		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
 		QCOMPARE(w.editBox()->toPlainText(), QString("World\\N"));
 		QCOMPARE(QString::fromStdString(w.document().Line(1)->Text.get()), QString("World\\N"));
-		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ControlModifier);
-		QCOMPARE(w.editBox()->toPlainText(), QString("World\\N\\n"));
 	}
 
 	void insertAndDeleteLines() {

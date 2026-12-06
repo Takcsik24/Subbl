@@ -70,7 +70,7 @@ Screen context menu (right-click): Add bubble (shape submenu), Add text for bubb
 
 ### Edit box
 
-All functions kept except the time and frame radio buttons and the longest-line character count. Enter commits and moves to the next line. Auto-commit is on by default. Shift+Enter inserts `\N`, Ctrl+Enter inserts `\n`. Double-click selects the whole text. Ctrl+Z / Ctrl+Y undo and redo.
+All functions kept except the time and frame radio buttons and the longest-line character count. Enter commits and moves to the next line. Auto-commit is on by default. Shift+Enter inserts `\N` (as in Aegisub; Aegisub's "Shift+Enter adds \n" option may be added later). Double-click selects the whole text. Ctrl+Z / Ctrl+Y undo and redo.
 
 ### Subtitle grid
 
