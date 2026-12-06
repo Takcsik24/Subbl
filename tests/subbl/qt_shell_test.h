@@ -12,6 +12,8 @@
 #include <QSettings>
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
+#include "../../src/subbl_qt/export_dialog.h"
+#include "subbl/export.h"
 #include <QCheckBox>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -912,6 +914,57 @@ private Q_SLOTS:
 		QTest::keyClick(w.editBox(), Qt::Key_Return, Qt::ShiftModifier);
 		QVERIFY(w.editBox()->toPlainText().endsWith("\\N\\n"));
 		w.SetSoftLineBreak(false);
+	}
+
+	void exportDialogAndFile() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.actionByName("tool/export")->isEnabled());
+
+		// The dialog: format, filters, encoding as in Aegisub's Export dialog
+		subbl_qt::ExportDialog d("Fix Styles", "", subbl::ExportFormat::Ass);
+		QCOMPARE(d.windowTitle(), QString("Export"));
+		QCOMPARE(d.formatBox()->count(), 2);
+		QCOMPARE(d.encodingBox()->currentText(), QString("Unicode (UTF-8)"));
+		QCOMPARE(d.filterList()->count(), 2);
+		QCOMPARE(d.filterList()->item(0)->text(), QString("Clean Tags"));
+		QCOMPARE(d.filterList()->item(1)->text(), QString("Fix Styles"));
+		QCOMPARE(d.SelectedFiltersText(), std::string("Fix Styles"));
+		d.selectNoneButton()->click();
+		QCOMPARE(d.SelectedFiltersText(), std::string());
+		d.selectAllButton()->click();
+		QCOMPARE(d.SelectedFiltersText(), std::string("Fix Styles"));   // Clean Tags is not available yet
+		d.filterList()->setCurrentRow(1);
+		QVERIFY(d.descriptionBox()->toPlainText().contains("Fixes styles"));
+		d.moveUpButton()->click();
+		QCOMPARE(d.filterList()->item(0)->text(), QString("Fix Styles"));
+		QVERIFY(d.filterList()->isEnabled());
+		d.formatBox()->setCurrentIndex(1);
+		QVERIFY(!d.filterList()->isEnabled());
+		QVERIFY(d.encodingBox()->isEnabled());
+		QVERIFY(d.Format() == subbl::ExportFormat::Txt);
+		d.formatBox()->setCurrentIndex(0);
+		d.encodingBox()->setCurrentText("Unicode (UTF-16LE)");
+		QCOMPARE(d.Encoding(), std::string("Unicode (UTF-16LE)"));
+
+		// The files: same bytes as the core functions
+		std::string bytes, err;
+		QString path = dir.filePath("out.ass"), qerr;
+		QVERIFY2(w.ExportFile(path, subbl::ExportFormat::Ass, {}, "Unicode (UTF-8)", &qerr), qPrintable(qerr));
+		QVERIFY(subbl::ExportBytes(w.document(), subbl::ExportFormat::Ass, {}, "Unicode (UTF-8)", bytes, err));
+		QFile f(path);
+		QVERIFY(f.open(QIODevice::ReadOnly));
+		QCOMPARE(f.readAll(), QByteArray::fromStdString(bytes));
+		f.close();
+
+		QString txt = dir.filePath("out.txt");
+		QVERIFY2(w.ExportFile(txt, subbl::ExportFormat::Txt, {}, "Unicode (UTF-8)", &qerr), qPrintable(qerr));
+		QVERIFY(subbl::ExportBytes(w.document(), subbl::ExportFormat::Txt, {}, "Unicode (UTF-8)", bytes, err));
+		QFile g(txt);
+		QVERIFY(g.open(QIODevice::ReadOnly));
+		QCOMPARE(g.readAll(), QByteArray::fromStdString(bytes));
+		QVERIFY(!w.document().IsModified());
 	}
 
 	void firstImagesAskEmbedOrLink() {

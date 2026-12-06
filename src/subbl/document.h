@@ -54,6 +54,8 @@ public:
 	std::optional<std::string> SaveProject(std::string &error);
 
 	AssFile const& Ass() const { return *ass_; }
+	/// What the ASS reader kept besides the model (needed to write the script back unchanged).
+	Preserved const& Keep() const { return keep_; }
 	/// Mutable access for edits. Call Commit() afterwards, or the change is not undoable and not announced.
 	AssFile &Edit();
 	Project &Proj() { return project_; }

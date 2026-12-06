@@ -2,6 +2,7 @@
 #include "subbl/bubble.h"
 #include "subbl/ass_io.h"
 #include "subbl/document.h"
+#include "subbl/export.h"
 #include "subbl/json.h"
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
@@ -737,6 +738,64 @@ static void TestPageRenderer() {
 	CHECK(renderer.Render({0, 0}, 0).images.empty());
 }
 
+static void TestExport() {
+	using namespace subbl;
+	Document d;
+	std::string err;
+	CHECK(d.OpenScript(std::string(kHeader) +
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 2,{\\an5}Second\\Nline\n"
+		"Dialogue: 1,0:00:01.00,0:00:02.00,Ghost,,0,0,0,text 1,First \xC3\xA9\n", err));
+#ifdef _WIN32
+	const std::string nl = "\r\n";
+#else
+	const std::string nl = "\n";
+#endif
+	auto with_newlines = [&](std::string t) {
+		std::string o;
+		for (char c : t) { if (c == '\n') o += nl; else if (c != '\r') o += c; }
+		return o;
+	};
+	const std::string bom = "\xEF\xBB\xBF";
+	std::string out;
+
+	// Filters and encodings
+	auto filters = ExportFilters();
+	CHECK_EQ(filters.size(), (size_t)2);
+	CHECK(filters[1].name == "Fix Styles" && filters[1].available && filters[1].priority == -5000);
+	CHECK(!filters[0].available);
+	auto encodings = ExportEncodings();
+	CHECK(std::find(encodings.begin(), encodings.end(), std::string(kDefaultExportEncoding)) != encodings.end());
+
+	// ASS without filters = the script text, UTF-8 BOM
+	CHECK(ExportBytes(d, ExportFormat::Ass, {}, kDefaultExportEncoding, out, err));
+	CHECK_EQ(out, bom + with_newlines(d.ScriptText()));
+	CHECK(out.find("Ghost") != std::string::npos);
+
+	// Fix Styles replaces the unknown style; the document itself is not changed
+	CHECK(ExportBytes(d, ExportFormat::Ass, {"Fix Styles"}, kDefaultExportEncoding, out, err));
+	CHECK(out.find("Ghost") == std::string::npos);
+	CHECK(out.find(",Default,,0,0,0,text 1,First") != std::string::npos);
+	CHECK(d.ScriptText().find("Ghost") != std::string::npos);
+	CHECK(!d.IsModified());
+
+	// TXT: bubble text only, no filters
+	CHECK(ExportBytes(d, ExportFormat::Txt, {"Fix Styles"}, kDefaultExportEncoding, out, err));
+	CHECK_EQ(out, bom + with_newlines(ExportText(d.Ass())));
+	CHECK_EQ(out, bom + with_newlines("First \xC3\xA9\n\nSecond line\n"));
+
+	// Another encoding: Latin-1 has no BOM, the accent is one byte
+	bool latin = false;
+	for (auto const& e : encodings) if (e == "Western European (Windows-1252)") latin = true;
+	if (latin) {
+		CHECK(ExportBytes(d, ExportFormat::Txt, {}, "Western European (Windows-1252)", out, err));
+		CHECK_EQ(out, with_newlines("First \xE9\n\nSecond line\n"));
+	}
+	// UTF-16LE: BOM converted (FF FE), text two bytes per character
+	CHECK(ExportBytes(d, ExportFormat::Txt, {}, "Unicode (UTF-16LE)", out, err));
+	CHECK(out.size() > 4 && (unsigned char)out[0] == 0xFF && (unsigned char)out[1] == 0xFE);
+	CHECK_EQ(out.size() % 2, (size_t)0);
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -744,6 +803,7 @@ int main() {
 	TestNumbering();
 	TestLayout();
 	TestTxt();
+	TestExport();
 	TestAssIo();
 	TestDocument();
 	TestUndoSelection();
