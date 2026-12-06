@@ -714,6 +714,16 @@ void MainWindow::ResetContentZoom() {
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
 	if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
+	ApplyScreenHeight();   // the pane height the person may have dragged goes back to the option
+}
+
+void MainWindow::ApplyScreenHeight() {
+	const int all = right_split_->height();
+	if (all <= 0) return;
+	const int wanted = QSettings().value("screen/default_height", OptionsDialog::kDefaultScreenHeight).toInt();
+	const int chrome_h = top_split_->height() - screen_->height();
+	const int top = std::max(150, std::min(wanted + chrome_h, all - 120));   // the grid keeps some room
+	right_split_->setSizes({top, all - top});
 }
 
 void MainWindow::ApplyDefaultZoom() {
@@ -725,6 +735,7 @@ void MainWindow::ApplyDefaultZoom() {
 	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
 	const int room = top_split_->width() - 260 - chrome;
 	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, true, std::nullopt, false);
+	ApplyScreenHeight();
 }
 
 bool MainWindow::RemoveSelectedPages() {
@@ -1038,9 +1049,11 @@ void MainWindow::OpenOptions() {
 		const char *const keys[3] = {"screen/scroll_action", "screen/ctrl_scroll_action", "screen/shift_scroll_action"};
 		for (int i = 0; i < 3; ++i) dialog.SetWheelAction(i, settings.value(keys[i], OptionsDialog::kDefaultWheel[i]).toInt());
 	}
+	dialog.SetScreenHeight(QSettings().value("screen/default_height", OptionsDialog::kDefaultScreenHeight).toInt());
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
+		QSettings().setValue("screen/default_height", dialog.ScreenHeight());
 		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());

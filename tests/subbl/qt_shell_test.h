@@ -14,6 +14,7 @@
 #include "../../src/subbl_qt/options_dialog.h"
 #include <QCheckBox>
 #include <QScopeGuard>
+#include <QSplitter>
 #include <QIcon>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -228,6 +229,57 @@ private Q_SLOTS:
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
 		// Like Aegisub the pane may take the whole width
 		QVERIFY(w.findChild<QWidget *>("editPanel")->width() < 50);
+	}
+
+	void resetScreenPanRestoresHeightAndPosition() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QSettings().setValue("screen/default_height", 250);
+		auto restore = qScopeGuard([] { QSettings().remove("screen/default_height"); });
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
+		QApplication::processEvents();
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);   // images open at the option's height
+		// drag the pane taller with the splitter, then Reset Screen Pan
+		auto *split = w.findChild<QSplitter *>();
+		Q_UNUSED(split);
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		QSettings().setValue("screen/default_height", 350);
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(qAbs(w.screen()->height() - 350) <= 3);
+	}
+
+	void pictureCanBeDraggedFreelyAndResetCentresIt() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
+		QWidget *vp = w.screen()->viewport();
+		const int centred = w.screen()->PageRect(0).center().x();
+		// a middle-button drag may take the picture far to the right, until a tenth of the pane still shows it
+		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50, 50));
+		QTest::mouseMove(vp, QPoint(50 + vp->width() * 2, 50));
+		QTest::mouseRelease(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50 + vp->width() * 2, 50));
+		const QRect moved = w.screen()->PageRect(0);
+		QVERIFY(moved.left() > vp->width() / 2);
+		QVERIFY(moved.left() < vp->width());
+		// and above the first page (black space)
+		QTest::mousePress(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50, 50));
+		QTest::mouseMove(vp, QPoint(50, 50 + vp->height() / 2));
+		QTest::mouseRelease(vp, Qt::MiddleButton, Qt::NoModifier, QPoint(50, 50 + vp->height() / 2));
+		QVERIFY(w.screen()->PageRect(0).top() > 0);
+		w.actionByName("screen/reset_pan")->trigger();
+		QCOMPARE(w.screen()->PageRect(0).center().x(), centred);
+		QCOMPARE(w.screen()->PageRect(0).top(), 0);
 	}
 
 	void wheelActionsFollowTheOptions() {
@@ -781,6 +833,7 @@ private Q_SLOTS:
 		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
 		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
 		QCOMPARE(d.WheelAction(2), 4);   // Shift pans, as in Aegisub
+		QCOMPARE(d.ScreenHeight(), 500);   // default screen height
 		d.SetWheelAction(0, 0);
 		QCOMPARE(d.WheelAction(0), 0);
 		QCOMPARE(d.defaultZoomBox()->itemText(7), QString("100%"));

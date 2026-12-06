@@ -59,9 +59,13 @@ void ScreenWidget::Relayout() {
 
 	const bool was = programmatic_;
 	programmatic_ = true;
-	verticalScrollBar()->setRange(0, int(std::max<long long>(0, total_height_ - viewport()->height())));
+	// Like Aegisub's video pan the picture can be dragged freely: it may leave the pane until a tenth of the pane
+	// still shows it (Aegisub limits the pan to half the picture plus 40% of the pane).
+	const long long vh = viewport()->height();
+	verticalScrollBar()->setRange(int(-(vh * 9 / 10)), int(std::max<long long>(0, total_height_ - vh / 10)));
 	verticalScrollBar()->setPageStep(viewport()->height());
-	horizontalScrollBar()->setRange(0, std::max(0, ContentWidth() - viewport()->width()));
+	const int limit = ContentWidth() / 2 + int(viewport()->width() * 0.4);
+	horizontalScrollBar()->setRange(-limit, limit);   // 0 = centred
 	horizontalScrollBar()->setPageStep(viewport()->width());
 	programmatic_ = was;
 	viewport()->update();
@@ -87,13 +91,14 @@ void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
 	QPoint at = anchor.value_or(QPoint(viewport()->width() / 2, 0));
 	const double old = scale_;
 	const double doc_y = (verticalScrollBar()->value() + at.y()) / old;
-	const double doc_x = (horizontalScrollBar()->value() + at.x()) / old;
+	// x measured from the centre of the pages (the centre sits at viewport/2 - horizontal value)
+	const double doc_x = (at.x() - (viewport()->width() / 2.0 - horizontalScrollBar()->value())) / old;
 	scale_ = scale;
 	Relayout();
 	const bool was = programmatic_;
 	programmatic_ = true;
 	verticalScrollBar()->setValue(int(std::llround(doc_y * scale_ - at.y())));
-	horizontalScrollBar()->setValue(int(std::llround(doc_x * scale_ - at.x())));
+	horizontalScrollBar()->setValue(int(std::llround(viewport()->width() / 2.0 - (at.x() - doc_x * scale_))));
 	programmatic_ = was;
 	OnScrolled();
 	if (on_scale_changed) on_scale_changed(scale_);
@@ -117,7 +122,7 @@ void ScreenWidget::ScrollToPage(size_t index) {
 	current_page_ = index;
 	const bool was = programmatic_;
 	programmatic_ = true;
-	verticalScrollBar()->setValue(int(std::min<long long>(offsets_[index], verticalScrollBar()->maximum())));
+	verticalScrollBar()->setValue(int(std::min<long long>(offsets_[index], VerticalMax())));
 	programmatic_ = was;
 	viewport()->update();
 }
@@ -140,8 +145,8 @@ QRect ScreenWidget::PageRect(size_t index) const {
 	const int w = int(std::llround(double(sizes_[index].width) * scale_));
 	const int h = int(std::llround(double(sizes_[index].height) * scale_));
 	const long long content = ContentWidth();
-	long long x = content <= viewport()->width() ? (viewport()->width() - w) / 2
-	                                            : (content - w) / 2 - horizontalScrollBar()->value();
+	(void)content;
+	const long long x = (viewport()->width() - w) / 2 - horizontalScrollBar()->value();   // pages are centred, 0 = centred
 	return QRect(int(x), int(offsets_[index] - verticalScrollBar()->value()), w, h);
 }
 
@@ -172,7 +177,7 @@ std::vector<ScreenWidget::OverlayImage> const& ScreenWidget::OverlayOf(size_t pa
 
 void ScreenWidget::paintEvent(QPaintEvent *) {
 	QPainter p(viewport());
-	p.fillRect(viewport()->rect(), QColor(60, 60, 60));
+	p.fillRect(viewport()->rect(), Qt::black);   // like Aegisub behind the video
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	if (sizes_.empty()) {
 		p.setPen(QColor(180, 180, 180));
@@ -198,6 +203,10 @@ void ScreenWidget::resizeEvent(QResizeEvent *event) {
 	const size_t page = current_page_;
 	Recompute();
 	ScrollToPage(page);
+}
+
+int ScreenWidget::VerticalMax() const {
+	return int(std::max<long long>(0, total_height_ - viewport()->height()));
 }
 
 void ScreenWidget::SetWheelActions(int plain, int ctrl, int shift) {
@@ -243,7 +252,11 @@ void ScreenWidget::wheelEvent(QWheelEvent *event) {
 		int delta = 0;
 		if (!event->pixelDelta().isNull()) delta = event->pixelDelta().y();
 		else delta = int(std::lround(event->angleDelta().y() / 120.0 * scroll_step_));
-		if (delta != 0) bar->setValue(bar->value() - delta);
+		if (delta != 0) {
+			// wheel scrolling stays inside the pages; only dragging goes beyond
+			const int v = bar->value();
+			bar->setValue(std::clamp(v - delta, std::min(0, v), std::max(VerticalMax(), v)));
+		}
 		break;
 	}
 	default:

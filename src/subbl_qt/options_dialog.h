@@ -20,12 +20,17 @@ public:
 	void SetWheelAction(int which, int action);
 	int WheelAction(int which) const;
 	QComboBox *wheelBox(int which) const { return wheel_[which]; }
+	/// Height of the screen pane in pixels: used when images are opened and by Reset Screen Pan.
+	void SetScreenHeight(int pixels);
+	int ScreenHeight() const;
+	QSpinBox *screenHeightSpin() const { return height_; }
 	QCheckBox *softBreakBox() const { return soft_; }
 	int ScrollStep() const;
 	QSpinBox *scrollSpin() const { return scroll_; }
 
 	static constexpr int kDefaultScrollStep = 240;
 	static constexpr int kDefaultZoomIndex = 3;
+	static constexpr int kDefaultScreenHeight = 500;
 	// defaults: plain wheel scrolls the pages (Subbl), Ctrl zooms, Shift pans (as in Aegisub)
 	static constexpr int kDefaultWheel[3] = {7, 2, 4};
 
@@ -34,6 +39,7 @@ private:
 	QCheckBox *soft_ = nullptr;
 	QComboBox *zoom_ = nullptr;
 	QComboBox *wheel_[3] = {nullptr, nullptr, nullptr};
+	QSpinBox *height_ = nullptr;
 };
 
 }

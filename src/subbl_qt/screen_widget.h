@@ -45,6 +45,7 @@ public:
 	/// 2 zooms, 3 reversed, 4 pans, 5 pans (X/Y swapped), 6 does nothing, 7 (Subbl) scrolls the pages.
 	enum WheelAction { ResizeBox, ResizeBoxReversed, Zoom, ZoomReversed, Pan, PanSwapped, Nothing, Scroll };
 	void SetWheelActions(int plain, int ctrl, int shift);
+	int VerticalMax() const;   ///< last scroll position that still shows pages (dragging may go beyond it)
 	/// Resize-the-box actions: signed number of wheel notches (the main window steps the window zoom).
 	std::function<void(int)> on_resize_wheel;
 

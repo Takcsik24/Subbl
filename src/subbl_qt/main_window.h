@@ -93,6 +93,7 @@ private:
 	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
 	void ZoomContent(int steps, QPoint anchor);
 	void ResetContentZoom();
+	void ApplyScreenHeight();   ///< the height of the screen pane from the options
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();

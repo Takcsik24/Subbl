@@ -61,6 +61,14 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	for (int i = 1; i <= 24; ++i) zoom_->addItem(QString::number(i * 12.5, 'g', 4) + "%");
 	zoom_->setCurrentIndex(kDefaultZoomIndex);
 	screen_form->addRow(T("Default Zoom"), zoom_);
+	height_ = new QSpinBox;
+	height_->setObjectName("defaultScreenHeight");
+	height_->setRange(100, 10000);
+	height_->setSingleStep(10);
+	height_->setSuffix(" px");
+	height_->setValue(kDefaultScreenHeight);
+	height_->setToolTip(T("Height of the screen when images are opened and after Reset Screen Pan"));
+	screen_form->addRow(T("Default screen height"), height_);
 
 	auto *stack = new QStackedWidget;
 	stack->addWidget(interface_page);
@@ -86,6 +94,8 @@ void OptionsDialog::SetWheelAction(int which, int action) {
 	const int i = wheel_[which]->findData(action);
 	if (i >= 0) wheel_[which]->setCurrentIndex(i);
 }
+void OptionsDialog::SetScreenHeight(int pixels) { height_->setValue(pixels); }
+int OptionsDialog::ScreenHeight() const { return height_->value(); }
 int OptionsDialog::WheelAction(int which) const { return wheel_[which]->currentData().toInt(); }
 void OptionsDialog::SetDefaultZoomIndex(int index) { zoom_->setCurrentIndex(std::clamp(index, 0, zoom_->count() - 1)); }
 int OptionsDialog::DefaultZoomIndex() const { return zoom_->currentIndex(); }
