@@ -209,6 +209,26 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(1)->Text.get()), QString("World\\N"));
 	}
 
+	void windowZoomResizesPaneAndSqueezesTheEditBox() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1900, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 400)));
+		const int before = w.screen()->width();
+		const int edit_before = w.editBox()->width();
+		w.actionByName("screen/zoom/200")->trigger();   // like Aegisub Set Zoom: the pane follows the picture
+		QVERIFY(w.screen()->width() > before + 200);
+		QVERIFY(w.editBox()->width() < edit_before);
+		w.zoomBox()->setEditText("1000%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		// The edit box is squeezed but never lost
+		QVERIFY(w.findChild<QWidget *>("editPanel")->width() >= 90);
+		QVERIFY(w.screen()->width() > before + 200);
+	}
+
 	void enterOnTheLastLineCreatesALine() {
 		QTemporaryDir dir;
 		MainWindow w;
