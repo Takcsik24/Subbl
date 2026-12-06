@@ -428,7 +428,7 @@ static void TestDocumentPages() {
 	d.SetPageSpacing(40);
 	CHECK_EQ(d.PageSpacing(), 40);
 	d.Undo();
-	CHECK_EQ(d.PageSpacing(), 0);
+	CHECK_EQ(d.PageSpacing(), 20);   // the default
 	d.Redo();
 	auto with_spacing = d.SaveProject(err);
 	Document sp;

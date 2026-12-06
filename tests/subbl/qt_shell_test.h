@@ -772,8 +772,10 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 3)));
 		auto gap = [&] { return w.screen()->PageRect(1).top() - w.screen()->PageRect(0).bottom() - 1; };
-		QVERIFY(qAbs(gap()) <= 1);
+		QCOMPARE(w.document().PageSpacing(), 20);   // the default is 20 px
+		QCOMPARE(w.spacingSpin()->value(), 20);
 		w.screen()->SetScale(1.0);
+		QVERIFY(qAbs(gap() - 20) <= 1);
 		w.spacingSpin()->setValue(50);
 		QCOMPARE(w.document().PageSpacing(), 50);
 		QCOMPARE(w.screen()->PageSpacing(), 50);
@@ -786,8 +788,8 @@ private Q_SLOTS:
 		QCOMPARE(w2.spacingSpin()->value(), 50);
 		QCOMPARE(w2.screen()->PageSpacing(), 50);
 		w.actionByName("edit/undo")->trigger();
-		QCOMPARE(w.spacingSpin()->value(), 0);
-		QCOMPARE(w.screen()->PageSpacing(), 0);
+		QCOMPARE(w.spacingSpin()->value(), 20);
+		QCOMPARE(w.screen()->PageSpacing(), 20);
 	}
 
 	void tallPagesGetReadableThumbnails() {

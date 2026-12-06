@@ -33,7 +33,7 @@ struct Document::State {
 	std::unique_ptr<AssFile> ass;
 	std::vector<PageInfo> pages;
 	std::vector<Chapter> chapters;
-	int page_spacing = 0;
+	int page_spacing = 20;
 	bool link_images = false;
 	std::vector<int> selection;
 	int active_row = -1;
