@@ -1,6 +1,7 @@
 #include "main_window.h"
 
 #include "ass_dialogue.h"
+#include "ass_file.h"
 #include "document_model.h"
 #include "edit_box.h"
 #include "export_dialog.h"
