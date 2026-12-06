@@ -45,6 +45,7 @@
 #include <QTableView>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <QTimer>
 #include <QWheelEvent>
 #include <cmath>
 
@@ -373,6 +374,7 @@ void MainWindow::BuildCentral() {
 	top_split_->setStretchFactor(1, 1);
 	top_split_->setChildrenCollapsible(false);
 	top_split_->setCollapsible(1, true);
+	connect(top_split_, &QSplitter::splitterMoved, this, [this] { QTimer::singleShot(0, this, [this] { KeepAspectRatio(true); }); });
 
 	right_split_ = new QSplitter(Qt::Vertical);
 	right_split_->addWidget(top_split_);
@@ -380,6 +382,7 @@ void MainWindow::BuildCentral() {
 	right_split_->setStretchFactor(0, 4);
 	right_split_->setStretchFactor(1, 2);
 	right_split_->setCollapsible(1, true);
+	connect(right_split_, &QSplitter::splitterMoved, this, [this] { QTimer::singleShot(0, this, [this] { KeepAspectRatio(false); }); });
 
 	main_split_ = new QSplitter(Qt::Horizontal);
 	main_split_->addWidget(pages_);
@@ -683,23 +686,60 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 		QSignalBlocker block(zoom_box_);
 		zoom_box_->setEditText(ZoomText(window_scale_));
 	}
-	if (!resize_pane || top_split_->width() <= 0) return;
-	// Like Aegisub's window zoom: the screen pane takes the size of the picture at this zoom.
+	if (!resize_pane) return;
+	pane_zoom_ = window_scale_;
+	ApplyPaneSize(pane_zoom_, squeeze);
+}
+
+QSize MainWindow::ConfiguredScreenSize() const {
+	QSettings settings;
+	return {std::max(100, settings.value("screen/width", OptionsDialog::kDefaultScreenWidth).toInt()),
+	        std::max(100, settings.value("screen/height", OptionsDialog::kDefaultScreenHeight).toInt())};
+}
+
+int MainWindow::ApplyPaneSize(double zoom, bool squeeze) {
+	// The Screen width and Screen height options are the pane at 50% zoom (Aegisub's pane is the video size times
+	// the zoom): the pane scales with the zoom and keeps their aspect ratio.
+	const QSize base = ConfiguredScreenSize();
+	return ApplyPaneSizePx(base.width() * zoom / 0.5, base.height() * zoom / 0.5, squeeze);
+}
+
+int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	const int total = top_split_->width();
-	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
-	const int wanted = int(screen_->ContentWidth() / content_zoom_) + chrome;
+	const int all = right_split_->height();
+	if (total <= 0 || all <= 0) return int(w);
+	// the room around the screen widget inside its block (visual tools, scroll bar, seek bar)
+	QWidget *block = top_split_->widget(0);
+	if (block->layout()) block->layout()->activate();
+	const int chrome_w = std::max(0, block->width() - screen_->width());
+	const int chrome_h = std::max(0, top_split_->height() - screen_->height());
 	const int edit_min = squeeze ? 0 : 260;
-	const int width = std::max(200, std::min(wanted, total - edit_min));
-	top_split_->setSizes({width, total - width});
-	// Also like Aegisub: the pane gets the height of the picture (here the current page) and the grid gives way.
-	if (screen_->PageCount() && right_split_->height() > 0) {
-		const int all = right_split_->height();
-		const int grid_min = squeeze ? 0 : 120;
-		const int chrome_h = top_split_->height() - screen_->height();
-		const int page_h = int(screen_->PageRect(screen_->CurrentPage()).height() / content_zoom_);
-		const int top = std::max(squeeze ? 0 : 150, std::min(page_h + chrome_h, all - grid_min));
-		right_split_->setSizes({top, all - top});
-	}
+	const int grid_min = squeeze ? 0 : 120;
+	// Too big for the window: smaller, but with the same aspect ratio.
+	const double fit = std::min({1.0, std::max(50.0, double(total - edit_min - chrome_w)) / w,
+	                             std::max(50.0, double(all - grid_min - chrome_h)) / h});
+	w *= fit;
+	h *= fit;
+	const int left = std::min(total, int(std::lround(w)) + chrome_w);
+	const int top = std::min(all, int(std::lround(h)) + chrome_h);
+	top_split_->setSizes({left, total - left});
+	right_split_->setSizes({top, all - top});
+	return int(std::lround(w));
+}
+
+void MainWindow::KeepAspectRatio(bool from_width) {
+	// The person dragged a splitter: the other side of the pane follows so the aspect ratio stays.
+	if (adjusting_pane_ || screen_->PageCount() == 0) return;
+	adjusting_pane_ = true;
+	QWidget *block = top_split_->widget(0);
+	if (block->layout()) block->layout()->activate();
+	const QSize base = ConfiguredScreenSize();
+	const double ratio = double(base.width()) / base.height();
+	double w = screen_->width(), h = screen_->height();
+	if (from_width) h = w / ratio;
+	else w = h * ratio;
+	ApplyPaneSizePx(w, h, true);
+	adjusting_pane_ = false;
 }
 
 void MainWindow::ZoomContent(int steps, QPoint anchor) {
@@ -710,32 +750,29 @@ void MainWindow::ZoomContent(int steps, QPoint anchor) {
 
 void MainWindow::ResetContentZoom() {
 	// Aegisub video/reset_pan: content zoom back to 1 and the picture back to its place; window zoom stays.
+	// Subbl also puts the splitters back: the screen gets the size from the options, with their aspect ratio.
 	content_zoom_ = 1.0;
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
+	pane_zoom_ = window_scale_;
+	ApplyPaneSize(pane_zoom_, window_scale_ > DefaultZoom());
 	if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
-	ApplyScreenHeight();   // the pane height the person may have dragged goes back to the option
 }
 
-void MainWindow::ApplyScreenHeight() {
-	const int all = right_split_->height();
-	if (all <= 0) return;
-	const int wanted = QSettings().value("screen/default_height", OptionsDialog::kDefaultScreenHeight).toInt();
-	const int chrome_h = top_split_->height() - screen_->height();
-	const int top = std::max(150, std::min(wanted + chrome_h, all - 120));   // the grid keeps some room
-	right_split_->setSizes({top, all - top});
+double MainWindow::DefaultZoom() const {
+	return (QSettings().value("interface/default_zoom", kDefaultZoomIndex).toInt() + 1) * 0.125;
 }
 
 void MainWindow::ApplyDefaultZoom() {
 	content_zoom_ = 1.0;
 	// Aegisub's "Default Zoom" option (here 50% unless changed in Options), or smaller when the picture is
-	// wider than the room beside the edit box.
+	// wider than the screen. The screen itself gets the size from the options.
 	if (screen_->PageCount() == 0) return;
-	const double wanted = (QSettings().value("interface/default_zoom", kDefaultZoomIndex).toInt() + 1) * 0.125;
-	const int chrome = visual_tools_->width() + screen_->verticalScrollBar()->width() + 4;
-	const int room = top_split_->width() - 260 - chrome;
-	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, true, std::nullopt, false);
-	ApplyScreenHeight();
+	const double wanted = DefaultZoom();
+	pane_zoom_ = wanted;
+	const int pane_w = ApplyPaneSize(wanted, false);
+	const int room = pane_w - screen_->verticalScrollBar()->sizeHint().width();
+	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, false);
 }
 
 bool MainWindow::RemoveSelectedPages() {
@@ -1049,11 +1086,12 @@ void MainWindow::OpenOptions() {
 		const char *const keys[3] = {"screen/scroll_action", "screen/ctrl_scroll_action", "screen/shift_scroll_action"};
 		for (int i = 0; i < 3; ++i) dialog.SetWheelAction(i, settings.value(keys[i], OptionsDialog::kDefaultWheel[i]).toInt());
 	}
-	dialog.SetScreenHeight(QSettings().value("screen/default_height", OptionsDialog::kDefaultScreenHeight).toInt());
+	dialog.SetScreenSize(ConfiguredScreenSize().width(), ConfiguredScreenSize().height());
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
-		QSettings().setValue("screen/default_height", dialog.ScreenHeight());
+		QSettings().setValue("screen/width", dialog.ScreenWidth());
+		QSettings().setValue("screen/height", dialog.ScreenHeight());
 		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());

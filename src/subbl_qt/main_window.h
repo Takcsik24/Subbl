@@ -93,7 +93,11 @@ private:
 	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
 	void ZoomContent(int steps, QPoint anchor);
 	void ResetContentZoom();
-	void ApplyScreenHeight();   ///< the height of the screen pane from the options
+	QSize ConfiguredScreenSize() const;   ///< Screen width and height options (pixels at 50% zoom)
+	double DefaultZoom() const;
+	int ApplyPaneSize(double zoom, bool squeeze);   ///< pane from the options scaled by the zoom; returns its width
+	int ApplyPaneSizePx(double w, double h, bool squeeze);
+	void KeepAspectRatio(bool from_width);
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();
@@ -126,6 +130,8 @@ private:
 	QStringList last_sources_;   ///< embedded names of the pages shown last time
 	EditBox *edit_box_ = nullptr;
 	double window_scale_ = 1.0;    ///< what the zoom drop-down shows (12.5%..1000%)
+	double pane_zoom_ = 0.5;       ///< the zoom the pane size was computed for
+	bool adjusting_pane_ = false;
 	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;

@@ -219,40 +219,64 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 400)));
-		w.actionByName("screen/zoom/50")->trigger();
+		w.zoomBox()->setEditText("12.5%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
 		const int before = w.screen()->width();
 		const int edit_before = w.editBox()->width();
-		w.actionByName("screen/zoom/200")->trigger();   // like Aegisub Set Zoom: the pane follows the picture
+		w.actionByName("screen/zoom/100")->trigger();   // like Aegisub Set Zoom: the pane follows the zoom
+		QApplication::processEvents();
 		QVERIFY(w.screen()->width() > before);
 		QVERIFY(w.editBox()->width() < edit_before);
+		// the pane keeps the aspect ratio of the Screen width and Screen height options (960:540)
+		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06);
 		w.zoomBox()->setEditText("1000%");
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
-		// Like Aegisub the pane may take the whole width
-		QVERIFY(w.findChild<QWidget *>("editPanel")->width() < 50);
+		QApplication::processEvents();
+		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06);
 	}
 
-	void resetScreenPanRestoresHeightAndPosition() {
+	void screenSizeOptionsAndResetScreenPan() {
 		QTemporaryDir dir;
 		MainWindow w;
-		w.resize(1500, 900);
+		w.resize(1900, 1000);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
-		QSettings().setValue("screen/default_height", 250);
-		auto restore = qScopeGuard([] { QSettings().remove("screen/default_height"); });
+		QSettings().setValue("screen/width", 400);
+		QSettings().setValue("screen/height", 250);
+		auto restore = qScopeGuard([] {
+			QSettings().remove("screen/width");
+			QSettings().remove("screen/height");
+		});
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
 		QApplication::processEvents();
-		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);   // images open at the option's height
-		// drag the pane taller with the splitter, then Reset Screen Pan
-		auto *split = w.findChild<QSplitter *>();
-		Q_UNUSED(split);
-		w.actionByName("screen/reset_pan")->trigger();
-		QApplication::processEvents();
+		// images open at the options' size at the 50% default zoom
+		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
 		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
-		QSettings().setValue("screen/default_height", 350);
+		// drag the horizontal splitter (screen against grid): the width follows, the aspect ratio stays
+		QSplitter *vertical = nullptr;
+		for (auto *s : w.findChildren<QSplitter *>())
+			if (s->orientation() == Qt::Vertical && s->count() == 2 && s->widget(1) == w.grid()) vertical = s;
+		QVERIFY(vertical);
+		const int all = vertical->height();
+		vertical->setSizes({all / 2, all - all / 2});
+		vertical->splitterMoved(all / 2, 1);
+		QApplication::processEvents();
+		QVERIFY(w.screen()->height() > 250 + 50);
+		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 400.0 / 250.0) < 0.05);
+		// Reset Screen Pan puts the size from the options back (both splitters)
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY(qAbs(w.screen()->height() - 350) <= 3);
+		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		// a changed option applies on the next reset, again with its own aspect ratio
+		QSettings().setValue("screen/width", 600);
+		QSettings().setValue("screen/height", 300);
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(qAbs(w.screen()->width() - 600) <= 3);
+		QVERIFY(qAbs(w.screen()->height() - 300) <= 3);
 	}
 
 	void pictureCanBeDraggedFreelyAndResetCentresIt() {
@@ -631,8 +655,6 @@ private Q_SLOTS:
 		QCOMPARE(w.screen()->Scale(), 0.5);
 		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));
 		w.actionByName("screen/zoom/100")->trigger();
-		// The pane is sized to the picture, so the edit box keeps its room.
-		QVERIFY(w.editBox()->width() >= 240);
 		QWidget *vp = w.screen()->viewport();
 		w.screen()->verticalScrollBar()->setValue(0);
 		QWheelEvent plain(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),
@@ -833,7 +855,15 @@ private Q_SLOTS:
 		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
 		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
 		QCOMPARE(d.WheelAction(2), 4);   // Shift pans, as in Aegisub
-		QCOMPARE(d.ScreenHeight(), 500);   // default screen height
+		QCOMPARE(d.ScreenWidth(), 960);    // Aegisub's 1920x1080 video at 50%
+		QCOMPARE(d.ScreenHeight(), 540);
+		d.screenWidthSpin()->setValue(1234);
+		d.screenHeightSpin()->setValue(777);
+		d.screenWidthReset()->click();     // each value has a reset button
+		QCOMPARE(d.ScreenWidth(), 960);
+		QCOMPARE(d.ScreenHeight(), 777);
+		d.screenHeightReset()->click();
+		QCOMPARE(d.ScreenHeight(), 540);
 		d.SetWheelAction(0, 0);
 		QCOMPARE(d.WheelAction(0), 0);
 		QCOMPARE(d.defaultZoomBox()->itemText(7), QString("100%"));

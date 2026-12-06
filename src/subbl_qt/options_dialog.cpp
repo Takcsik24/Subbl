@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <QCheckBox>
+#include <QPushButton>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -61,14 +62,26 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	for (int i = 1; i <= 24; ++i) zoom_->addItem(QString::number(i * 12.5, 'g', 4) + "%");
 	zoom_->setCurrentIndex(kDefaultZoomIndex);
 	screen_form->addRow(T("Default Zoom"), zoom_);
-	height_ = new QSpinBox;
-	height_->setObjectName("defaultScreenHeight");
-	height_->setRange(100, 10000);
-	height_->setSingleStep(10);
-	height_->setSuffix(" px");
-	height_->setValue(kDefaultScreenHeight);
-	height_->setToolTip(T("Height of the screen when images are opened and after Reset Screen Pan"));
-	screen_form->addRow(T("Default screen height"), height_);
+	// Screen width and height (pixels at 50% zoom) with a reset button each.
+	auto make_size = [&](QSpinBox *&spin, QPushButton *&reset, const char *name, int value, int default_value, QString const &label) {
+		spin = new QSpinBox;
+		spin->setObjectName(name);
+		spin->setRange(100, 20000);
+		spin->setSingleStep(10);
+		spin->setSuffix(" px");
+		spin->setValue(value);
+		spin->setToolTip(T("Size of the screen at 50% zoom. The screen keeps the aspect ratio of width and height."));
+		reset = new QPushButton(T("Reset"));
+		reset->setObjectName(QString(name) + "Reset");
+		QSpinBox *target = spin;
+		connect(reset, &QPushButton::clicked, this, [target, default_value] { target->setValue(default_value); });
+		auto *row = new QHBoxLayout;
+		row->addWidget(spin, 1);
+		row->addWidget(reset);
+		screen_form->addRow(label, row);
+	};
+	make_size(width_, width_reset_, "screenWidth", kDefaultScreenWidth, kDefaultScreenWidth, T("Screen width"));
+	make_size(height_, height_reset_, "screenHeight", kDefaultScreenHeight, kDefaultScreenHeight, T("Screen height"));
 
 	auto *stack = new QStackedWidget;
 	stack->addWidget(interface_page);
@@ -94,7 +107,11 @@ void OptionsDialog::SetWheelAction(int which, int action) {
 	const int i = wheel_[which]->findData(action);
 	if (i >= 0) wheel_[which]->setCurrentIndex(i);
 }
-void OptionsDialog::SetScreenHeight(int pixels) { height_->setValue(pixels); }
+void OptionsDialog::SetScreenSize(int width, int height) {
+	width_->setValue(width);
+	height_->setValue(height);
+}
+int OptionsDialog::ScreenWidth() const { return width_->value(); }
 int OptionsDialog::ScreenHeight() const { return height_->value(); }
 int OptionsDialog::WheelAction(int which) const { return wheel_[which]->currentData().toInt(); }
 void OptionsDialog::SetDefaultZoomIndex(int index) { zoom_->setCurrentIndex(std::clamp(index, 0, zoom_->count() - 1)); }
