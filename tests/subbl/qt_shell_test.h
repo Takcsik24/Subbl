@@ -677,7 +677,9 @@ private Q_SLOTS:
 		// The default zoom is 50%, as the Default Zoom option says.
 		QCOMPARE(w.screen()->Scale(), 0.5);
 		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));
+		QCOMPARE(w.zoomBox()->currentIndex(), 3);   // the selected item follows, so the wheel over the box steps from here
 		w.actionByName("screen/zoom/100")->trigger();
+		QCOMPARE(w.zoomBox()->currentIndex(), 7);
 		QWidget *vp = w.screen()->viewport();
 		w.screen()->verticalScrollBar()->setValue(0);
 		QWheelEvent plain(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), QPoint(0, 120),

@@ -93,6 +93,7 @@ private:
 	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
 	void ZoomContent(int steps, QPoint anchor);
 	void ResetContentZoom();
+	void ShowZoom();   ///< the drop-down shows the window zoom (text and selected item)
 	QSize ConfiguredScreenSize() const;   ///< Screen width and height options (pixels at 50% zoom)
 	double DefaultZoom() const;
 	int ApplyPaneSize(double zoom, bool squeeze);   ///< pane from the options scaled by the zoom; returns its width

@@ -483,10 +483,7 @@ void MainWindow::WireActions() {
 	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
 	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
-	screen_->on_scale_changed = [this](double) {
-		QSignalBlocker block(zoom_box_);
-		zoom_box_->setEditText(ZoomText(window_scale_));   // like Aegisub the box shows the window zoom only
-	};
+	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
 	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
 	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
 		QString text = zoom_box_->currentText();
@@ -495,8 +492,7 @@ void MainWindow::WireActions() {
 		double percent = text.trimmed().toDouble(&ok);
 		if (ok && percent > 0) ApplyScale(percent / 100.0, true);
 		else {
-			QSignalBlocker block(zoom_box_);
-			zoom_box_->setEditText(ZoomText(screen_->Scale()));
+			ShowZoom();
 		}
 	});
 	connect(pages_, &QListWidget::customContextMenuRequested, this, [this](QPoint pos) {
@@ -684,14 +680,22 @@ void MainWindow::UpdateLineControls() {
 	syncing_ = guard;
 }
 
+void MainWindow::ShowZoom() {
+	// The text and the selected item must agree, or the mouse wheel over the drop-down steps from a stale item.
+	QSignalBlocker block(zoom_box_);
+	const int index = int(std::lround(window_scale_ / 0.125)) - 1;
+	if (index >= 0 && index < zoom_box_->count() && std::abs(window_scale_ - (index + 1) * 0.125) < 1e-9) zoom_box_->setCurrentIndex(index);
+	else {
+		zoom_box_->setCurrentIndex(-1);
+		zoom_box_->setEditText(ZoomText(window_scale_));
+	}
+}
+
 void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor, bool squeeze) {
 	if (!std::isfinite(scale) || scale <= 0) return;
 	window_scale_ = std::clamp(scale, 0.125, 10.0);
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
-	{
-		QSignalBlocker block(zoom_box_);
-		zoom_box_->setEditText(ZoomText(window_scale_));
-	}
+	ShowZoom();
 	if (!resize_pane) return;
 	pane_zoom_ = window_scale_;
 	ApplyPaneSize(pane_zoom_, squeeze);
