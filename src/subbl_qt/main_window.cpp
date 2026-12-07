@@ -25,6 +25,7 @@
 #include <QStatusBar>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QShowEvent>
 #include <QSettings>
 #include <QDir>
 #include <QLineEdit>
@@ -1247,6 +1248,16 @@ void MainWindow::SaveDialog(bool force_ask) {
 	}
 	QString err;
 	if (!SaveFile(path, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not save the file:") + "\n" + err);
+}
+
+void MainWindow::showEvent(QShowEvent *event) {
+	QMainWindow::showEvent(event);
+	if (shown_before_) return;
+	shown_before_ = true;
+	// Before any image the screen already has the size of the Screen width / height options at the Default Zoom.
+	QTimer::singleShot(0, this, [this] {
+		if (screen_->PageCount() == 0) ApplyPaneSize(window_scale_, false);
+	});
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {

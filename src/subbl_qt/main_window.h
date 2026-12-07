@@ -120,6 +120,7 @@ private:
 	void SaveDialog(bool force_ask);
 	void ExportDialogRun();
 	void closeEvent(QCloseEvent *event) override;
+	void showEvent(QShowEvent *event) override;
 
 	subbl::Document doc_;
 	QString path_;
@@ -143,6 +144,7 @@ private:
 	double window_scale_ = 1.0;    ///< what the zoom drop-down shows (12.5%..1000%)
 	double pane_zoom_ = 0.5;       ///< the zoom the pane size was computed for
 	bool adjusting_pane_ = false;
+	bool shown_before_ = false;
 	bool fit_active_ = true;       ///< false after a manual Ctrl+wheel zoom, until Reset Screen Pan
 	bool fitting_ = false;
 	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan

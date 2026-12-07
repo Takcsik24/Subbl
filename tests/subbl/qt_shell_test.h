@@ -1053,6 +1053,24 @@ private Q_SLOTS:
 		QVERIFY(!w.actionByName("screen/zoom/200")->isChecked());
 	}
 
+	void emptyScreenStartsAtTheConfiguredSize() {
+		QSettings().setValue("screen/width", 400);
+		QSettings().setValue("screen/height", 250);
+		auto restore = qScopeGuard([] {
+			QSettings().remove("screen/width");
+			QSettings().remove("screen/height");
+		});
+		MainWindow w;
+		w.resize(1900, 1000);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QApplication::processEvents();
+		QApplication::processEvents();
+		// 50% default zoom: the options' size, before any image is added
+		QVERIFY2(qAbs(w.screen()->width() - 400) <= 3, qPrintable(QString::number(w.screen()->width())));
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+	}
+
 	void firstImagesAskEmbedOrLink() {
 		QTemporaryDir dir;
 		MainWindow w;
