@@ -948,7 +948,7 @@ static void TestStyles() {
 	CHECK_EQ(StyleNames(d), std::string("Default|Alt"));
 
 	// rename without touching the uses
-	AssStyle renamed = *d.Ass().GetStyle("Alt");
+	AssStyle renamed = *d.Edit().GetStyle("Alt");
 	renamed.name = "Other";
 	renamed.fontsize = 55;
 	CHECK(ApplyStyle(d, "Alt", renamed, false) == StyleApply::Ok);
@@ -992,7 +992,7 @@ static void TestStyles() {
 		d.Commit("style copy", DocumentChange::Kind::Styles);
 	}
 	CHECK_EQ(StyleNames(d), std::string("Default|ALT|Beta|Fresh"));   // the existing style takes the new name too
-	CHECK(d.Ass().GetStyle("alt")->fontsize == 77);
+	CHECK(d.Edit().GetStyle("alt")->fontsize == 77);
 
 	// read the styles of a script and of a project
 	auto styles = StylesOfFile(d.ScriptText(), false, err);
