@@ -1279,7 +1279,8 @@ private Q_SLOTS:
 		subbl::Document &doc = w.document();
 		auto names = [&] {
 			QStringList l;
-			for (auto const &s : doc.Ass().Styles) l << QString::fromStdString(s.name);
+			for (QString const &line : QString::fromStdString(doc.ScriptText()).split('\n'))
+				if (line.startsWith("Style: ")) l << line.mid(7).section(',', 0, 0);
 			return l;
 		};
 		auto items = [](QListWidget *list) {

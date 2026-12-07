@@ -2,6 +2,7 @@
 #pragma once
 #include <QColor>
 #include <QDialog>
+#include <QPushButton>
 #include <QStringList>
 #include <functional>
 
@@ -11,7 +12,6 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLineEdit;
-class QPushButton;
 class QSpinBox;
 class QButtonGroup;
 

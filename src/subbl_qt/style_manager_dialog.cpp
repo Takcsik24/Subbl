@@ -262,6 +262,10 @@ StyleManagerDialog::~StyleManagerDialog() {
 
 bool StyleManagerDialog::Confirm(QString const& title, QString const& text) { return confirm(title, text); }
 
+AssStyle *StyleManagerDialog::Find(std::string const& name) const {
+	return const_cast<AssFile &>(doc_.Ass()).GetStyle(name);
+}
+
 std::vector<int> StyleManagerDialog::Sel(QListWidget *list) const {
 	std::vector<int> rows;
 	for (auto *item : list->selectedItems()) rows.push_back(list->row(item));
@@ -383,7 +387,7 @@ void StyleManagerDialog::CatalogDelete() {
 void StyleManagerDialog::CopyToStorage() {
 	QStringList copied;
 	for (int row : Sel(current_list_)) {
-		AssStyle *src = doc_.Ass().GetStyle(current_names_.at(row));
+		AssStyle *src = Find(current_names_.at(row));
 		if (!src) continue;
 		if (AssStyle *existing = store_.GetStyle(src->name)) {
 			if (Confirm(T("Style name collision"), T("There is already a style with the name \"%1\" in the current storage. Overwrite?").arg(Q(src->name)))) {
@@ -405,7 +409,7 @@ void StyleManagerDialog::CopyToCurrent() {
 	std::vector<AssStyle> put;
 	for (int row : Sel(storage_list_)) {
 		AssStyle *src = store_[row];
-		if (doc_.Ass().GetStyle(src->name)) {
+		if (Find(src->name)) {
 			if (!Confirm(T("Style name collision"), T("There is already a style with the name \"%1\" in the current script. Overwrite?").arg(Q(src->name)))) continue;
 		}
 		put.push_back(*src);
@@ -459,16 +463,16 @@ void StyleManagerDialog::EditCurrent(bool existing, bool copy) {
 	auto sels = Sel(current_list_);
 	if (existing) {
 		if (sels.size() != 1) return;
-		AssStyle *src = doc_.Ass().GetStyle(current_names_.at(sels[0]));
+		AssStyle *src = Find(current_names_.at(sels[0]));
 		if (!src) return;
 		initial = *src;
 		original = initial.name;
-		if (copy) initial.name = UniqueName([this](std::string const& n) { return doc_.Ass().GetStyle(n) != nullptr; }, original);
+		if (copy) initial.name = UniqueName([this](std::string const& n) { return Find(n) != nullptr; }, original);
 	}
 	std::string current_name = copy ? std::string() : original;
 	std::string saved_name;
 	run_editor(initial, [&](AssStyle const& edited) {
-		if (AssStyle *same = doc_.Ass().GetStyle(edited.name)) {
+		if (AssStyle *same = Find(edited.name)) {
 			if (current_name.empty() || !(QString::compare(Q(same->name), Q(current_name), Qt::CaseInsensitive) == 0)) {
 				warn(T("Style name conflict"), T("There is already a style with this name. Please choose another name."));
 				return false;
@@ -530,7 +534,7 @@ void StyleManagerDialog::CurrentImport() {
 	if (picked.isEmpty()) return;
 	std::vector<AssStyle> put;
 	for (auto const& name : picked) {
-		if (doc_.Ass().GetStyle(S(name)) &&
+		if (Find(S(name)) &&
 		    !Confirm(T("Style name collision"), T("There is already a style with the name \"%1\" in the current script. Overwrite?").arg(name)))
 			continue;
 		for (auto const& s : styles) if (Q(s.name) == name) { put.push_back(s); break; }
@@ -593,7 +597,7 @@ void StyleManagerDialog::ClipboardCopy(bool storage) {
 	QListWidget *list = storage ? static_cast<QListWidget *>(storage_list_) : current_list_;
 	QStringList lines;
 	for (int row : Sel(list)) {
-		AssStyle *s = storage ? store_[row] : doc_.Ass().GetStyle(current_names_.at(row));
+		AssStyle *s = storage ? store_[row] : Find(current_names_.at(row));
 		if (!s) continue;
 		s->UpdateData();
 		lines << Q(s->GetEntryData());
@@ -611,7 +615,7 @@ void StyleManagerDialog::ClipboardPaste(bool storage) {
 		try {
 			AssStyle s(S(line));
 			s.name = UniqueName([&](std::string const& n) {
-				if (storage ? store_.GetStyle(n) != nullptr : doc_.Ass().GetStyle(n) != nullptr) return true;
+				if (storage ? store_.GetStyle(n) != nullptr : Find(n) != nullptr) return true;
 				for (auto const& p : parsed) if (p.name == n) return true;
 				return false;
 			}, s.name);

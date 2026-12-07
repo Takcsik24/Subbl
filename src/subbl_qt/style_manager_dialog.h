@@ -77,6 +77,7 @@ private:
 	void UpdateButtons();
 	void EditStorage(bool existing, bool copy);
 	void EditCurrent(bool existing, bool copy);
+	AssStyle *Find(std::string const& name) const;
 	std::vector<int> Sel(QListWidget *list) const;
 	void Select(QListWidget *list, QStringList const& names);
 	bool Confirm(QString const& title, QString const& text);
