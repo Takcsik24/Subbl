@@ -1557,12 +1557,18 @@ private Q_SLOTS:
 		subbl_qt::StyleManagerDialog m(doc, QStringList{"Arial"});
 		m.warn = [](QString const &, QString const &) {};
 		m.CurrentNew();   // the real editor, shown modeless
-		auto *editor = m.findChild<subbl_qt::StyleEditorDialog *>();
+		auto editors = [&] {
+			QList<subbl_qt::StyleEditorDialog *> l;
+			for (auto *c : m.findChildren<QDialog *>())
+				if (auto *e = dynamic_cast<subbl_qt::StyleEditorDialog *>(c)) l << e;
+			return l;
+		};
+		auto *editor = editors().value(0);
 		QVERIFY(editor != nullptr);
 		QVERIFY(!editor->isModal());
 		QVERIFY(editor->isVisible());
 		m.StorageNew();                       // a second editor next to it
-		QCOMPARE(m.findChildren<subbl_qt::StyleEditorDialog *>().size(), 2);
+		QCOMPARE(editors().size(), 2);
 		editor->nameEdit()->setText("Modeless");
 		editor->applyButton()->click();       // Apply keeps the editor open
 		QVERIFY(editor->isVisible());
