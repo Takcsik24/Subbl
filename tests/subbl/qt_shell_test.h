@@ -1002,6 +1002,30 @@ private Q_SLOTS:
 		QVERIFY(fits());
 	}
 
+	void zoomDropDownWheelStepsFromTheRealZoom() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 400)));
+		w.zoomBox()->setEditText("35.5%");   // a zoom that is not on the 12.5% grid, no item selected
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		QCOMPARE(w.zoomBox()->currentIndex(), -1);
+		auto wheel = [&](int dy) {
+			QWheelEvent e(QPointF(5, 5), w.zoomBox()->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, dy),
+			              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+			QApplication::sendEvent(w.zoomBox(), &e);
+			QApplication::processEvents();
+		};
+		wheel(-120);   // down: the next larger value
+		QCOMPARE(w.zoomBox()->currentText(), QString("37.5%"));
+		wheel(120);    // up: the next smaller value
+		QCOMPARE(w.zoomBox()->currentText(), QString("25%"));
+	}
+
 	void firstImagesAskEmbedOrLink() {
 		QTemporaryDir dir;
 		MainWindow w;

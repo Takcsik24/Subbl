@@ -75,6 +75,24 @@ protected:
 private:
 	int progress_ = 0;
 };
+
+// The zoom drop-down. Qt's own wheel handling steps from the selected item, but when the zoom is not on the
+// 12.5% grid (for example a fitted 35.5%) no item is selected and the wheel would jump to the first one.
+// Here the wheel steps from the real zoom to the next grid value, in the direction Qt uses (wheel up = previous item).
+class ZoomCombo : public QComboBox {
+public:
+	std::function<void(int)> on_step;   ///< -1 = previous (smaller) value, +1 = next (larger)
+protected:
+	void wheelEvent(QWheelEvent *event) override {
+		progress_ += event->angleDelta().y();
+		const int notches = progress_ / 120;
+		progress_ %= 120;
+		if (notches != 0 && on_step) on_step(notches > 0 ? -1 : 1);
+		event->accept();
+	}
+private:
+	int progress_ = 0;
+};
 }
 
 static constexpr int kDefaultZoomIndex = OptionsDialog::kDefaultZoomIndex;
@@ -299,7 +317,13 @@ void MainWindow::BuildCentral() {
 	row->addWidget(screen_, 1);
 
 	// Zoom drop-down and seek bar under the screen, like Aegisub's video controls.
-	zoom_box_ = new QComboBox;
+	auto *zoom_combo = new ZoomCombo;
+	zoom_box_ = zoom_combo;
+	zoom_combo->on_step = [this](int direction) {
+		const double units = window_scale_ / 0.125;
+		const double next = direction > 0 ? std::floor(units + 1e-6) + 1 : std::ceil(units - 1e-6) - 1;
+		ApplyScale(std::clamp(next, 1.0, 24.0) * 0.125, true);
+	};
 	zoom_box_->setObjectName("zoomBox");
 	zoom_box_->setEditable(true);
 	zoom_box_->setInsertPolicy(QComboBox::NoInsert);
