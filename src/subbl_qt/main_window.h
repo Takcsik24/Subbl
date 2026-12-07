@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QImage>
 #include "subbl/document.h"
+#include "subbl/export.h"
 #include "subbl/page_renderer.h"
 
 #include <QMainWindow>
@@ -65,6 +66,9 @@ public:
 	// File operations (the menu actions ask for a path and then call these).
 	bool OpenFile(QString const &path, QString *error = nullptr);   ///< .subbl or ASS text
 	bool SaveFile(QString const &path, QString *error = nullptr);   ///< always a .subbl project
+	/// Export Subtitles: write the document as ASS (with the filters, in order) or TXT, in the given encoding.
+	bool ExportFile(QString const &path, subbl::ExportFormat format, std::vector<std::string> const &filters,
+	                std::string const &encoding, QString *error = nullptr);
 	bool NewDocument();
 	/// Add image files as pages (embedded in the project), in natural file name order.
 	bool OpenImages(QStringList const &paths, QString *error = nullptr);
@@ -110,6 +114,7 @@ private:
 	QString NewEntryName(QString const &safe_name, std::vector<subbl::ZipEntry> const &pending, size_t &counter) const;
 	void OpenDialog();
 	void SaveDialog(bool force_ask);
+	void ExportDialogRun();
 	void closeEvent(QCloseEvent *event) override;
 
 	subbl::Document doc_;

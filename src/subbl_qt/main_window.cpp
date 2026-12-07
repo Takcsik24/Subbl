@@ -1,12 +1,15 @@
 #include "main_window.h"
 
 #include "ass_dialogue.h"
+#include "ass_file.h"
 #include "document_model.h"
 #include "edit_box.h"
+#include "export_dialog.h"
 #include "i18n.h"
 #include "options_dialog.h"
 #include "screen_widget.h"
 #include "subbl/document.h"
+#include "subbl/export.h"
 
 #include <QAction>
 #include <QApplication>
@@ -405,6 +408,7 @@ void MainWindow::WireActions() {
 	on("subtitle/open", [this] { OpenDialog(); });
 	on("subtitle/save", [this] { SaveDialog(false); });
 	on("subtitle/save/as", [this] { SaveDialog(true); });
+	on("tool/export", [this] { ExportDialogRun(); });
 	on("edit/undo", [this] { doc_.Undo(); });
 	on("edit/redo", [this] { doc_.Redo(); });
 	on("subtitle/select/all", [this] { grid_->selectAll(); });
@@ -894,6 +898,43 @@ bool MainWindow::SaveFile(QString const &path, QString *error) {
 	path_ = path;
 	UpdateUi();
 	return true;
+}
+
+bool MainWindow::ExportFile(QString const &path, subbl::ExportFormat format, std::vector<std::string> const &filters,
+                            std::string const &encoding, QString *error) {
+	auto fail = [&](QString const &why) { if (error) *error = why; return false; };
+	std::string bytes, err;
+	if (!subbl::ExportBytes(doc_, format, filters, encoding, bytes, err)) return fail(QString::fromStdString(err));
+	QSaveFile file(path);
+	if (!file.open(QIODevice::WriteOnly)) return fail(file.errorString());
+	file.write(bytes.data(), static_cast<qint64>(bytes.size()));
+	if (!file.commit()) return fail(file.errorString());
+	return true;
+}
+
+void MainWindow::ExportDialogRun() {
+	QSettings settings;
+	const auto saved = settings.value("export/format", 0).toInt() == 1 ? subbl::ExportFormat::Txt : subbl::ExportFormat::Ass;
+	auto const &props = doc_.Ass().Properties;
+	ExportDialog dialog(props.export_filters, props.export_encoding, saved, this);
+	const bool accepted = dialog.exec() == QDialog::Accepted;
+	// Like Aegisub the choices are kept in the script (Export Filters / Export Encoding) even when cancelled
+	// for the filters; the encoding only when exporting. They are stored without an undo step.
+	settings.setValue("export/format", dialog.Format() == subbl::ExportFormat::Txt ? 1 : 0);
+	doc_.Edit().Properties.export_filters = dialog.SelectedFiltersText();
+	if (!accepted) return;
+	doc_.Edit().Properties.export_encoding = dialog.Encoding();
+
+	const bool txt = dialog.Format() == subbl::ExportFormat::Txt;
+	QString start = path_.isEmpty() ? QString() : QFileInfo(path_).completeBaseName() + (txt ? ".txt" : ".ass");
+	QString path = QFileDialog::getSaveFileName(this, T("Export Subtitles File"), start,
+	                                            txt ? T("Plain text (*.txt)") : T("Advanced SubStation Alpha (*.ass)"));
+	if (path.isEmpty()) return;
+	const char *ext = txt ? ".txt" : ".ass";
+	if (!path.endsWith(ext, Qt::CaseInsensitive)) path += ext;
+	QString err;
+	if (!ExportFile(path, dialog.Format(), dialog.SelectedFilters(), dialog.Encoding(), &err))
+		QMessageBox::warning(this, T("Error exporting subtitles"), err);
 }
 
 bool MainWindow::ConfirmDiscard() {

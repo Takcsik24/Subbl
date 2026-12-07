@@ -42,7 +42,7 @@ The page renderer must render from a per-page copy of the script header (`PlayRe
 | 3.2 | Qt skeleton: main window with all panels empty, menus, toolbar; meson option and CI job installing Qt. | App starts and closes under `QT_QPA_PLATFORM=offscreen`; baseline build unchanged when Qt is off. |
 | 3.3 | Open and save `.subbl`, import `.ass`; grid and edit box bound to `Document`; undo and redo. | QTest: type in the edit box, commit, undo, save, reload, compare the script text. |
 | 3.4 | Pages panel, screen with overlay, scroll to the page of the selected line, seek bar. | QTest: select line N, expect the screen's page index and scroll position; pixel check that overlay pixels appear on the right page. |
-| 3.5 | Qt Export dialog with Output format ASS or TXT and encoding; first usable build. | Export both formats from a test project and compare with the core functions. |
+| 3.5 | Qt Export dialog with Output format ASS or TXT and encoding; first usable build. | Export both formats from a test project and compare with the core functions. Done on `claude/qt-export`: `src/subbl/export.{h,cpp}` (Fix Styles, encodings, BOM, platform newlines), `ExportDialog`, File > Export Subtitles...; Clean Tags is listed but unavailable until the Lua host is in the Qt app. |
 
 Phase 3 is done when a person can import an ASS, attach page images, edit text in grid and edit box, see the overlay update, undo, save as `.subbl`, reopen, and export ASS and TXT, with the QTests green.
 
