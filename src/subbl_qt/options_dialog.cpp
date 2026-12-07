@@ -62,6 +62,11 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	for (int i = 1; i <= 24; ++i) zoom_->addItem(QString::number(i * 12.5, 'g', 4) + "%");
 	zoom_->setCurrentIndex(kDefaultZoomIndex);
 	screen_form->addRow(T("Default Zoom"), zoom_);
+	fit_ = new QCheckBox(T("Aligning the widest image to the screen automatically"));
+	fit_->setObjectName("fitWidest");
+	fit_->setChecked(true);
+	fit_->setToolTip(T("Zooms the images out so the widest image fits the screen, and keeps it that way when the screen size changes. Zooming with the mouse wheel pauses it until Reset Screen Pan."));
+	screen_form->addRow(fit_);
 	// Screen width and height (pixels at 50% zoom) with a reset button each.
 	auto make_size = [&](QSpinBox *&spin, QPushButton *&reset, const char *name, int value, int default_value, QString const &label) {
 		spin = new QSpinBox;
@@ -116,6 +121,8 @@ int OptionsDialog::ScreenHeight() const { return height_->value(); }
 int OptionsDialog::WheelAction(int which) const { return wheel_[which]->currentData().toInt(); }
 void OptionsDialog::SetDefaultZoomIndex(int index) { zoom_->setCurrentIndex(std::clamp(index, 0, zoom_->count() - 1)); }
 int OptionsDialog::DefaultZoomIndex() const { return zoom_->currentIndex(); }
+void OptionsDialog::SetFitWidest(bool on) { fit_->setChecked(on); }
+bool OptionsDialog::FitWidest() const { return fit_->isChecked(); }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
 }

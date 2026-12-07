@@ -31,6 +31,10 @@ public:
 	QPushButton *screenWidthReset() const { return width_reset_; }
 	QPushButton *screenHeightReset() const { return height_reset_; }
 	QCheckBox *softBreakBox() const { return soft_; }
+	/// Subbl option "Aligning the widest image to the screen automatically" (default on).
+	void SetFitWidest(bool on);
+	bool FitWidest() const;
+	QCheckBox *fitWidestBox() const { return fit_; }
 	int ScrollStep() const;
 	QSpinBox *scrollSpin() const { return scroll_; }
 
@@ -44,6 +48,7 @@ public:
 private:
 	QSpinBox *scroll_ = nullptr;
 	QCheckBox *soft_ = nullptr;
+	QCheckBox *fit_ = nullptr;
 	QComboBox *zoom_ = nullptr;
 	QComboBox *wheel_[3] = {nullptr, nullptr, nullptr};
 	QSpinBox *width_ = nullptr;

@@ -55,6 +55,8 @@ public:
 
 	/// Called when the person scrolls to another page.
 	std::function<void(size_t)> on_page_changed;
+	/// Called when the screen widget changed size (the main window re-fits the pages if the option is on).
+	std::function<void()> on_resized;
 	/// Called whenever the scale changes (zoom actions, Ctrl+wheel, fit on resize).
 	std::function<void(double)> on_scale_changed;
 	/// Ctrl+wheel: the number of wheel notches (positive = zoom in) and where the pointer is. The main window

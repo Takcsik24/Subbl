@@ -142,7 +142,7 @@ No timecodes exist, so animated tags have no meaning.
 
 All Aegisub preferences kept except audio-related ones.
 
-Screen page (was Video): Show pages in slider (was Show keyframes in slider); Only show visual tools when mouse is over screen; Scrolling / Ctrl+Scrolling / Shift+Scrolling on the screen (resize box, reversed, zoom, reversed, pan, X/Y swapped, nothing); Default Zoom; Screenshot save path; Layout Resolution and YCbCr Matrix (kept).
+Screen page (was Video): Show pages in slider (was Show keyframes in slider); Only show visual tools when mouse is over screen; Scrolling / Ctrl+Scrolling / Shift+Scrolling on the screen (resize box, reversed, zoom, reversed, pan, X/Y swapped, nothing); Default Zoom; Screen width / Screen height (with reset buttons); "Aligning the widest image to the screen automatically" (Subbl option, default on: zooms out so the widest image fits the screen width and keeps that when the screen size changes; a manual Ctrl+wheel zoom pauses it until Reset Screen Pan); Screenshot save path; Layout Resolution and YCbCr Matrix (kept).
 
 Removed: Seek video to line start on selection change, Automatically open audio when opening video, Fast jump step in frames, the Script Resolution section.
 

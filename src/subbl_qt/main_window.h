@@ -97,6 +97,9 @@ private:
 	/// Content zoom (Aegisub ZoomAndPan): zooms the picture inside the pane around `anchor`.
 	void ZoomContent(int steps, QPoint anchor);
 	void ResetContentZoom();
+	/// Option "Aligning the widest image to the screen automatically": zoom out so the widest page fits the screen width.
+	void FitWidest();
+	bool FitWidestOn() const;
 	void ShowZoom();   ///< the drop-down shows the window zoom (text and selected item)
 	QSize ConfiguredScreenSize() const;   ///< Screen width and height options (pixels at 50% zoom)
 	double DefaultZoom() const;
@@ -138,6 +141,8 @@ private:
 	double window_scale_ = 1.0;    ///< what the zoom drop-down shows (12.5%..1000%)
 	double pane_zoom_ = 0.5;       ///< the zoom the pane size was computed for
 	bool adjusting_pane_ = false;
+	bool fit_active_ = true;       ///< false after a manual Ctrl+wheel zoom, until Reset Screen Pan
+	bool fitting_ = false;
 	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;

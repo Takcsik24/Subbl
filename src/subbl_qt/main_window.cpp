@@ -487,6 +487,7 @@ void MainWindow::WireActions() {
 	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
 	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
+	screen_->on_resized = [this] { FitWidest(); };
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
 	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
 	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
@@ -651,6 +652,7 @@ void MainWindow::RefreshPages() {
 	screen_->SetPageSpacing(doc_.PageSpacing());
 	screen_->SetPages(std::move(images), std::move(sizes));
 	if (first_pages) ApplyDefaultZoom();
+	else FitWidest();
 	if (screen_->PageCount()) {
 		SetPanelCurrent(int(screen_->CurrentPage()));
 		seek_->setValue(int(screen_->CurrentPage()));
@@ -700,9 +702,11 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	window_scale_ = std::clamp(scale, 0.125, 10.0);
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
 	ShowZoom();
+	FitWidest();
 	if (!resize_pane) return;
 	pane_zoom_ = window_scale_;
 	ApplyPaneSize(pane_zoom_, squeeze);
+	FitWidest();
 }
 
 QSize MainWindow::ConfiguredScreenSize() const {
@@ -759,6 +763,7 @@ void MainWindow::KeepAspectRatio(bool from_width) {
 void MainWindow::ZoomContent(int steps, QPoint anchor) {
 	// Aegisub: contentZoom *= 1 + 0.125 per notch, limited to 12.5%..1000%, around the mouse position.
 	content_zoom_ = std::clamp(content_zoom_ * (1 + 0.125 * steps), 0.125, 10.0);
+	fit_active_ = false;   // a manual zoom pauses the automatic fit until Reset Screen Pan
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
 }
 
@@ -770,7 +775,26 @@ void MainWindow::ResetContentZoom() {
 	screen_->horizontalScrollBar()->setValue(0);
 	pane_zoom_ = window_scale_;
 	ApplyPaneSize(pane_zoom_, window_scale_ > DefaultZoom());
+	fit_active_ = true;
+	FitWidest();
 	if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
+}
+
+bool MainWindow::FitWidestOn() const {
+	return QSettings().value("screen/fit_widest", true).toBool();
+}
+
+void MainWindow::FitWidest() {
+	if (fitting_ || !fit_active_ || screen_->PageCount() == 0 || !FitWidestOn()) return;
+	const int room = screen_->viewport()->width();
+	if (room <= 0) return;
+	fitting_ = true;
+	// Zoom out only (never above 100%): the widest page just fits the screen. The window zoom stays what it is.
+	const double total = screen_->FitScale(room);
+	content_zoom_ = total / window_scale_;
+	screen_->SetScale(total);
+	screen_->horizontalScrollBar()->setValue(0);
+	fitting_ = false;
 }
 
 double MainWindow::DefaultZoom() const {
@@ -779,6 +803,7 @@ double MainWindow::DefaultZoom() const {
 
 void MainWindow::ApplyDefaultZoom() {
 	content_zoom_ = 1.0;
+	fit_active_ = true;
 	// Aegisub's "Default Zoom" option (here 50% unless changed in Options), or smaller when the picture is
 	// wider than the screen. The screen itself gets the size from the options.
 	if (screen_->PageCount() == 0) return;
@@ -1137,15 +1162,19 @@ void MainWindow::OpenOptions() {
 		const char *const keys[3] = {"screen/scroll_action", "screen/ctrl_scroll_action", "screen/shift_scroll_action"};
 		for (int i = 0; i < 3; ++i) dialog.SetWheelAction(i, settings.value(keys[i], OptionsDialog::kDefaultWheel[i]).toInt());
 	}
+	dialog.SetFitWidest(FitWidestOn());
 	dialog.SetScreenSize(ConfiguredScreenSize().width(), ConfiguredScreenSize().height());
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
+		QSettings().setValue("screen/fit_widest", dialog.FitWidest());
 		QSettings().setValue("screen/width", dialog.ScreenWidth());
 		QSettings().setValue("screen/height", dialog.ScreenHeight());
 		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());
+		fit_active_ = true;
+		FitWidest();
 	}
 }
 

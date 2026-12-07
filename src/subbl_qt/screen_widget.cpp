@@ -202,6 +202,7 @@ void ScreenWidget::resizeEvent(QResizeEvent *event) {
 	QAbstractScrollArea::resizeEvent(event);
 	const size_t page = current_page_;
 	Recompute();
+	if (on_resized) on_resized();
 	ScrollToPage(page);
 }
 

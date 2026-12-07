@@ -49,6 +49,7 @@ private Q_SLOTS:
 		subbl_qt::InitCore();
 		QCoreApplication::setOrganizationName("SubblTest");
 		QSettings().clear();
+		QSettings().setValue("screen/fit_widest", false);   // the other tests set their own zoom; one test turns it on
 	}
 
 	void menuBarOrder() {
@@ -965,6 +966,40 @@ private Q_SLOTS:
 		QVERIFY(g.open(QIODevice::ReadOnly));
 		QCOMPARE(g.readAll(), QByteArray::fromStdString(bytes));
 		QVERIFY(!w.document().IsModified());
+	}
+
+	void widestImageFitsTheScreenAutomatically() {
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		subbl_qt::OptionsDialog od(240);
+		QVERIFY(od.fitWidestBox()->isChecked());   // on by default
+		QCOMPARE(od.fitWidestBox()->text(), QString("Aligning the widest image to the screen automatically"));
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 300)));
+		QApplication::processEvents();
+		auto fits = [&] {
+			return qAbs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
+		};
+		QVERIFY2(fits(), qPrintable(QString("page %1 viewport %2").arg(w.screen()->PageRect(0).width()).arg(w.screen()->viewport()->width())));
+		// the state is kept when the screen changes size
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(fits());
+		w.actionByName("screen/zoom/50")->trigger();
+		QApplication::processEvents();
+		QVERIFY(fits());
+		// a manual zoom pauses it until Reset Screen Pan
+		w.screen()->on_zoom_wheel(2, QPoint(10, 10));
+		QApplication::processEvents();
+		QVERIFY(!fits());
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(fits());
 	}
 
 	void firstImagesAskEmbedOrLink() {
