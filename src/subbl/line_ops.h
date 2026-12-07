@@ -21,7 +21,8 @@ bool PasteLines(Document &doc, std::string const& clipboard);
 bool PasteDialogueLines(Document &doc, std::string const& clipboard);
 
 /// The fields of "Paste Lines Over", in Aegisub's order.
-enum PasteOverField { kComment, kLayer, kStart, kEnd, kStyle, kActor, kMarginL, kMarginR, kMarginV, kEffect, kText, kPasteOverFieldCount };
+/// Subbl: Aegisub's Start Time and End Time (which are hidden page slots here) are one field, the page number.
+enum PasteOverField { kComment, kLayer, kPage, kStyle, kActor, kMarginL, kMarginR, kMarginV, kEffect, kText, kPasteOverFieldCount };
 using PasteOverFields = std::array<bool, kPasteOverFieldCount>;
 /// "Paste Lines Over": the clipboard lines replace the chosen fields of the selected lines (of the lines from the
 /// active one downwards when fewer than two are selected). Returns false when nothing changed.

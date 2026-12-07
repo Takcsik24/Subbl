@@ -21,7 +21,7 @@ PasteOverDialog::PasteOverDialog(subbl::PasteOverFields const& fields, QWidget *
 	col->addWidget(new QLabel(T("Please select the fields that you want to paste over:")));
 	list_ = new QListWidget;
 	list_->setObjectName("pasteOverFields");
-	const char *names[] = {"Comment", "Layer", "Start Time", "End Time", "Style", "Actor", "Margin Left", "Margin Right",
+	const char *names[] = {"Comment", "Layer", "Page number", "Style", "Actor", "Margin Left", "Margin Right",
 	                       "Margin Vertical", "Effect", "Text"};
 	for (int i = 0; i < subbl::kPasteOverFieldCount; ++i) {
 		auto *item = new QListWidgetItem(T(names[i]), list_);
@@ -39,10 +39,9 @@ PasteOverDialog::PasteOverDialog(subbl::PasteOverFields const& fields, QWidget *
 	};
 	add(T("&All"), "pasteOverAll", [this] { CheckAll(true); });
 	add(T("&None"), "pasteOverNone", [this] { CheckAll(false); });
-	add(T("&Times"), "pasteOverTimes", [this] {
+	add(T("&Page"), "pasteOverPage", [this] {
 		CheckAll(false);
-		list_->item(subbl::kStart)->setCheckState(Qt::Checked);
-		list_->item(subbl::kEnd)->setCheckState(Qt::Checked);
+		list_->item(subbl::kPage)->setCheckState(Qt::Checked);
 	});
 	add(T("T&ext"), "pasteOverText", [this] {
 		CheckAll(false);
@@ -70,7 +69,7 @@ void PasteOverDialog::CheckAll(bool on) {
 
 subbl::PasteOverFields PasteOverDialog::Defaults() {
 	subbl::PasteOverFields out{};
-	out[subbl::kEffect] = true;
+	out[subbl::kText] = true;   // Aegisub's list has ten entries with the last one on; here that is Text
 	return out;
 }
 

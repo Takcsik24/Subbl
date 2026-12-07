@@ -140,8 +140,10 @@ bool PasteOver(Document &doc, std::string const& clipboard, PasteOverFields cons
 		AssDialogue &old = *doc.Line(targets[next++]);
 		if (f[kComment]) old.Comment = n->Comment;
 		if (f[kLayer]) old.Layer = n->Layer;
-		if (f[kStart]) old.Start = n->Start;
-		if (f[kEnd]) old.End = n->End;
+		if (f[kPage] && IsAssDialogueText(data)) {
+			// the page of the pasted line (from its slot); a plain text line has none
+			if (auto page = doc.Proj().Layout().PageAtTime(int(n->Start))) doc.SetLinePage(targets[next - 1], *page);
+		}
 		if (f[kStyle]) old.Style = n->Style;
 		if (f[kActor]) old.Actor = n->Actor;
 		if (f[kMarginL]) old.Margin[0] = n->Margin[0];

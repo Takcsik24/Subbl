@@ -161,9 +161,9 @@ void MainWindow::BuildMenus() {
 	AddAction(file, "subtitle/save", T("&Save Subtitles"), QKS::Save);
 	AddAction(file, "subtitle/save/as", T("Save Subtitles &as..."), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
 	AddAction(file, "tool/export", T("&Export Subtitles..."));
-	auto *recent = file->addMenu(T("Recent"));
+	auto *recent = file->addMenu(T("&Recent"));
 	recent->setObjectName("recent/subtitle");
-	recent->setEnabled(false);
+	recent_menus_.push_back({recent, "Subtitle"});
 	file->addSeparator();
 	AddAction(file, "subtitle/properties", T("Script P&roperties..."));
 	AddAction(file, "subtitle/attachment", T("A&ttachments..."));
@@ -215,9 +215,9 @@ void MainWindow::BuildMenus() {
 	AddAction(screen, "screen/open", T("&Add Image(s)..."));
 	AddAction(screen, "screen/remove", T("&Remove Selected Image(s)"));
 	AddAction(screen, "screen/close", T("&Close Image(s)"));
-	auto *screen_recent = screen->addMenu(T("Recent"));
+	auto *screen_recent = screen->addMenu(T("&Recent"));
 	screen_recent->setObjectName("recent/images");
-	screen_recent->setEnabled(false);
+	recent_menus_.push_back({screen_recent, "Images"});
 	screen->addSeparator();
 	AddAction(screen, "screen/detach", T("&Detach Screen"));
 	auto *zoom = screen->addMenu(T("Set &Zoom"));
@@ -543,6 +543,11 @@ void MainWindow::WireActions() {
 	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
 	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
 	on("grid/swap", [this] { subbl::SwapLines(doc_); });
+	for (auto const &entry : recent_menus_) {
+		QMenu *menu = entry.first;
+		connect(menu, &QMenu::aboutToShow, this, [this] { RefreshRecentMenus(); });
+	}
+	RefreshRecentMenus();
 	connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] { UpdateUi(); });
 
 	edit_box_->on_commit = [this] {
@@ -1012,6 +1017,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error) {
 		return fail(QString::fromStdString(err));
 	// An imported ASS script has no project yet, so Save asks for a .subbl name.
 	path_ = project ? path : QString();
+	RecentAdd("Subtitle", path);
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
 	RefreshPages();
 	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
@@ -1030,6 +1036,7 @@ bool MainWindow::SaveFile(QString const &path, QString *error) {
 	file.write(bytes->data(), static_cast<qint64>(bytes->size()));
 	if (!file.commit()) return fail(file.errorString());
 	path_ = path;
+	RecentAdd("Subtitle", path);
 	UpdateUi();
 	return true;
 }
@@ -1147,6 +1154,7 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 		pages.push_back(info);
 	}
 	doc_.AddPages(std::move(pages), std::move(files));
+	for (QString const &path : sorted) RecentAdd("Images", path);
 	return true;
 }
 
@@ -1293,6 +1301,74 @@ void MainWindow::OpenImagesDialog() {
 	if (paths.isEmpty()) return;
 	QString err;
 	if (!AddImagesAsking(paths, &err) && !err.isEmpty()) QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
+}
+
+// ---- Recent files (Aegisub MRUManager: newest first, at most Limits/MRU = 16, a file that fails to open is removed) ----
+
+namespace {
+constexpr int kMruLimit = 16;
+QString MruKey(std::string const &type) { return "mru/" + QString::fromStdString(type).toLower(); }
+}
+
+QStringList MainWindow::RecentFiles(std::string const &type) {
+	return QSettings().value(MruKey(type)).toStringList();
+}
+
+void MainWindow::RecentAdd(std::string const &type, QString const &path) {
+	QString full = QFileInfo(path).absoluteFilePath();
+	QStringList list = RecentFiles(type);
+	list.removeAll(full);
+	list.prepend(full);
+	while (list.size() > kMruLimit) list.removeLast();
+	QSettings().setValue(MruKey(type), list);
+}
+
+void MainWindow::RecentRemove(std::string const &type, QString const &path) {
+	QStringList list = RecentFiles(type);
+	list.removeAll(QFileInfo(path).absoluteFilePath());
+	QSettings().setValue(MruKey(type), list);
+}
+
+void MainWindow::RefreshRecentMenus() {
+	for (auto const &entry : recent_menus_) {
+		QMenu *menu = entry.first;
+		const std::string type = entry.second;
+		for (QAction *old : menu->actions()) {
+			actions_.remove(old->objectName());
+			menu->removeAction(old);
+			old->deleteLater();
+		}
+		const QStringList list = RecentFiles(type);
+		if (list.isEmpty()) {
+			QAction *empty = menu->addAction(T("Empty"));
+			empty->setEnabled(false);
+			continue;
+		}
+		for (int i = 0; i < list.size(); ++i) {
+			const QString path = list[i];
+			// "&1 name" for the first nine, then "10 name" (Aegisub MruMenu::Update)
+			QAction *a = menu->addAction(QString(i <= 8 ? "&" : "") + QString::number(i + 1) + " " + QFileInfo(path).fileName());
+			a->setObjectName(QString::fromStdString("recent/" + std::string(type == "Images" ? "images" : "subtitle")) + "/" + QString::number(i));
+			actions_.insert(a->objectName(), a);
+			connect(a, &QAction::triggered, this, [this, type, path] { OpenRecent(type, path); });
+		}
+	}
+}
+
+void MainWindow::OpenRecent(std::string const &type, QString const &path) {
+	QString err;
+	if (type == "Images") {
+		if (!AddImagesAsking({path}, &err) && !err.isEmpty()) {
+			RecentRemove(type, path);
+			QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + err);
+		}
+		return;
+	}
+	if (!ConfirmDiscard()) return;
+	if (!OpenFile(path, &err)) {
+		RecentRemove(type, path);
+		QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + err);
+	}
 }
 
 void MainWindow::OpenDialog() {

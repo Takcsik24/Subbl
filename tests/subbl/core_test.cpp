@@ -860,13 +860,33 @@ static void TestLineOps() {
 	d.Undo();
 	// several selected: over the selection (ASS lines bring their fields)
 	d.SetSelection({0, 3}, 0);
-	PasteOverFields times{};
-	times[kStart] = true; times[kEnd] = true;
-	CHECK(PasteOver(d, d.Line(2)->GetEntryData() + "\r\n" + d.Line(1)->GetEntryData() + "\r\nignored", times));
-	CHECK_EQ(int(d.Line(0)->Start), 2000);
-	CHECK_EQ(int(d.Line(3)->Start), 1000);
+	PasteOverFields style{};
+	style[kLayer] = true;
+	d.Edit(); d.Line(2)->Layer = 7; d.Commit("layer", DocumentChange::Kind::Everything);
+	CHECK(PasteOver(d, d.Line(2)->GetEntryData() + "\r\n" + d.Line(1)->GetEntryData() + "\r\nignored", style));
+	CHECK_EQ(d.Line(0)->Layer, 7);
+	CHECK_EQ(d.Line(3)->Layer, 0);
 	CHECK_EQ(d.Line(0)->Text.get(), std::string("A"));
-	d.Undo();
+	d.Undo(); d.Undo();
+	// the page field: the page of the pasted line's slot (needs pages in the project)
+	{
+		Document p;
+		CHECK(p.OpenScript(std::string(kHeader) +
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,e1,A\n"
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,e2,B\n", err));
+		std::vector<PageInfo> pages(2);
+		pages[0].width = 100; pages[0].height = 100; pages[1].width = 100; pages[1].height = 100;
+		p.AddPages(pages, {});
+		p.SetLinePage(1, 1);
+		p.Commit("page", DocumentChange::Kind::Everything);
+		CHECK(p.PageOfLine(0).value_or(9) == 0 && p.PageOfLine(1).value_or(9) == 1);
+		PasteOverFields page{};
+		page[kPage] = true;
+		p.SetSelection({0}, 0);
+		CHECK(PasteOver(p, p.Line(1)->GetEntryData(), page));
+		CHECK(p.PageOfLine(0).value_or(9) == 1);
+		CHECK_EQ(p.Line(0)->Text.get(), std::string("A"));
+	}
 
 	// Duplicate: contiguous blocks are copied after the block
 	d.SetSelection({0, 1, 3}, 0);

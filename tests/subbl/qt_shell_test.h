@@ -1137,23 +1137,69 @@ private Q_SLOTS:
 
 	void pasteOverDialogMatchesAegisub() {
 		auto d0 = subbl_qt::PasteOverDialog::Defaults();
-		QVERIFY(d0[subbl::kEffect] && !d0[subbl::kText] && !d0[subbl::kStart]);   // Aegisub's stored default list
+		QVERIFY(d0[subbl::kText] && !d0[subbl::kEffect] && !d0[subbl::kPage]);   // the stored default list: only the last entry
 		subbl_qt::PasteOverDialog d(d0);
 		QCOMPARE(d.windowTitle(), QString("Select Fields to Paste Over"));
-		QCOMPARE(d.list()->count(), 11);
-		QCOMPARE(d.list()->item(2)->text(), QString("Start Time"));
-		d.findChild<QPushButton *>("pasteOverTimes")->click();
+		QCOMPARE(d.list()->count(), 10);
+		QCOMPARE(d.list()->item(2)->text(), QString("Page number"));
+		d.findChild<QPushButton *>("pasteOverPage")->click();
 		auto f = d.Fields();
-		QVERIFY(f[subbl::kStart] && f[subbl::kEnd] && !f[subbl::kText] && !f[subbl::kEffect]);
+		QVERIFY(f[subbl::kPage] && !f[subbl::kText] && !f[subbl::kEffect]);
 		d.findChild<QPushButton *>("pasteOverText")->click();
 		f = d.Fields();
-		QVERIFY(f[subbl::kText] && !f[subbl::kStart]);
+		QVERIFY(f[subbl::kText] && !f[subbl::kPage]);
 		d.findChild<QPushButton *>("pasteOverAll")->click();
 		f = d.Fields();
 		QVERIFY(f[subbl::kComment] && f[subbl::kMarginV]);
 		d.findChild<QPushButton *>("pasteOverNone")->click();
 		f = d.Fields();
 		QVERIFY(!f[subbl::kComment] && !f[subbl::kText]);
+	}
+
+	void recentMenusFollowAegisub() {
+		QSettings().remove("mru");
+		QTemporaryDir dir;
+		MainWindow w;
+		QMenu *menu = w.findChild<QMenu *>("recent/subtitle");
+		QVERIFY(menu);
+		QCOMPARE(menu->actions().size(), 1);          // "Empty", disabled
+		QCOMPARE(menu->actions()[0]->text(), QString("Empty"));
+		QVERIFY(!menu->actions()[0]->isEnabled());
+		// every opened or saved file goes to the top, once
+		QString a = WriteAss(dir);
+		QVERIFY(w.OpenFile(a));
+		QString b = dir.filePath("two.subbl");
+		QVERIFY(w.SaveFile(b));
+		QVERIFY(w.OpenFile(a));
+		w.RefreshRecentMenus();
+		QCOMPARE(menu->actions().size(), 2);
+		QCOMPARE(menu->actions()[0]->text(), QString("&1 in.ass"));   // filename only, "&1" like Aegisub
+		QCOMPARE(menu->actions()[1]->text(), QString("&2 two.subbl"));
+		QCOMPARE(MainWindow::RecentFiles("Subtitle").size(), 2);
+		// at most 16 entries; the 10th and later have no mnemonic
+		for (int i = 0; i < 20; ++i) MainWindow::RecentAdd("Subtitle", dir.filePath(QString("f%1.ass").arg(i)));
+		w.RefreshRecentMenus();
+		QCOMPARE(menu->actions().size(), 16);
+		QCOMPARE(menu->actions()[0]->text(), QString("&1 f19.ass"));
+		QCOMPARE(menu->actions()[9]->text(), QString("10 f10.ass"));
+		MainWindow::RecentRemove("Subtitle", dir.filePath("f19.ass"));
+		QCOMPARE(MainWindow::RecentFiles("Subtitle").size(), 15);
+		// choosing an entry opens that file (nothing unsaved here, so no question)
+		MainWindow::RecentAdd("Subtitle", b);
+		w.RefreshRecentMenus();
+		QVERIFY(w.OpenFile(a));
+		w.RefreshRecentMenus();
+		QVERIFY(w.actionByName("recent/subtitle/1"));
+		w.actionByName("recent/subtitle/1")->trigger();   // a is on top now, b second
+		QCOMPARE(w.filePath(), b);
+		// images: Screen > Recent lists the added image files
+		QMenu *images = w.findChild<QMenu *>("recent/images");
+		QVERIFY(images);
+		QStringList files = WriteImages(dir, 2, 50, 50);
+		QVERIFY(w.OpenImages(files));
+		w.RefreshRecentMenus();
+		QCOMPARE(images->actions().size(), 2);
+		QVERIFY(images->actions()[0]->text().startsWith("&1 "));
 	}
 
 	void firstImagesAskEmbedOrLink() {

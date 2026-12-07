@@ -14,7 +14,8 @@ public:
 	explicit PasteOverDialog(subbl::PasteOverFields const& fields, QWidget *parent = nullptr);
 	subbl::PasteOverFields Fields() const;
 	QListWidget *list() const { return list_; }
-	/// Aegisub's default: the option's list has ten entries and only the tenth (Effect) is on.
+	/// Aegisub's stored default is a list of ten with only the last one on; with the page field in place of the two
+	/// times the list has ten entries too, so that is Text.
 	static subbl::PasteOverFields Defaults();
 	static subbl::PasteOverFields Load();
 	static void Save(subbl::PasteOverFields const& fields);
