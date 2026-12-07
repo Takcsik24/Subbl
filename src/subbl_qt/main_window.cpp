@@ -7,11 +7,17 @@
 #include "export_dialog.h"
 #include "i18n.h"
 #include "options_dialog.h"
+#include "paste_over_dialog.h"
 #include "screen_widget.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
+#include "subbl/line_ops.h"
 
 #include <QAction>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QLineEdit>
+#include <QTextEdit>
 #include <QApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -155,9 +161,9 @@ void MainWindow::BuildMenus() {
 	AddAction(file, "subtitle/save", T("&Save Subtitles"), QKS::Save);
 	AddAction(file, "subtitle/save/as", T("Save Subtitles &as..."), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
 	AddAction(file, "tool/export", T("&Export Subtitles..."));
-	auto *recent = file->addMenu(T("Recent"));
+	auto *recent = file->addMenu(T("&Recent"));
 	recent->setObjectName("recent/subtitle");
-	recent->setEnabled(false);
+	recent_menus_.push_back({recent, "Subtitle"});
 	file->addSeparator();
 	AddAction(file, "subtitle/properties", T("Script P&roperties..."));
 	AddAction(file, "subtitle/attachment", T("A&ttachments..."));
@@ -181,10 +187,10 @@ void MainWindow::BuildMenus() {
 	AddAction(edit, "edit/undo", T("&Undo"), QKS::Undo);
 	AddAction(edit, "edit/redo", T("&Redo"), QKS::Redo);
 	edit->addSeparator();
-	AddAction(edit, "edit/line/cut", T("Cu&t Lines"));
-	AddAction(edit, "edit/line/copy", T("&Copy Lines"));
-	AddAction(edit, "edit/line/paste", T("&Paste Lines"));
-	AddAction(edit, "edit/line/paste/over", T("Paste Lines &Over..."));
+	AddAction(edit, "edit/line/cut", T("Cu&t Lines"), QKS::Cut);
+	AddAction(edit, "edit/line/copy", T("&Copy Lines"), QKS::Copy);
+	AddAction(edit, "edit/line/paste", T("&Paste Lines"), QKS::Paste);
+	AddAction(edit, "edit/line/paste/over", T("Paste Lines &Over..."), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
 	edit->addSeparator();
 	AddAction(edit, "subtitle/select/all", T("Select &All Lines"), QKS::SelectAll);
 
@@ -198,7 +204,7 @@ void MainWindow::BuildMenus() {
 	AddAction(insert, "subtitle/insert/before", T("&Before Current"));
 	AddAction(insert, "subtitle/insert/after", T("&After Current"));
 	AddAction(sub, "edit/line/duplicate", T("&Duplicate Lines"));
-	AddAction(sub, "edit/line/delete", T("&Delete Lines"));
+	AddAction(sub, "edit/line/delete", T("&Delete Lines"), QKS(Qt::CTRL | Qt::Key_Delete));
 	sub->addSeparator();
 	auto *join = sub->addMenu(T("&Join Lines"));
 	AddAction(join, "edit/line/join/concatenate", T("&Concatenate"));
@@ -209,9 +215,9 @@ void MainWindow::BuildMenus() {
 	AddAction(screen, "screen/open", T("&Add Image(s)..."));
 	AddAction(screen, "screen/remove", T("&Remove Selected Image(s)"));
 	AddAction(screen, "screen/close", T("&Close Image(s)"));
-	auto *screen_recent = screen->addMenu(T("Recent"));
+	auto *screen_recent = screen->addMenu(T("&Recent"));
 	screen_recent->setObjectName("recent/images");
-	screen_recent->setEnabled(false);
+	recent_menus_.push_back({screen_recent, "Images"});
 	screen->addSeparator();
 	AddAction(screen, "screen/detach", T("&Detach Screen"));
 	auto *zoom = screen->addMenu(T("Set &Zoom"));
@@ -488,6 +494,61 @@ void MainWindow::WireActions() {
 	actionByName("screen/zoom/in")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Plus));
 	actionByName("screen/zoom/out")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Minus));
 	on("edit/line/delete", [this] { doc_.DeleteLines(doc_.Selection()); });
+
+	// Edit > Cut/Copy/Paste Lines (Aegisub edit.cpp): when a text box has the focus they act on its text,
+	// otherwise on the selected lines.
+	auto text_focus = [] () -> QWidget * {
+		QWidget *w = QApplication::focusWidget();
+		return (qobject_cast<QLineEdit *>(w) || qobject_cast<QPlainTextEdit *>(w) || qobject_cast<QTextEdit *>(w)) ? w : nullptr;
+	};
+	on("edit/line/copy", [this, text_focus] {
+		if (auto *w = text_focus()) {
+			if (auto *p = qobject_cast<QPlainTextEdit *>(w)) p->copy();
+			else if (auto *l = qobject_cast<QLineEdit *>(w)) l->copy();
+			else if (auto *t = qobject_cast<QTextEdit *>(w)) t->copy();
+			return;
+		}
+		QGuiApplication::clipboard()->setText(QString::fromStdString(subbl::CopyLines(doc_)));
+	});
+	on("edit/line/cut", [this, text_focus] {
+		if (auto *w = text_focus()) {
+			if (auto *p = qobject_cast<QPlainTextEdit *>(w)) p->cut();
+			else if (auto *l = qobject_cast<QLineEdit *>(w)) l->cut();
+			else if (auto *t = qobject_cast<QTextEdit *>(w)) t->cut();
+			return;
+		}
+		std::string text = subbl::CutLines(doc_);
+		if (!text.empty()) QGuiApplication::clipboard()->setText(QString::fromStdString(text));
+	});
+	on("edit/line/paste", [this, text_focus] {
+		if (auto *w = text_focus()) {
+			if (auto *p = qobject_cast<QPlainTextEdit *>(w)) p->paste();
+			else if (auto *l = qobject_cast<QLineEdit *>(w)) l->paste();
+			else if (auto *t = qobject_cast<QTextEdit *>(w)) t->paste();
+			return;
+		}
+		subbl::PasteLines(doc_, QGuiApplication::clipboard()->text().toStdString());
+	});
+	edit_box_->on_paste_lines = [this](QString const &text) {
+		return subbl::PasteDialogueLines(doc_, text.toStdString());
+	};
+	on("edit/line/paste/over", [this] {
+		const std::string clip = QGuiApplication::clipboard()->text().toStdString();
+		if (clip.empty() || doc_.Selection().empty()) return;
+		PasteOverDialog dialog(PasteOverDialog::Load(), this);
+		if (dialog.exec() != QDialog::Accepted) return;
+		PasteOverDialog::Save(dialog.Fields());
+		subbl::PasteOver(doc_, clip, dialog.Fields());
+	});
+	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
+	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
+	on("grid/swap", [this] { subbl::SwapLines(doc_); });
+	for (auto const &entry : recent_menus_) {
+		QMenu *menu = entry.first;
+		connect(menu, &QMenu::aboutToShow, this, [this] { RefreshRecentMenus(); });
+	}
+	RefreshRecentMenus();
+	connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] { UpdateUi(); });
 
 	edit_box_->on_commit = [this] {
 		// Aegisub grid/line/next/create: go to the next line, creating one after the last line.
@@ -913,6 +974,15 @@ void MainWindow::UpdateUi() {
 	set("edit/redo", doc_.CanRedo(), r.isEmpty() ? T("&Redo") : T("&Redo") + " " + r);
 	const bool has_selection = !doc_.Selection().empty();
 	actionByName("edit/line/delete")->setEnabled(has_selection);
+	// Aegisub validators: copy/cut/duplicate need a selection, join two or more, swap exactly two, paste text on the clipboard
+	const bool clip = !QGuiApplication::clipboard()->text().isEmpty();
+	actionByName("edit/line/copy")->setEnabled(has_selection);
+	actionByName("edit/line/cut")->setEnabled(has_selection);
+	actionByName("edit/line/duplicate")->setEnabled(has_selection);
+	actionByName("edit/line/join/concatenate")->setEnabled(doc_.Selection().size() > 1);
+	actionByName("grid/swap")->setEnabled(doc_.Selection().size() == 2);
+	actionByName("edit/line/paste")->setEnabled(clip);
+	actionByName("edit/line/paste/over")->setEnabled(clip && has_selection);
 	UpdateLineControls();
 	{
 		QSignalBlocker b1(actionByName("image/mode/link")), b2(actionByName("image/mode/embed"));
@@ -947,6 +1017,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error) {
 		return fail(QString::fromStdString(err));
 	// An imported ASS script has no project yet, so Save asks for a .subbl name.
 	path_ = project ? path : QString();
+	RecentAdd("Subtitle", path);
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
 	RefreshPages();
 	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
@@ -965,6 +1036,7 @@ bool MainWindow::SaveFile(QString const &path, QString *error) {
 	file.write(bytes->data(), static_cast<qint64>(bytes->size()));
 	if (!file.commit()) return fail(file.errorString());
 	path_ = path;
+	RecentAdd("Subtitle", path);
 	UpdateUi();
 	return true;
 }
@@ -1082,6 +1154,7 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 		pages.push_back(info);
 	}
 	doc_.AddPages(std::move(pages), std::move(files));
+	for (QString const &path : sorted) RecentAdd("Images", path);
 	return true;
 }
 
@@ -1228,6 +1301,74 @@ void MainWindow::OpenImagesDialog() {
 	if (paths.isEmpty()) return;
 	QString err;
 	if (!AddImagesAsking(paths, &err) && !err.isEmpty()) QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
+}
+
+// ---- Recent files (Aegisub MRUManager: newest first, at most Limits/MRU = 16, a file that fails to open is removed) ----
+
+namespace {
+constexpr int kMruLimit = 16;
+QString MruKey(std::string const &type) { return "mru/" + QString::fromStdString(type).toLower(); }
+}
+
+QStringList MainWindow::RecentFiles(std::string const &type) {
+	return QSettings().value(MruKey(type)).toStringList();
+}
+
+void MainWindow::RecentAdd(std::string const &type, QString const &path) {
+	QString full = QFileInfo(path).absoluteFilePath();
+	QStringList list = RecentFiles(type);
+	list.removeAll(full);
+	list.prepend(full);
+	while (list.size() > kMruLimit) list.removeLast();
+	QSettings().setValue(MruKey(type), list);
+}
+
+void MainWindow::RecentRemove(std::string const &type, QString const &path) {
+	QStringList list = RecentFiles(type);
+	list.removeAll(QFileInfo(path).absoluteFilePath());
+	QSettings().setValue(MruKey(type), list);
+}
+
+void MainWindow::RefreshRecentMenus() {
+	for (auto const &entry : recent_menus_) {
+		QMenu *menu = entry.first;
+		const std::string type = entry.second;
+		for (QAction *old : menu->actions()) {
+			actions_.remove(old->objectName());
+			menu->removeAction(old);
+			old->deleteLater();
+		}
+		const QStringList list = RecentFiles(type);
+		if (list.isEmpty()) {
+			QAction *empty = menu->addAction(T("Empty"));
+			empty->setEnabled(false);
+			continue;
+		}
+		for (int i = 0; i < list.size(); ++i) {
+			const QString path = list[i];
+			// "&1 name" for the first nine, then "10 name" (Aegisub MruMenu::Update)
+			QAction *a = menu->addAction(QString(i <= 8 ? "&" : "") + QString::number(i + 1) + " " + QFileInfo(path).fileName());
+			a->setObjectName(QString::fromStdString("recent/" + std::string(type == "Images" ? "images" : "subtitle")) + "/" + QString::number(i));
+			actions_.insert(a->objectName(), a);
+			connect(a, &QAction::triggered, this, [this, type, path] { OpenRecent(type, path); });
+		}
+	}
+}
+
+void MainWindow::OpenRecent(std::string const &type, QString const &path) {
+	QString err;
+	if (type == "Images") {
+		if (!AddImagesAsking({path}, &err) && !err.isEmpty()) {
+			RecentRemove(type, path);
+			QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + err);
+		}
+		return;
+	}
+	if (!ConfirmDiscard()) return;
+	if (!OpenFile(path, &err)) {
+		RecentRemove(type, path);
+		QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + err);
+	}
 }
 
 void MainWindow::OpenDialog() {

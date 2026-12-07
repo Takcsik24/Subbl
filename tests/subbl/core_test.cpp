@@ -4,6 +4,7 @@
 #include "subbl/document.h"
 #include "subbl/export.h"
 #include "subbl/json.h"
+#include "subbl/line_ops.h"
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
 #include "subbl/project.h"
@@ -796,6 +797,124 @@ static void TestExport() {
 	CHECK_EQ(out.size() % 2, (size_t)0);
 }
 
+static std::string Texts(subbl::Document const& d) {
+	std::string out;
+	for (int i = 0; i < d.LineCount(); ++i) { if (i) out += "|"; out += d.Line(i)->Text.get(); }
+	return out;
+}
+
+static void TestLineOps() {
+	using namespace subbl;
+	std::string err;
+	auto fresh = [&](Document &d) {
+		CHECK(d.OpenScript(std::string(kHeader) +
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,e1,A\n"
+			"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,e2,B\n"
+			"Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,e3,C\n"
+			"Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,e4,D\n", err));
+	};
+	Document d;
+	fresh(d);
+
+	// Copy: the selected lines in file order, CRLF, ASS text
+	d.SetSelection({2, 0}, 2);
+	std::string clip = CopyLines(d);
+	CHECK_EQ(clip, d.Line(0)->GetEntryData() + "\r\n" + d.Line(2)->GetEntryData());
+	CHECK_EQ(CopyLines(Document()), std::string());
+
+	// Cut: same text, lines gone, one undo step
+	std::string cut = CutLines(d);
+	CHECK_EQ(cut, clip);
+	CHECK_EQ(Texts(d), std::string("B|D"));
+	d.Undo();
+	CHECK_EQ(Texts(d), std::string("A|B|C|D"));
+
+	// Paste: before the active line, pasted lines selected, first active
+	d.SetSelection({1}, 1);
+	CHECK(PasteLines(d, clip));
+	CHECK_EQ(Texts(d), std::string("A|A|C|B|C|D"));
+	CHECK_EQ(d.ActiveRow(), 1);
+	CHECK(d.Selection().size() == 2);
+	d.Undo();
+	// plain text becomes a line with only that text, on the page (slot) of the active line
+	d.SetSelection({1}, 1);
+	CHECK(PasteLines(d, "plain one\nplain two"));
+	CHECK_EQ(Texts(d), std::string("A|plain one|plain two|B|C|D"));
+	CHECK_EQ(int(d.Line(1)->Start), int(d.Line(3)->Start));
+	CHECK(!PasteLines(d, ""));
+	d.Undo();
+
+	// Dialogue-only paste (text box): plain text is refused
+	CHECK(!PasteDialogueLines(d, "plain"));
+	CHECK(PasteDialogueLines(d, clip));
+	CHECK_EQ(d.LineCount(), 6);
+	d.Undo();
+
+	// Paste over: one selected line pastes downwards from the active line, fields as chosen
+	PasteOverFields text{};
+	text[kText] = true;
+	d.SetSelection({1}, 1);
+	CHECK(PasteOver(d, "x\ny", text));
+	CHECK_EQ(Texts(d), std::string("A|x|y|D"));
+	CHECK_EQ(d.Line(1)->Style.get(), std::string("Default"));
+	d.Undo();
+	// several selected: over the selection (ASS lines bring their fields)
+	d.SetSelection({0, 3}, 0);
+	PasteOverFields style{};
+	style[kLayer] = true;
+	d.Edit(); d.Line(2)->Layer = 7; d.Commit("layer", DocumentChange::Kind::Everything);
+	CHECK(PasteOver(d, d.Line(2)->GetEntryData() + "\r\n" + d.Line(1)->GetEntryData() + "\r\nignored", style));
+	CHECK_EQ(d.Line(0)->Layer, 7);
+	CHECK_EQ(d.Line(3)->Layer, 0);
+	CHECK_EQ(d.Line(0)->Text.get(), std::string("A"));
+	d.Undo(); d.Undo();
+	// the page field: the page of the pasted line's slot (needs pages in the project)
+	{
+		Document p;
+		CHECK(p.OpenScript(std::string(kHeader) +
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,e1,A\n"
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,e2,B\n", err));
+		std::vector<PageInfo> pages(2);
+		pages[0].width = 100; pages[0].height = 100; pages[1].width = 100; pages[1].height = 100;
+		p.AddPages(pages, {});
+		p.SetLinePage(1, 1);
+		p.Commit("page", DocumentChange::Kind::Everything);
+		CHECK(p.PageOfLine(0).value_or(9) == 0 && p.PageOfLine(1).value_or(9) == 1);
+		PasteOverFields page{};
+		page[kPage] = true;
+		p.SetSelection({0}, 0);
+		CHECK(PasteOver(p, p.Line(1)->GetEntryData(), page));
+		CHECK(p.PageOfLine(0).value_or(9) == 1);
+		CHECK_EQ(p.Line(0)->Text.get(), std::string("A"));
+	}
+
+	// Duplicate: contiguous blocks are copied after the block
+	d.SetSelection({0, 1, 3}, 0);
+	CHECK(DuplicateLines(d));
+	CHECK_EQ(Texts(d), std::string("A|B|A|B|C|D|D"));
+	CHECK(d.Selection().size() == 3);
+	CHECK_EQ(d.ActiveRow(), 2);
+	d.Undo();
+
+	// Join concatenate: first line gets the texts with spaces and the latest end
+	d.SetSelection({1, 2}, 1);
+	CHECK(JoinConcatenate(d));
+	CHECK_EQ(Texts(d), std::string("A|B C|D"));
+	CHECK_EQ(int(d.Line(1)->End), 3000);
+	d.Undo();
+	d.SetSelection({1}, 1);
+	CHECK(!JoinConcatenate(d));
+
+	// Swap: exactly two lines trade places, selection and active line stay
+	d.SetSelection({0, 3}, 3);
+	CHECK(SwapLines(d));
+	CHECK_EQ(Texts(d), std::string("D|B|C|A"));
+	CHECK_EQ(d.ActiveRow(), 0);
+	d.Undo();
+	d.SetSelection({0, 1, 2}, 0);
+	CHECK(!SwapLines(d));
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -804,6 +923,7 @@ int main() {
 	TestLayout();
 	TestTxt();
 	TestExport();
+	TestLineOps();
 	TestAssIo();
 	TestDocument();
 	TestUndoSelection();

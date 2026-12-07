@@ -7,6 +7,9 @@
 #include "subbl/page_renderer.h"
 
 #include <QMainWindow>
+#include <utility>
+#include <vector>
+#include <string>
 #include <QString>
 #include <QStringList>
 
@@ -75,6 +78,12 @@ public:
 	bool OpenImages(QStringList const &paths, QString *error = nullptr);
 	/// True when it is fine to discard the document (unmodified, or the user chose to).
 	bool ConfirmDiscard();
+	/// Recent files (File > Recent: subtitles/projects, Screen > Recent: images), newest first, at most 16.
+	static QStringList RecentFiles(std::string const &type);
+	static void RecentAdd(std::string const &type, QString const &path);
+	static void RecentRemove(std::string const &type, QString const &path);
+	void RefreshRecentMenus();
+	void OpenRecent(std::string const &type, QString const &path);
 	QToolBar *mainToolBar() const { return toolbar_; }
 	QAction *actionByName(const QString &name) const;
 
@@ -134,6 +143,7 @@ private:
 	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;
 	QComboBox *zoom_box_ = nullptr;
+	std::vector<std::pair<QMenu *, std::string>> recent_menus_;
 	QActionGroup *zoom_group_ = nullptr;   ///< the Set Zoom entries (radio)
 	QSpinBox *page_spin_ = nullptr;
 	QSpinBox *spacing_spin_ = nullptr;

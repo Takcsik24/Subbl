@@ -13,6 +13,9 @@
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
 #include "../../src/subbl_qt/export_dialog.h"
+#include "../../src/subbl_qt/paste_over_dialog.h"
+#include <QClipboard>
+#include <QGuiApplication>
 #include "subbl/export.h"
 #include <QCheckBox>
 #include <QPushButton>
@@ -1069,6 +1072,134 @@ private Q_SLOTS:
 		// 50% default zoom: the options' size, before any image is added
 		QVERIFY2(qAbs(w.screen()->width() - 400) <= 3, qPrintable(QString::number(w.screen()->width())));
 		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+	}
+
+	void lineActionsFollowAegisub() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		auto act = [&](const char *n) { return w.actionByName(n); };
+		// validators: copy/cut/duplicate need a selection, join two, swap exactly two
+		w.document().SetSelection({0}, 0);
+		QApplication::processEvents();
+		QVERIFY(act("edit/line/copy")->isEnabled());
+		QVERIFY(act("edit/line/duplicate")->isEnabled());
+		QVERIFY(!act("edit/line/join/concatenate")->isEnabled());
+		QVERIFY(!act("grid/swap")->isEnabled());
+		w.document().SetSelection({0, 1}, 0);
+		QApplication::processEvents();
+		QVERIFY(act("edit/line/join/concatenate")->isEnabled());
+		QVERIFY(act("grid/swap")->isEnabled());
+		// Aegisub default hotkeys
+		QCOMPARE(act("edit/line/copy")->shortcut(), QKeySequence(QKeySequence::Copy));
+		QCOMPARE(act("edit/line/paste/over")->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+		QCOMPARE(act("edit/line/delete")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Delete));
+
+		// copy -> clipboard text is the ASS lines; paste inserts them before the active line
+		w.grid()->setFocus();
+		w.document().SetSelection({1}, 1);
+		act("edit/line/copy")->trigger();
+		QCOMPARE(QGuiApplication::clipboard()->text(), QString::fromStdString(w.document().Line(1)->GetEntryData()));
+		w.document().SetSelection({0}, 0);
+		act("edit/line/paste")->trigger();
+		QCOMPARE(w.document().LineCount(), 3);
+		QCOMPARE(w.document().Line(0)->Text.get(), std::string("World"));
+		// cut removes and copies
+		w.document().SetSelection({0}, 0);
+		act("edit/line/cut")->trigger();
+		QCOMPARE(w.document().LineCount(), 2);
+		QVERIFY(QGuiApplication::clipboard()->text().contains("World"));
+		// duplicate, join, swap
+		w.document().SetSelection({0}, 0);
+		act("edit/line/duplicate")->trigger();
+		QCOMPARE(w.document().LineCount(), 3);
+		w.document().SetSelection({0, 1}, 0);
+		act("edit/line/join/concatenate")->trigger();
+		QCOMPARE(w.document().LineCount(), 2);
+		QCOMPARE(w.document().Line(0)->Text.get(), std::string("Hello Hello"));
+		w.document().SetSelection({0, 1}, 0);
+		act("grid/swap")->trigger();
+		QCOMPARE(w.document().Line(1)->Text.get(), std::string("Hello Hello"));
+
+		// pasting ASS lines into the edit box pastes lines (Aegisub try_paste_lines); other text is typed
+		QGuiApplication::clipboard()->setText(QString::fromStdString(w.document().Line(0)->GetEntryData()));
+		w.document().SetSelection({0}, 0);
+		w.editBox()->setFocus();
+		w.editBox()->paste();
+		QCOMPARE(w.document().LineCount(), 3);
+		QGuiApplication::clipboard()->setText("plain");
+		w.document().SetSelection({0}, 0);
+		w.editBox()->selectAll();
+		w.editBox()->paste();
+		QCOMPARE(w.document().LineCount(), 3);
+		QCOMPARE(w.editBox()->toPlainText(), QString("plain"));
+	}
+
+	void pasteOverDialogMatchesAegisub() {
+		auto d0 = subbl_qt::PasteOverDialog::Defaults();
+		QVERIFY(d0[subbl::kText] && !d0[subbl::kEffect] && !d0[subbl::kPage]);   // the stored default list: only the last entry
+		subbl_qt::PasteOverDialog d(d0);
+		QCOMPARE(d.windowTitle(), QString("Select Fields to Paste Over"));
+		QCOMPARE(d.list()->count(), 10);
+		QCOMPARE(d.list()->item(2)->text(), QString("Page number"));
+		d.findChild<QPushButton *>("pasteOverPage")->click();
+		auto f = d.Fields();
+		QVERIFY(f[subbl::kPage] && !f[subbl::kText] && !f[subbl::kEffect]);
+		d.findChild<QPushButton *>("pasteOverText")->click();
+		f = d.Fields();
+		QVERIFY(f[subbl::kText] && !f[subbl::kPage]);
+		d.findChild<QPushButton *>("pasteOverAll")->click();
+		f = d.Fields();
+		QVERIFY(f[subbl::kComment] && f[subbl::kMarginV]);
+		d.findChild<QPushButton *>("pasteOverNone")->click();
+		f = d.Fields();
+		QVERIFY(!f[subbl::kComment] && !f[subbl::kText]);
+	}
+
+	void recentMenusFollowAegisub() {
+		QSettings().remove("mru");
+		QTemporaryDir dir;
+		MainWindow w;
+		QMenu *menu = w.findChild<QMenu *>("recent/subtitle");
+		QVERIFY(menu);
+		QCOMPARE(menu->actions().size(), 1);          // "Empty", disabled
+		QCOMPARE(menu->actions()[0]->text(), QString("Empty"));
+		QVERIFY(!menu->actions()[0]->isEnabled());
+		// every opened or saved file goes to the top, once
+		QString a = WriteAss(dir);
+		QVERIFY(w.OpenFile(a));
+		QString b = dir.filePath("two.subbl");
+		QVERIFY(w.SaveFile(b));
+		QVERIFY(w.OpenFile(a));
+		w.RefreshRecentMenus();
+		QCOMPARE(menu->actions().size(), 2);
+		QCOMPARE(menu->actions()[0]->text(), QString("&1 in.ass"));   // filename only, "&1" like Aegisub
+		QCOMPARE(menu->actions()[1]->text(), QString("&2 two.subbl"));
+		QCOMPARE(MainWindow::RecentFiles("Subtitle").size(), 2);
+		// at most 16 entries; the 10th and later have no mnemonic
+		for (int i = 0; i < 20; ++i) MainWindow::RecentAdd("Subtitle", dir.filePath(QString("f%1.ass").arg(i)));
+		w.RefreshRecentMenus();
+		QCOMPARE(menu->actions().size(), 16);
+		QCOMPARE(menu->actions()[0]->text(), QString("&1 f19.ass"));
+		QCOMPARE(menu->actions()[9]->text(), QString("10 f10.ass"));
+		MainWindow::RecentRemove("Subtitle", dir.filePath("f19.ass"));
+		QCOMPARE(MainWindow::RecentFiles("Subtitle").size(), 15);
+		// choosing an entry opens that file (nothing unsaved here, so no question)
+		MainWindow::RecentAdd("Subtitle", b);
+		w.RefreshRecentMenus();
+		QVERIFY(w.OpenFile(a));
+		w.RefreshRecentMenus();
+		QVERIFY(w.actionByName("recent/subtitle/1"));
+		w.actionByName("recent/subtitle/1")->trigger();   // a is on top now, b second
+		QCOMPARE(w.filePath(), b);
+		// images: Screen > Recent lists the added image files
+		QMenu *images = w.findChild<QMenu *>("recent/images");
+		QVERIFY(images);
+		QStringList files = WriteImages(dir, 2, 50, 50);
+		QVERIFY(w.OpenImages(files));
+		w.RefreshRecentMenus();
+		QCOMPARE(images->actions().size(), 2);
+		QVERIFY(images->actions()[0]->text().startsWith("&1 "));
 	}
 
 	void firstImagesAskEmbedOrLink() {
