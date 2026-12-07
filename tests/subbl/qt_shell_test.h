@@ -15,7 +15,6 @@
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
 #include "../../src/subbl_qt/properties_dialog.h"
-#include "ass_file.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include "subbl/export.h"
@@ -1228,17 +1227,19 @@ private Q_SLOTS:
 		d.scaleBorder()->setChecked(true);
 		d.ycbcrMatrix()->setCurrentText("TV.709");
 		QVERIFY(w.ApplyScriptProperties(d.Values()));
-		auto const &ass = w.document().Ass();
-		QCOMPARE(std::string(ass.GetScriptInfo("Title")), std::string("My comic"));
-		QCOMPARE(ass.GetScriptInfoAsInt("PlayResX"), 1000);
-		QCOMPARE(ass.GetScriptInfoAsInt("WrapStyle"), 2);
-		QCOMPARE(std::string(ass.GetScriptInfo("ScaledBorderAndShadow")), std::string("yes"));
-		QCOMPARE(std::string(ass.GetScriptInfo("YCbCr Matrix")), std::string("TV.709"));
+		// (the test cannot include ass_file.h with Qt keywords on, so read the script text)
+		QString script = QString::fromStdString(w.document().ScriptText());
+		QVERIFY(script.contains("Title: My comic"));
+		QVERIFY(script.contains("PlayResX: 1000"));
+		QVERIFY(script.contains("WrapStyle: 2"));
+		QVERIFY(script.contains("ScaledBorderAndShadow: yes"));
+		QVERIFY(script.contains("YCbCr Matrix: TV.709"));
 		QVERIFY(w.document().IsModified());
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("property changes"));
 		w.document().Undo();
-		QCOMPARE(ass.GetScriptInfoAsInt("PlayResX"), 800);
-		QCOMPARE(std::string(w.document().Ass().GetScriptInfo("Title")), std::string());
+		script = QString::fromStdString(w.document().ScriptText());
+		QVERIFY(script.contains("PlayResX: 800"));
+		QVERIFY(!script.contains("My comic"));
 	}
 
 	void firstImagesAskEmbedOrLink() {
