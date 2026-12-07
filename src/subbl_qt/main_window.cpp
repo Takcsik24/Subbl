@@ -9,6 +9,7 @@
 #include "options_dialog.h"
 #include "paste_over_dialog.h"
 #include "properties_dialog.h"
+#include "style_manager_dialog.h"
 #include "screen_widget.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
@@ -49,6 +50,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontDatabase>
 #include <QFileInfo>
 #include <QItemSelectionModel>
 #include <QMessageBox>
@@ -542,6 +544,7 @@ void MainWindow::WireActions() {
 		subbl::PasteOver(doc_, clip, dialog.Fields());
 	});
 	on("subtitle/properties", [this] { ScriptPropertiesDialog(); });
+	on("tool/style/manager", [this] { StylesManager(); });
 	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
 	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
 	on("grid/swap", [this] { subbl::SwapLines(doc_); });
@@ -1390,6 +1393,19 @@ void MainWindow::ScriptPropertiesDialog() {
 	PropertiesDialog dialog(doc_.Ass(), this);
 	if (dialog.exec() != QDialog::Accepted) return;
 	ApplyScriptProperties(dialog.Values());
+}
+
+StyleManagerDialog *MainWindow::StylesManager() {
+	if (auto *open = dynamic_cast<StyleManagerDialog *>(styles_manager_.data())) {
+		open->raise();
+		open->activateWindow();
+		return open;
+	}
+	auto *dialog = new StyleManagerDialog(doc_, QFontDatabase::families(), this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	styles_manager_ = dialog;
+	dialog->show();
+	return dialog;
 }
 
 void MainWindow::OpenDialog() {

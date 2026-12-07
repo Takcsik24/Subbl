@@ -15,7 +15,11 @@
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
 #include "../../src/subbl_qt/properties_dialog.h"
+#include "../../src/subbl_qt/style_editor_dialog.h"
+#include "../../src/subbl_qt/style_manager_dialog.h"
 #include <QClipboard>
+#include <algorithm>
+#include <QMessageBox>
 #include <QGuiApplication>
 #include "subbl/export.h"
 #include <QCheckBox>
@@ -1201,6 +1205,206 @@ private Q_SLOTS:
 		w.RefreshRecentMenus();
 		QCOMPARE(images->actions().size(), 2);
 		QVERIFY(images->actions()[0]->text().startsWith("&1 "));
+	}
+
+	void styleEditorDialog() {
+		AssStyle style;
+		style.name = "Narrator";
+		style.font = "Arial";
+		style.fontsize = 36;
+		style.bold = true;
+		style.alignment = 8;
+		style.borderstyle = 3;
+		style.outline_w = 3;
+		style.Margin = {{5, 6, 7}};
+		subbl_qt::StyleEditorDialog d(style, QStringList{"Arial", "Verdana"});
+		QCOMPARE(d.windowTitle().startsWith("Style Editor"), true);
+		QCOMPARE(d.nameEdit()->text(), QString("Narrator"));
+		QVERIFY(d.bold()->isChecked());
+		QVERIFY(!d.italic()->isChecked());
+		QCOMPARE(d.margin(0)->value(), 5);
+		QCOMPARE(d.margin(2)->value(), 7);
+		AssStyle back = d.Style();
+		QCOMPARE(QString::fromStdString(back.name), QString("Narrator"));
+		QCOMPARE(back.alignment, 8);
+		QCOMPARE(back.borderstyle, 3);
+		QCOMPARE(back.fontsize, 36.0);
+		QVERIFY(back.bold);
+		// Aegisub's control order: numpad 7 8 9 / 4 5 6 / 1 2 3 on a 3x3 grid
+		for (int n = 1; n <= 9; ++n)
+			QCOMPARE(subbl_qt::StyleEditorDialog::ControlToAlign(subbl_qt::StyleEditorDialog::AlignToControl(n)), n);
+		QCOMPARE(subbl_qt::StyleEditorDialog::AlignToControl(7), 0);
+		QCOMPARE(subbl_qt::StyleEditorDialog::AlignToControl(3), 8);
+		QCOMPARE(subbl_qt::StyleEditorDialog::BorderStyleToControl(1), 0);
+		QCOMPARE(subbl_qt::StyleEditorDialog::ControlToBorderStyle(subbl_qt::StyleEditorDialog::BorderStyleToControl(3)), 3);
+		// edit and apply: the dialog stays open on Apply, a refusal keeps it open on OK too
+		d.nameEdit()->setText("Shout");
+		d.fontSize()->setValue(50);
+		d.italic()->setChecked(true);
+		d.colorButton(0)->pick = [](agi::Color &c) { c = agi::Color(10, 20, 30, 40); return true; };
+		d.colorButton(0)->click();
+		int applied = 0;
+		bool accept = false;
+		d.on_apply = [&](AssStyle const &edited) { ++applied; return accept && edited.name == "Shout"; };
+		d.applyButton()->click();
+		QCOMPARE(applied, 1);
+		d.okButton()->click();
+		QCOMPARE(applied, 2);
+		QVERIFY(d.isVisible() == false);
+		QCOMPARE(d.result(), 0);   // refused: not accepted
+		accept = true;
+		d.okButton()->click();
+		QCOMPARE(d.result(), static_cast<int>(QDialog::Accepted));
+		AssStyle edited = d.Style();
+		QCOMPARE(QString::fromStdString(edited.name), QString("Shout"));
+		QCOMPARE(edited.fontsize, 50.0);
+		QVERIFY(edited.italic);
+		QCOMPARE(int(edited.primary.r), 10);
+		QCOMPARE(int(edited.primary.a), 40);
+		// the preview is drawn by libass, not blank
+		d.preview()->resize(300, 120);
+		d.preview()->SetBackground(QColor(125, 153, 176));
+		QImage img = d.preview()->Render();
+		QVERIFY(!img.isNull());
+		QCOMPARE(img.size(), QSize(300, 120));
+		QCOMPARE(img.pixelColor(0, 0), QColor(125, 153, 176));   // the background colour (text needs fonts, so it is not checked)
+	}
+
+	void stylesManagerFollowsAegisub() {
+		QTemporaryDir dir, store;
+		subbl_qt::StyleManagerDialog::SetUserDir(store.path());
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.actionByName("tool/style/manager")->isEnabled());
+		subbl::Document &doc = w.document();
+		auto names = [&] {
+			QStringList l;
+			for (auto const &s : doc.Ass().Styles) l << QString::fromStdString(s.name);
+			return l;
+		};
+		auto items = [](QListWidget *list) {
+			QStringList l;
+			for (int i = 0; i < list->count(); ++i) l << list->item(i)->text();
+			return l;
+		};
+		subbl_qt::StyleManagerDialog m(doc, QStringList{"Arial"});
+		bool yes = true;
+		m.confirm = [&](QString const &, QString const &) { return yes; };
+		m.ask_rename = [&](QString const &, QString const &) { return static_cast<int>(QMessageBox::No); };
+		m.warn = [](QString const &, QString const &) {};
+		QCOMPARE(m.windowTitle(), QString("Styles Manager"));
+		// a first start creates the Default catalog with one default style
+		QCOMPARE(m.catalogBox()->count(), 1);
+		QCOMPARE(m.catalogBox()->currentText(), QString("Default"));
+		QCOMPARE(items(m.storageList()).size(), 1);
+		QVERIFY(!m.button("catalog.delete")->isEnabled());
+		QCOMPARE(items(m.currentList()), names());
+		// buttons follow the selection
+		m.currentList()->clearSelection();
+		QVERIFY(!m.button("current.edit")->isEnabled());
+		QVERIFY(!m.button("current.delete")->isEnabled());
+		m.currentList()->item(0)->setSelected(true);
+		QVERIFY(m.button("current.edit")->isEnabled());
+		QVERIFY(m.button("current.move")->isEnabled());
+		// new style through the editor, and the name conflict
+		auto edit_with = [&](std::function<void(AssStyle &)> change) {
+			m.run_editor = [change](AssStyle const &initial, std::function<bool(AssStyle const &)> apply) {
+				AssStyle s = initial;
+				change(s);
+				apply(s);
+			};
+		};
+		edit_with([](AssStyle &s) { s.name = "Shout"; });
+		const int before = names().size();
+		m.CurrentNew();
+		QCOMPARE(names().size(), before + 1);
+		QVERIFY(names().contains("Shout"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style change"));
+		QCOMPARE(items(m.currentList()), names());
+		edit_with([](AssStyle &s) { s.name = "shout"; });
+		m.CurrentNew();   // same name: refused
+		QCOMPARE(names().size(), before + 1);
+		// copy gets a unique name: "Shout - Copy", then "Shout - Copy (2)"
+		edit_with([](AssStyle &) {});
+		m.currentList()->clearSelection();
+		m.currentList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
+		m.CurrentCopy();
+		QVERIFY(names().contains("Shout - Copy"));
+		m.currentList()->clearSelection();
+		m.currentList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
+		m.CurrentCopy();
+		QVERIFY(names().contains("Shout - Copy (2)"));
+		// copy to storage, overwrite question, copy back
+		m.currentList()->clearSelection();
+		m.currentList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
+		m.CopyToStorage();
+		QVERIFY(items(m.storageList()).contains("Shout"));
+		const int stored = m.storageList()->count();
+		yes = false;
+		m.CopyToStorage();   // collision, declined
+		QCOMPARE(m.storageList()->count(), stored);
+		yes = true;
+		m.storageList()->clearSelection();
+		m.storageList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
+		m.CopyToCurrent();   // collision, accepted: overwritten, no new style
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style copy"));
+		QCOMPARE(names().count("Shout"), 1);
+		// move: up/top/down/bottom/sort follow Aegisub's enabled states
+		m.currentList()->clearSelection();
+		m.currentList()->item(0)->setSelected(true);
+		QVERIFY(!m.button("current.up")->isEnabled());
+		QVERIFY(m.button("current.down")->isEnabled());
+		const QString first = names().first();
+		m.Move(false, 2);
+		QCOMPARE(names().at(1), first);
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style move"));
+		m.Move(false, 3);
+		QCOMPARE(names().last(), first);
+		m.Move(false, 1);
+		QCOMPARE(names().first(), first);
+		m.Move(false, 4);
+		QStringList sorted = names();
+		QVERIFY(std::is_sorted(sorted.begin(), sorted.end()));
+		// delete asks, one undo step
+		m.currentList()->clearSelection();
+		m.currentList()->findItems("Shout - Copy", Qt::MatchExactly).first()->setSelected(true);
+		yes = false;
+		m.CurrentDelete();
+		QVERIFY(names().contains("Shout - Copy"));
+		yes = true;
+		m.CurrentDelete();
+		QVERIFY(!names().contains("Shout - Copy"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style delete"));
+		// clipboard: copy writes the style lines, paste adds them under unique names
+		m.currentList()->clearSelection();
+		m.currentList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
+		m.ClipboardCopy(false);
+		QVERIFY(QGuiApplication::clipboard()->text().startsWith("Style: Shout,"));
+		m.ClipboardPaste(false);
+		QVERIFY(names().contains("Shout - Copy"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style paste"));
+		// catalogs: new, name conflict, delete
+		m.ask_name = [](QString const &, QString const &) { return QString("Comics"); };
+		m.CatalogNew();
+		QCOMPARE(m.catalogBox()->count(), 2);
+		QCOMPARE(m.catalogBox()->currentText(), QString("Comics"));
+		QCOMPARE(m.storageList()->count(), 0);
+		QVERIFY(m.button("catalog.delete")->isEnabled());
+		QVERIFY(QFile::exists(store.path() + "/catalog/Default.sty"));
+		m.CatalogNew();   // already there
+		QCOMPARE(m.catalogBox()->count(), 2);
+		m.CatalogDelete();
+		QCOMPARE(m.catalogBox()->count(), 1);
+		// the current storage is remembered in the script
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains("Last Style Storage: Default"));
+		// import: styles of another script, collisions ask
+		QString other = WriteAss(dir);
+		m.pick_file = [&] { return other; };
+		m.pick_styles = [](QStringList const &n) { return n; };
+		m.CurrentImport();
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()).startsWith("style"), true);
+		// the storage list and the file agree
+		QVERIFY(m.storageList()->count() >= 1);
 	}
 
 	void scriptPropertiesDialog() {

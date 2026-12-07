@@ -8,6 +8,7 @@
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
 #include "subbl/project.h"
+#include "subbl/styles.h"
 #include "subbl/txt_export.h"
 #include "subbl/zip.h"
 
@@ -15,6 +16,7 @@
 #include "ass_dialogue.h"
 #include "ass_file.h"
 #include "ass_parser.h"
+#include "ass_style.h"
 #include "options.h"
 
 #include <libaegisub/dispatch.h>
@@ -915,6 +917,93 @@ static void TestLineOps() {
 	CHECK(!SwapLines(d));
 }
 
+static std::string StyleNames(subbl::Document const& d) {
+	std::string out;
+	for (auto const& s : d.Ass().Styles) { if (!out.empty()) out += "|"; out += s.name; }
+	return out;
+}
+
+static void TestStyles() {
+	using namespace subbl;
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,A{\\rAlt}b\n"
+		"Dialogue: 0,0:00:01.00,0:00:02.00,Alt,,0,0,0,,B\n", err));
+	CHECK(StyleIsUsed(d, "Default"));
+	CHECK(StyleIsUsed(d, "Alt"));          // used by a line and by an \r tag
+	CHECK(!StyleIsUsed(d, "Other"));
+
+	// a new style: appended, one undo step "style change"
+	AssStyle s1;
+	s1.name = "Alt";
+	CHECK(ApplyStyle(d, "", s1, false) == StyleApply::Ok);
+	CHECK_EQ(StyleNames(d), std::string("Default|Alt"));
+	CHECK_EQ(d.UndoDescription(), std::string("style change"));
+	// the same name (any case) is a conflict and changes nothing
+	AssStyle dup;
+	dup.name = "alt";
+	CHECK(ApplyStyle(d, "", dup, false) == StyleApply::NameConflict);
+	CHECK(ApplyStyle(d, "Default", dup, false) == StyleApply::NameConflict);
+	CHECK_EQ(StyleNames(d), std::string("Default|Alt"));
+
+	// rename without touching the uses
+	AssStyle renamed = *d.Ass().GetStyle("Alt");
+	renamed.name = "Other";
+	renamed.fontsize = 55;
+	CHECK(ApplyStyle(d, "Alt", renamed, false) == StyleApply::Ok);
+	CHECK_EQ(StyleNames(d), std::string("Default|Other"));
+	CHECK(StyleIsUsed(d, "Alt"));
+	d.Undo();
+	CHECK_EQ(StyleNames(d), std::string("Default|Alt"));
+	// rename with the uses: line styles and \r tags
+	CHECK(ApplyStyle(d, "Alt", renamed, true) == StyleApply::Ok);
+	CHECK(!StyleIsUsed(d, "Alt"));
+	CHECK(StyleIsUsed(d, "Other"));
+	CHECK_EQ(d.Line(1)->Style.get(), std::string("Other"));
+	CHECK(d.Line(0)->Text.get().find("{\\rOther}") != std::string::npos);
+	d.Undo();
+	CHECK_EQ(d.Line(1)->Style.get(), std::string("Alt"));
+	CHECK(d.Line(0)->Text.get().find("{\\rAlt}") != std::string::npos);
+
+	// move, delete, put
+	AssStyle third;
+	third.name = "Beta";
+	CHECK(ApplyStyle(d, "", third, false) == StyleApply::Ok);
+	ReorderStyles(d, {"Beta", "Default", "Alt"});
+	CHECK_EQ(StyleNames(d), std::string("Beta|Default|Alt"));
+	CHECK_EQ(d.UndoDescription(), std::string("style move"));
+	d.Undo();
+	CHECK_EQ(StyleNames(d), std::string("Default|Alt|Beta"));
+	DeleteStyles(d, {"Alt", "Beta"});
+	CHECK_EQ(StyleNames(d), std::string("Default"));
+	CHECK_EQ(d.UndoDescription(), std::string("style delete"));
+	d.Undo();
+	CHECK_EQ(StyleNames(d), std::string("Default|Alt|Beta"));
+	{
+		AssFile &ass = d.Edit();
+		AssStyle over;
+		over.name = "ALT";
+		over.fontsize = 77;
+		PutStyle(ass, over);
+		AssStyle fresh;
+		fresh.name = "Fresh";
+		PutStyle(ass, fresh);
+		d.Commit("style copy", DocumentChange::Kind::Styles);
+	}
+	CHECK_EQ(StyleNames(d), std::string("Default|ALT|Beta|Fresh"));   // the existing style takes the new name too
+	CHECK(d.Ass().GetStyle("alt")->fontsize == 77);
+
+	// read the styles of a script and of a project
+	auto styles = StylesOfFile(d.ScriptText(), false, err);
+	CHECK(styles.size() == 4);
+	auto bytes = d.SaveProject(err);
+	CHECK(bytes.has_value());
+	auto from_project = StylesOfFile(*bytes, true, err);
+	CHECK(from_project.size() == 4);
+	CHECK(StylesOfFile("not a script", false, err).empty());
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -924,6 +1013,7 @@ int main() {
 	TestTxt();
 	TestExport();
 	TestLineOps();
+	TestStyles();
 	TestAssIo();
 	TestDocument();
 	TestUndoSelection();

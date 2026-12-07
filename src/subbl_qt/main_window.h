@@ -7,6 +7,7 @@
 #include "subbl/page_renderer.h"
 
 #include <QMainWindow>
+#include <QPointer>
 #include <utility>
 #include <vector>
 #include <string>
@@ -29,11 +30,13 @@ class QComboBox;
 class QSpinBox;
 class QTableView;
 class QCloseEvent;
+class QDialog;
 
 namespace subbl_qt {
 
 class DocumentModel;
 class EditBox;
+class StyleManagerDialog;
 class ScreenWidget;
 
 class MainWindow : public QMainWindow {
@@ -85,12 +88,15 @@ public:
 	/// Script > Properties: set the changed script info fields (one undo step); true when anything changed.
 	bool ApplyScriptProperties(std::vector<std::pair<std::string, std::string>> const &values);
 	void ScriptPropertiesDialog();
+	/// Subtitle > Styles Manager: shows the (modeless) manager, or raises the open one.
+	StyleManagerDialog *StylesManager();
 	void RefreshRecentMenus();
 	void OpenRecent(std::string const &type, QString const &path);
 	QToolBar *mainToolBar() const { return toolbar_; }
 	QAction *actionByName(const QString &name) const;
 
 private:
+	QPointer<QDialog> styles_manager_;
 	QMenu *AddMenu(const QString &title);
 	QAction *AddAction(QMenu *menu, const QString &name, const QString &text,
 	                   const QKeySequence &shortcut = QKeySequence(), bool enabled = false);
