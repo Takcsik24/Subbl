@@ -1217,9 +1217,15 @@ private Q_SLOTS:
 		QVERIFY(d.property("Title"));
 		QVERIFY(d.property("Update Details"));
 		QVERIFY(d.ycbcrMatrix()->findText("TV.709") >= 0);
-		// nothing edited: nothing changes and no undo step is added
-		QVERIFY(!w.ApplyScriptProperties(d.Values()));
+		// like Aegisub, OK writes the defaults of fields the script lacks (WrapStyle 0, ScaledBorderAndShadow no) ...
+		QVERIFY(w.ApplyScriptProperties(d.Values()));
+		w.document().Undo();
 		QVERIFY(!w.document().IsModified());
+		QVERIFY(w.ApplyScriptProperties(d.Values()));
+		// ... and when nothing differs nothing changes and no undo step is added
+		subbl_qt::PropertiesDialog again(w.document().Ass());
+		QVERIFY(!w.ApplyScriptProperties(again.Values()));
+		w.document().Undo();
 		// edit: the changed fields are applied in one undo step
 		d.property("Title")->setText("My comic");
 		d.resX()->setText("1000");
