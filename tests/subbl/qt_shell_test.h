@@ -15,6 +15,7 @@
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
 #include "../../src/subbl_qt/properties_dialog.h"
+#include "ass_file.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include "subbl/export.h"
