@@ -29,6 +29,7 @@ void EditBox::keyPressEvent(QKeyEvent *event) {
 }
 
 void EditBox::insertFromMimeData(const QMimeData *source) {
+	if (on_paste_lines && source->hasText() && on_paste_lines(source->text())) return;
 	// Pasted line breaks become \N so the text stays one ASS line.
 	QString text = source->text();
 	text.replace(QStringLiteral("\r\n"), QStringLiteral("\\N"));
