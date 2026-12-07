@@ -651,6 +651,7 @@ if qt6_dep.found()
         'src/subbl_qt/document_model.cpp',
         'src/subbl_qt/edit_box.cpp',
         'src/subbl_qt/export_dialog.cpp',
+        'src/subbl_qt/properties_dialog.cpp',
         'src/subbl_qt/paste_over_dialog.cpp',
         'src/subbl_qt/main_window.cpp',
         'src/subbl_qt/options_dialog.cpp',

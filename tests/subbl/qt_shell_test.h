@@ -14,6 +14,7 @@
 #include "../../src/subbl_qt/options_dialog.h"
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
+#include "../../src/subbl_qt/properties_dialog.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include "subbl/export.h"
@@ -1200,6 +1201,43 @@ private Q_SLOTS:
 		w.RefreshRecentMenus();
 		QCOMPARE(images->actions().size(), 2);
 		QVERIFY(images->actions()[0]->text().startsWith("&1 "));
+	}
+
+	void scriptPropertiesDialog() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.actionByName("subtitle/properties")->isEnabled());
+		subbl_qt::PropertiesDialog d(w.document().Ass());
+		QCOMPARE(d.windowTitle(), QString("Script Properties"));
+		QCOMPARE(d.resX()->text(), QString("800"));
+		QCOMPARE(d.resY()->text(), QString("600"));
+		QCOMPARE(d.wrapStyle()->count(), 4);
+		QCOMPARE(d.wrapStyle()->itemText(2), QString("2: No word wrapping, both \\n and \\N break"));
+		QVERIFY(d.property("Title"));
+		QVERIFY(d.property("Update Details"));
+		QVERIFY(d.ycbcrMatrix()->findText("TV.709") >= 0);
+		// nothing edited: nothing changes and no undo step is added
+		QVERIFY(!w.ApplyScriptProperties(d.Values()));
+		QVERIFY(!w.document().IsModified());
+		// edit: the changed fields are applied in one undo step
+		d.property("Title")->setText("My comic");
+		d.resX()->setText("1000");
+		d.wrapStyle()->setCurrentIndex(2);
+		d.scaleBorder()->setChecked(true);
+		d.ycbcrMatrix()->setCurrentText("TV.709");
+		QVERIFY(w.ApplyScriptProperties(d.Values()));
+		auto const &ass = w.document().Ass();
+		QCOMPARE(std::string(ass.GetScriptInfo("Title")), std::string("My comic"));
+		QCOMPARE(ass.GetScriptInfoAsInt("PlayResX"), 1000);
+		QCOMPARE(ass.GetScriptInfoAsInt("WrapStyle"), 2);
+		QCOMPARE(std::string(ass.GetScriptInfo("ScaledBorderAndShadow")), std::string("yes"));
+		QCOMPARE(std::string(ass.GetScriptInfo("YCbCr Matrix")), std::string("TV.709"));
+		QVERIFY(w.document().IsModified());
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("property changes"));
+		w.document().Undo();
+		QCOMPARE(ass.GetScriptInfoAsInt("PlayResX"), 800);
+		QCOMPARE(std::string(w.document().Ass().GetScriptInfo("Title")), std::string());
 	}
 
 	void firstImagesAskEmbedOrLink() {

@@ -8,6 +8,7 @@
 #include "i18n.h"
 #include "options_dialog.h"
 #include "paste_over_dialog.h"
+#include "properties_dialog.h"
 #include "screen_widget.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
@@ -540,6 +541,7 @@ void MainWindow::WireActions() {
 		PasteOverDialog::Save(dialog.Fields());
 		subbl::PasteOver(doc_, clip, dialog.Fields());
 	});
+	on("subtitle/properties", [this] { ScriptPropertiesDialog(); });
 	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
 	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
 	on("grid/swap", [this] { subbl::SwapLines(doc_); });
@@ -1369,6 +1371,25 @@ void MainWindow::OpenRecent(std::string const &type, QString const &path) {
 		RecentRemove(type, path);
 		QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + err);
 	}
+}
+
+bool MainWindow::ApplyScriptProperties(std::vector<std::pair<std::string, std::string>> const &values) {
+	// Aegisub DialogProperties::OnOK: set the fields that differ, one undo step when any did.
+	int count = 0;
+	for (auto const &v : values) {
+		if (doc_.Ass().GetScriptInfo(v.first) != v.second) {
+			doc_.Edit().SetScriptInfo(v.first, v.second);
+			++count;
+		}
+	}
+	if (count) doc_.Commit("property changes", subbl::DocumentChange::Kind::Everything);
+	return count > 0;
+}
+
+void MainWindow::ScriptPropertiesDialog() {
+	PropertiesDialog dialog(doc_.Ass(), this);
+	if (dialog.exec() != QDialog::Accepted) return;
+	ApplyScriptProperties(dialog.Values());
 }
 
 void MainWindow::OpenDialog() {

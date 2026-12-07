@@ -82,6 +82,9 @@ public:
 	static QStringList RecentFiles(std::string const &type);
 	static void RecentAdd(std::string const &type, QString const &path);
 	static void RecentRemove(std::string const &type, QString const &path);
+	/// Script > Properties: set the changed script info fields (one undo step); true when anything changed.
+	bool ApplyScriptProperties(std::vector<std::pair<std::string, std::string>> const &values);
+	void ScriptPropertiesDialog();
 	void RefreshRecentMenus();
 	void OpenRecent(std::string const &type, QString const &path);
 	QToolBar *mainToolBar() const { return toolbar_; }
