@@ -603,6 +603,7 @@ subbl_core_src = files(
     'src/ass_parser.cpp',
     'src/ass_style.cpp',
     'src/ass_style_storage.cpp',
+    'src/colorspace.cpp',
     'src/utils_core.cpp',
     'src/version.cpp',
 )
@@ -652,6 +653,7 @@ if qt6_dep.found()
         'src/subbl_qt/document_model.cpp',
         'src/subbl_qt/edit_box.cpp',
         'src/subbl_qt/export_dialog.cpp',
+        'src/subbl_qt/color_picker_dialog.cpp',
         'src/subbl_qt/style_editor_dialog.cpp',
         'src/subbl_qt/style_manager_dialog.cpp',
         'src/subbl_qt/properties_dialog.cpp',

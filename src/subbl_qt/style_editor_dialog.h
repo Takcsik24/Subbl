@@ -2,6 +2,7 @@
 #pragma once
 #include <QColor>
 #include <QDialog>
+#include <QPointer>
 #include <QPushButton>
 #include <QStringList>
 #include <functional>
@@ -27,10 +28,13 @@ public:
 	std::function<void()> on_changed;
 	/// Set by tests to skip the colour dialog.
 	std::function<bool(agi::Color &)> pick;
+	/// The open (modeless) colour dialog, if any.
+	QDialog *picker() const { return picker_.data(); }
 
 private:
 	void Pick();
 	agi::Color color_;
+	QPointer<QDialog> picker_;
 };
 
 /// The preview box: the style rendered by libass on a solid background (Aegisub SubtitlesPreview).

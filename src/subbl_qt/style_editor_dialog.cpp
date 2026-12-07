@@ -1,5 +1,6 @@
 #include "style_editor_dialog.h"
 
+#include "color_picker_dialog.h"
 #include "i18n.h"
 
 #include "subbl/page_layout.h"
@@ -7,7 +8,6 @@
 
 #include <QButtonGroup>
 #include <QCheckBox>
-#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -29,7 +29,6 @@ namespace subbl_qt {
 
 namespace {
 QColor ToQColor(agi::Color c) { return QColor(c.r, c.g, c.b, 255 - c.a); }   // ASS alpha 0 = opaque
-agi::Color ToAgi(QColor c) { return agi::Color(c.red(), c.green(), c.blue(), 255 - c.alpha()); }
 
 QString FormatTime(int ms) {
 	const int cs = ms / 10;
@@ -56,17 +55,28 @@ void ColorButton::setColor(agi::Color color) {
 }
 
 void ColorButton::Pick() {
-	agi::Color picked = color_;
 	if (pick) {
+		agi::Color picked = color_;
 		if (!pick(picked)) return;
+		setColor(picked);
+		if (on_changed) on_changed();
+		return;
 	}
-	else {
-		QColor chosen = QColorDialog::getColor(ToQColor(color_), this, QString(), QColorDialog::ShowAlphaChannel);
-		if (!chosen.isValid()) return;
-		picked = ToAgi(chosen);
+	if (picker_ && picker_->isVisible()) {
+		picker_->raise();
+		picker_->activateWindow();
+		return;
 	}
-	setColor(picked);
-	if (on_changed) on_changed();
+	// Aegisub's GetColorFromUser: the colour follows the dialog live; Cancel gives the original back.
+	// The dialog is modeless and belongs to the window of this button.
+	auto *dialog = new ColorPickerDialog(color_, true, window());
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->on_change = [this](agi::Color c) {
+		setColor(c);
+		if (on_changed) on_changed();
+	};
+	picker_ = dialog;
+	dialog->show();
 }
 
 // ---- StylePreview ----

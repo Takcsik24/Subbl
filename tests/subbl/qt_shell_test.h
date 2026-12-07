@@ -15,6 +15,7 @@
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
 #include "../../src/subbl_qt/properties_dialog.h"
+#include "../../src/subbl_qt/color_picker_dialog.h"
 #include "../../src/subbl_qt/style_editor_dialog.h"
 #include "../../src/subbl_qt/style_manager_dialog.h"
 #include <QClipboard>
@@ -1406,6 +1407,173 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(doc.UndoDescription()).startsWith("style"), true);
 		// the storage list and the file agree
 		QVERIFY(m.storageList()->count() >= 1);
+	}
+
+	void colorPickerFollowsAegisub() {
+		using subbl_qt::ColorPickerDialog;
+		QSettings().remove("colorpicker");
+		agi::Color seen;
+		int changes = 0;
+		bool finished = false, finished_ok = false;
+		ColorPickerDialog d(agi::Color(255, 255, 255, 0), true);
+		d.on_change = [&](agi::Color c) { seen = c; ++changes; };
+		d.on_finished = [&](bool ok, agi::Color) { finished = true; finished_ok = ok; };
+		QCOMPARE(d.windowTitle(), QString("Select Color"));
+		QVERIFY(!d.isModal());
+		// spectrum modes in Aegisub's order, HSV/H the default
+		QCOMPARE(d.modeBox()->count(), 5);
+		QCOMPARE(d.modeBox()->itemText(0), QString("RGB/R"));
+		QCOMPARE(d.modeBox()->itemText(4), QString("HSV/H"));
+		QCOMPARE(d.modeBox()->currentIndex(), 4);
+		// the parametric inputs of all four colour spaces agree (white)
+		for (int i = 0; i < 3; ++i) QCOMPARE(d.rgb(i)->value(), 255);
+		QCOMPARE(d.hsl(0)->value(), 0);
+		QCOMPARE(d.hsl(1)->value(), 0);
+		QCOMPARE(d.hsl(2)->value(), 255);
+		QCOMPARE(d.hsv(2)->value(), 255);
+		QCOMPARE(d.assEdit()->text(), QString("&HFFFFFF&"));
+		QCOMPARE(d.htmlEdit()->text(), QString("#FFFFFF"));
+		QCOMPARE(d.alphaBox()->value(), 0);
+		// editing one space updates the others, the texts and the callback
+		changes = 0;
+		d.rgb(0)->setValue(0);
+		QCOMPARE(d.assEdit()->text(), QString("&HFFFF00&"));
+		QCOMPARE(int(seen.r), 0);
+		QVERIFY(changes > 0);
+		d.htmlEdit()->setText("#102030");
+		QCOMPARE(d.rgb(0)->value(), 16);
+		QCOMPARE(d.rgb(2)->value(), 48);
+		QCOMPARE(d.assEdit()->text(), QString("&H302010&"));
+		d.assEdit()->setText("&H0000FF&");
+		QCOMPARE(d.rgb(0)->value(), 255);
+		QCOMPARE(d.rgb(1)->value(), 0);
+		QCOMPARE(d.hsv(0)->value(), 0);
+		QCOMPARE(d.hsv(1)->value(), 255);
+		QCOMPARE(d.hsv(2)->value(), 255);
+		d.hsv(2)->setValue(128);
+		QVERIFY(d.rgb(0)->value() < 255);
+		d.hsl(2)->setValue(255);   // Lum 255: white
+		QCOMPARE(d.rgb(1)->value(), 255);
+		d.alphaBox()->setValue(128);
+		QCOMPARE(int(seen.a), 128);
+		QCOMPARE(d.alphaSlider()->Y(), 128);
+		// spectrum (HSV mode: x = sat, y = value) and the hue slider
+		d.SetColor(agi::Color(255, 0, 0, 0));
+		QTest::mouseClick(d.spectrum(), Qt::LeftButton, Qt::NoModifier, QPoint(1 + 100, 1 + 50));
+		QCOMPARE(d.hsv(1)->value(), 100);
+		QCOMPARE(d.hsv(2)->value(), 50);
+		QTest::mouseClick(d.slider(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 1 + 85));
+		QCOMPARE(d.hsv(0)->value(), 85);
+		// RGB/R mode: slider = red, spectrum x = blue, y = green
+		d.modeBox()->setCurrentIndex(0);
+		QCOMPARE(QSettings().value("colorpicker/mode").toInt(), 0);
+		QTest::mouseClick(d.slider(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 1 + 200));
+		QCOMPARE(d.rgb(0)->value(), 200);
+		QTest::mouseClick(d.spectrum(), Qt::LeftButton, Qt::NoModifier, QPoint(1 + 30, 1 + 60));
+		QCOMPARE(d.rgb(2)->value(), 30);
+		QCOMPARE(d.rgb(1)->value(), 60);
+		// the lists: 32 recent colours, basic and custom colours, all clickable; alpha is kept
+		QCOMPARE(int(d.recent()->Colors().size()), 32);
+		QCOMPARE(int(d.basic()->Colors().size()), 48);
+		QCOMPARE(int(d.custom()->Colors().size()), 16);
+		d.alphaBox()->setValue(7);
+		QTest::mouseClick(d.recent(), Qt::LeftButton, Qt::NoModifier, d.recent()->CellRect(1).center());   // red
+		QCOMPARE(d.rgb(0)->value(), 255);
+		QCOMPARE(d.rgb(1)->value(), 0);
+		QCOMPARE(int(d.color().a), 7);
+		agi::Color basic = d.basic()->Colors()[5];
+		QTest::mouseClick(d.basic(), Qt::LeftButton, Qt::NoModifier, d.basic()->CellRect(5).center());
+		QCOMPARE(d.rgb(1)->value(), int(basic.g));
+		d.addCustomButton()->click();
+		QCOMPARE(int(d.custom()->Colors()[0].g), int(basic.g));
+		QCOMPARE(QSettings().value("colorpicker/custom").toStringList().size(), 16);
+		// the screenshot picker: click a pixel of the mini screenshot
+		QImage shot(88, 88, QImage::Format_RGB32);
+		shot.fill(QColor(0, 128, 255));
+		d.dropper()->SetCapture(shot);
+		QTest::mouseClick(d.dropper(), Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+		QCOMPARE(d.rgb(0)->value(), 0);
+		QCOMPARE(d.rgb(1)->value(), 128);
+		QCOMPARE(d.rgb(2)->value(), 255);
+		QCOMPARE(d.dropper()->width(), d.dropper()->height());   // square
+		QVERIFY(d.dropper()->width() > 56);
+		// OK stores the colour first in the recent list
+		d.show();
+		d.okButton()->click();
+		QVERIFY(finished && finished_ok);
+		QVERIFY(!d.isVisible());
+		ColorPickerDialog again(agi::Color(), true);
+		QCOMPARE(int(again.recent()->Colors()[0].g), 128);
+		QCOMPARE(int(again.recent()->Colors()[0].b), 255);
+		// Cancel gives the original colour back through the callback
+		agi::Color given_back(1, 2, 3, 4);
+		ColorPickerDialog cancel(agi::Color(10, 20, 30, 0), true);
+		cancel.on_change = [&](agi::Color c) { given_back = c; };
+		cancel.rgb(0)->setValue(99);
+		QCOMPARE(int(given_back.r), 99);
+		cancel.cancelButton()->click();
+		QCOMPARE(int(given_back.r), 10);
+		QCOMPARE(int(given_back.g), 20);
+		// without alpha the alpha controls are hidden
+		ColorPickerDialog opaque(agi::Color(), false);
+		QVERIFY(opaque.alphaBox()->isHidden());
+		QVERIFY(opaque.alphaSlider()->isHidden());
+		// the buttons are regular push buttons
+		QVERIFY(!d.okButton()->autoDefault());
+	}
+
+	void colorButtonOpensAModelessPicker() {
+		QWidget host;
+		auto *b = new subbl_qt::ColorButton(agi::Color(10, 20, 30, 0), &host);
+		int changed = 0;
+		b->on_changed = [&] { ++changed; };
+		b->click();
+		auto *picker = dynamic_cast<subbl_qt::ColorPickerDialog *>(b->picker());
+		QVERIFY(picker != nullptr);
+		QVERIFY(!picker->isModal());
+		QVERIFY(picker->isVisible());
+		picker->rgb(0)->setValue(200);          // live
+		QCOMPARE(int(b->color().r), 200);
+		QVERIFY(changed > 0);
+		b->click();                              // a second click raises, no second dialog
+		QCOMPARE(b->picker(), static_cast<QDialog *>(picker));
+		picker->cancelButton()->click();         // original back
+		QCOMPARE(int(b->color().r), 10);
+		QTest::qWait(10);
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		b->click();
+		picker = dynamic_cast<subbl_qt::ColorPickerDialog *>(b->picker());
+		picker->rgb(1)->setValue(77);
+		picker->okButton()->click();
+		QCOMPARE(int(b->color().g), 77);
+	}
+
+	void styleEditorIsModeless() {
+		QTemporaryDir dir, store;
+		subbl_qt::StyleManagerDialog::SetUserDir(store.path());
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		subbl::Document &doc = w.document();
+		subbl_qt::StyleManagerDialog m(doc, QStringList{"Arial"});
+		m.warn = [](QString const &, QString const &) {};
+		m.CurrentNew();   // the real editor, shown modeless
+		auto *editor = m.findChild<subbl_qt::StyleEditorDialog *>();
+		QVERIFY(editor != nullptr);
+		QVERIFY(!editor->isModal());
+		QVERIFY(editor->isVisible());
+		m.StorageNew();                       // a second editor next to it
+		QCOMPARE(m.findChildren<subbl_qt::StyleEditorDialog *>().size(), 2);
+		editor->nameEdit()->setText("Modeless");
+		editor->applyButton()->click();       // Apply keeps the editor open
+		QVERIFY(editor->isVisible());
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains("Style: Modeless,"));
+		QVERIFY(m.currentList()->findItems("Modeless", Qt::MatchExactly).size() == 1);
+		editor->nameEdit()->setText("Renamed");
+		editor->applyButton()->click();       // edits the same style, not a new one
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains("Style: Renamed,"));
+		QVERIFY(!QString::fromStdString(doc.ScriptText()).contains("Style: Modeless,"));
+		editor->okButton()->click();
+		QVERIFY(!editor->isVisible());
 	}
 
 	void scriptPropertiesDialog() {

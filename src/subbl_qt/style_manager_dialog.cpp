@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace subbl_qt {
@@ -129,9 +130,11 @@ StyleManagerDialog::StyleManagerDialog(subbl::Document &doc, QStringList const& 
 		return picked;
 	};
 	run_editor = [this](AssStyle const& initial, std::function<bool(AssStyle const&)> apply) {
-		StyleEditorDialog editor(initial, fonts_, this);
-		editor.on_apply = apply;
-		editor.exec();
+		// modeless, like the colour picker: several editors can be open while the manager is used
+		auto *editor = new StyleEditorDialog(initial, fonts_, this);
+		editor->setAttribute(Qt::WA_DeleteOnClose);
+		editor->on_apply = apply;
+		editor->show();
 	};
 
 	// Catalog
@@ -434,10 +437,10 @@ void StyleManagerDialog::EditStorage(bool existing, bool copy) {
 		original = initial.name;
 		if (copy) initial.name = UniqueName([this](std::string const& n) { return store_.GetStyle(n) != nullptr; }, original);
 	}
-	const std::string edit_of = copy ? std::string() : original;
-	std::string saved_name;
-	run_editor(initial, [&](AssStyle const& edited) {
-		AssStyle *current = edit_of.empty() ? nullptr : store_.GetStyle(edit_of);
+	// The editor may stay open (Apply) and outlive this call: the state lives in the closure.
+	auto edit_of = std::make_shared<std::string>(copy ? std::string() : original);
+	run_editor(initial, [this, edit_of](AssStyle const& edited) {
+		AssStyle *current = edit_of->empty() ? nullptr : store_.GetStyle(*edit_of);
 		AssStyle *same = store_.GetStyle(edited.name);
 		if (same && same != current) {
 			warn(T("Style name conflict"), T("There is already a style with this name. Please choose another name."));
@@ -449,12 +452,11 @@ void StyleManagerDialog::EditStorage(bool existing, bool copy) {
 			added->UpdateData();
 			store_.push_back(std::move(added));
 		}
-		saved_name = edited.name;
+		*edit_of = edited.name;
+		UpdateStorage();
+		Select(storage_list_, {Q(edited.name)});
 		return true;
 	});
-	if (saved_name.empty()) return;
-	UpdateStorage();
-	Select(storage_list_, {Q(saved_name)});
 }
 
 void StyleManagerDialog::EditCurrent(bool existing, bool copy) {
@@ -469,32 +471,29 @@ void StyleManagerDialog::EditCurrent(bool existing, bool copy) {
 		original = initial.name;
 		if (copy) initial.name = UniqueName([this](std::string const& n) { return Find(n) != nullptr; }, original);
 	}
-	std::string current_name = copy ? std::string() : original;
-	std::string saved_name;
-	run_editor(initial, [&](AssStyle const& edited) {
+	auto current_name = std::make_shared<std::string>(copy ? std::string() : original);
+	run_editor(initial, [this, current_name](AssStyle const& edited) {
 		if (AssStyle *same = Find(edited.name)) {
-			if (current_name.empty() || !(QString::compare(Q(same->name), Q(current_name), Qt::CaseInsensitive) == 0)) {
+			if (current_name->empty() || QString::compare(Q(same->name), Q(*current_name), Qt::CaseInsensitive) != 0) {
 				warn(T("Style name conflict"), T("There is already a style with this name. Please choose another name."));
 				return false;
 			}
 		}
 		bool rename_usage = false;
-		if (!current_name.empty() && current_name != edited.name && subbl::StyleIsUsed(doc_, current_name)) {
+		if (!current_name->empty() && *current_name != edited.name && subbl::StyleIsUsed(doc_, *current_name)) {
 			int answer = ask_rename(T("Update script?"), T("Do you want to change all instances of this style in the script to this new name?"));
 			if (answer == QMessageBox::Cancel) return false;
 			rename_usage = answer == QMessageBox::Yes;
 		}
 		refreshing_ = true;
-		auto result = subbl::ApplyStyle(doc_, current_name, edited, rename_usage);
+		auto result = subbl::ApplyStyle(doc_, *current_name, edited, rename_usage);
 		refreshing_ = false;
 		if (result != subbl::StyleApply::Ok) return false;
-		current_name = edited.name;   // Apply keeps the editor open on the stored style
-		saved_name = edited.name;
+		*current_name = edited.name;   // a further Apply edits the stored style
 		LoadCurrent();
+		Select(current_list_, {Q(edited.name)});
 		return true;
 	});
-	if (saved_name.empty()) return;
-	Select(current_list_, {Q(saved_name)});
 }
 
 void StyleManagerDialog::StorageDelete() {
