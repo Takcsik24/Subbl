@@ -25,6 +25,7 @@
 #include <QStatusBar>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QShowEvent>
 #include <QSettings>
 #include <QDir>
 #include <QLineEdit>
@@ -75,6 +76,24 @@ protected:
 private:
 	int progress_ = 0;
 };
+
+// The zoom drop-down. Qt's own wheel handling steps from the selected item, but when the zoom is not on the
+// 12.5% grid (for example a fitted 35.5%) no item is selected and the wheel would jump to the first one.
+// Here the wheel steps from the real zoom to the next grid value, in the direction Qt uses (wheel up = previous item).
+class ZoomCombo : public QComboBox {
+public:
+	std::function<void(int)> on_step;   ///< -1 = previous (smaller) value, +1 = next (larger)
+protected:
+	void wheelEvent(QWheelEvent *event) override {
+		progress_ += event->angleDelta().y();
+		const int notches = progress_ / 120;
+		progress_ %= 120;
+		if (notches != 0 && on_step) on_step(notches > 0 ? -1 : 1);
+		event->accept();
+	}
+private:
+	int progress_ = 0;
+};
 }
 
 static constexpr int kDefaultZoomIndex = OptionsDialog::kDefaultZoomIndex;
@@ -95,6 +114,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 	grid_->setModel(model_);
 	grid_->horizontalHeader()->setStretchLastSection(true);
 	WireActions();
+	// Before any image the zoom is the Default Zoom option (50%), not 100%.
+	window_scale_ = DefaultZoom();
+	pane_zoom_ = window_scale_;
+	ShowZoom();
 	doc_.Subscribe([this](subbl::DocumentChange const &c) { OnDocumentChanged(c); });
 	UpdateUi();
 	statusBar()->showMessage(T("Ready"));
@@ -192,9 +215,13 @@ void MainWindow::BuildMenus() {
 	screen->addSeparator();
 	AddAction(screen, "screen/detach", T("&Detach Screen"));
 	auto *zoom = screen->addMenu(T("Set &Zoom"));
-	AddAction(zoom, "screen/zoom/50", T("&50%"));
-	AddAction(zoom, "screen/zoom/100", T("&100%"));
-	AddAction(zoom, "screen/zoom/200", T("&200%"));
+	// Radio entries like Aegisub's Set Zoom: the bullet shows the current zoom (none when it is another value).
+	zoom_group_ = new QActionGroup(this);
+	for (auto const &entry : {std::pair{"screen/zoom/50", "&50%"}, std::pair{"screen/zoom/100", "&100%"}, std::pair{"screen/zoom/200", "&200%"}}) {
+		QAction *a = AddAction(zoom, entry.first, T(entry.second));
+		a->setCheckable(true);
+		zoom_group_->addAction(a);
+	}
 	AddAction(screen, "screen/reset_pan", T("&Reset Screen Pan"));
 
 	auto *automation = AddMenu(T("A&utomation"));
@@ -299,7 +326,13 @@ void MainWindow::BuildCentral() {
 	row->addWidget(screen_, 1);
 
 	// Zoom drop-down and seek bar under the screen, like Aegisub's video controls.
-	zoom_box_ = new QComboBox;
+	auto *zoom_combo = new ZoomCombo;
+	zoom_box_ = zoom_combo;
+	zoom_combo->on_step = [this](int direction) {
+		const double units = window_scale_ / 0.125;
+		const double next = direction > 0 ? std::floor(units + 1e-6) + 1 : std::ceil(units - 1e-6) - 1;
+		ApplyScale(std::clamp(next, 1.0, 24.0) * 0.125, true);
+	};
 	zoom_box_->setObjectName("zoomBox");
 	zoom_box_->setEditable(true);
 	zoom_box_->setInsertPolicy(QComboBox::NoInsert);
@@ -487,6 +520,7 @@ void MainWindow::WireActions() {
 	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
 	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
+	screen_->on_resized = [this] { FitWidest(); };
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
 	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
 	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
@@ -651,6 +685,7 @@ void MainWindow::RefreshPages() {
 	screen_->SetPageSpacing(doc_.PageSpacing());
 	screen_->SetPages(std::move(images), std::move(sizes));
 	if (first_pages) ApplyDefaultZoom();
+	else FitWidest();
 	if (screen_->PageCount()) {
 		SetPanelCurrent(int(screen_->CurrentPage()));
 		seek_->setValue(int(screen_->CurrentPage()));
@@ -685,6 +720,12 @@ void MainWindow::UpdateLineControls() {
 }
 
 void MainWindow::ShowZoom() {
+	if (zoom_group_) {
+		zoom_group_->setExclusive(false);
+		for (auto const &entry : {std::pair{"screen/zoom/50", 0.5}, std::pair{"screen/zoom/100", 1.0}, std::pair{"screen/zoom/200", 2.0}})
+			actionByName(entry.first)->setChecked(std::abs(window_scale_ - entry.second) < 1e-9);
+		zoom_group_->setExclusive(true);
+	}
 	// The text and the selected item must agree, or the mouse wheel over the drop-down steps from a stale item.
 	QSignalBlocker block(zoom_box_);
 	const int index = int(std::lround(window_scale_ / 0.125)) - 1;
@@ -700,9 +741,11 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	window_scale_ = std::clamp(scale, 0.125, 10.0);
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
 	ShowZoom();
+	FitWidest();
 	if (!resize_pane) return;
 	pane_zoom_ = window_scale_;
 	ApplyPaneSize(pane_zoom_, squeeze);
+	FitWidest();
 }
 
 QSize MainWindow::ConfiguredScreenSize() const {
@@ -759,6 +802,7 @@ void MainWindow::KeepAspectRatio(bool from_width) {
 void MainWindow::ZoomContent(int steps, QPoint anchor) {
 	// Aegisub: contentZoom *= 1 + 0.125 per notch, limited to 12.5%..1000%, around the mouse position.
 	content_zoom_ = std::clamp(content_zoom_ * (1 + 0.125 * steps), 0.125, 10.0);
+	fit_active_ = false;   // a manual zoom pauses the automatic fit until Reset Screen Pan
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
 }
 
@@ -770,7 +814,26 @@ void MainWindow::ResetContentZoom() {
 	screen_->horizontalScrollBar()->setValue(0);
 	pane_zoom_ = window_scale_;
 	ApplyPaneSize(pane_zoom_, window_scale_ > DefaultZoom());
+	fit_active_ = true;
+	FitWidest();
 	if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
+}
+
+bool MainWindow::FitWidestOn() const {
+	return QSettings().value("screen/fit_widest", true).toBool();
+}
+
+void MainWindow::FitWidest() {
+	if (fitting_ || !fit_active_ || screen_->PageCount() == 0 || !FitWidestOn()) return;
+	const int room = screen_->viewport()->width();
+	if (room <= 0) return;
+	fitting_ = true;
+	// Zoom out only (never above 100%): the widest page just fits the screen. The window zoom stays what it is.
+	const double total = screen_->FitScale(room);
+	content_zoom_ = total / window_scale_;
+	screen_->SetScale(total);
+	screen_->horizontalScrollBar()->setValue(0);
+	fitting_ = false;
 }
 
 double MainWindow::DefaultZoom() const {
@@ -779,12 +842,18 @@ double MainWindow::DefaultZoom() const {
 
 void MainWindow::ApplyDefaultZoom() {
 	content_zoom_ = 1.0;
+	fit_active_ = true;
 	// Aegisub's "Default Zoom" option (here 50% unless changed in Options), or smaller when the picture is
 	// wider than the screen. The screen itself gets the size from the options.
 	if (screen_->PageCount() == 0) return;
 	const double wanted = DefaultZoom();
 	pane_zoom_ = wanted;
 	const int pane_w = ApplyPaneSize(wanted, false);
+	if (FitWidestOn()) {
+		// The window zoom is the default zoom (50%) and the pane has that size; the content zoom fits the widest image.
+		ApplyScale(wanted, false);
+		return;
+	}
 	const int room = pane_w - screen_->verticalScrollBar()->sizeHint().width();
 	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, false);
 }
@@ -1137,15 +1206,19 @@ void MainWindow::OpenOptions() {
 		const char *const keys[3] = {"screen/scroll_action", "screen/ctrl_scroll_action", "screen/shift_scroll_action"};
 		for (int i = 0; i < 3; ++i) dialog.SetWheelAction(i, settings.value(keys[i], OptionsDialog::kDefaultWheel[i]).toInt());
 	}
+	dialog.SetFitWidest(FitWidestOn());
 	dialog.SetScreenSize(ConfiguredScreenSize().width(), ConfiguredScreenSize().height());
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
+		QSettings().setValue("screen/fit_widest", dialog.FitWidest());
 		QSettings().setValue("screen/width", dialog.ScreenWidth());
 		QSettings().setValue("screen/height", dialog.ScreenHeight());
 		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());
+		fit_active_ = true;
+		FitWidest();
 	}
 }
 
@@ -1175,6 +1248,16 @@ void MainWindow::SaveDialog(bool force_ask) {
 	}
 	QString err;
 	if (!SaveFile(path, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not save the file:") + "\n" + err);
+}
+
+void MainWindow::showEvent(QShowEvent *event) {
+	QMainWindow::showEvent(event);
+	if (shown_before_) return;
+	shown_before_ = true;
+	// Before any image the screen already has the size of the Screen width / height options at the Default Zoom.
+	QTimer::singleShot(0, this, [this] {
+		if (screen_->PageCount() == 0) ApplyPaneSize(window_scale_, false);
+	});
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {

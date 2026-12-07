@@ -49,6 +49,7 @@ private Q_SLOTS:
 		subbl_qt::InitCore();
 		QCoreApplication::setOrganizationName("SubblTest");
 		QSettings().clear();
+		QSettings().setValue("screen/fit_widest", false);   // the other tests set their own zoom; one test turns it on
 	}
 
 	void menuBarOrder() {
@@ -965,6 +966,109 @@ private Q_SLOTS:
 		QVERIFY(g.open(QIODevice::ReadOnly));
 		QCOMPARE(g.readAll(), QByteArray::fromStdString(bytes));
 		QVERIFY(!w.document().IsModified());
+	}
+
+	void widestImageFitsTheScreenAutomatically() {
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		subbl_qt::OptionsDialog od(240);
+		QVERIFY(od.fitWidestBox()->isChecked());   // on by default
+		QCOMPARE(od.fitWidestBox()->text(), QString("Aligning the widest image to the screen automatically"));
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 300)));
+		QApplication::processEvents();
+		auto fits = [&] {
+			return qAbs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
+		};
+		QVERIFY2(fits(), qPrintable(QString("page %1 viewport %2").arg(w.screen()->PageRect(0).width()).arg(w.screen()->viewport()->width())));
+		// the state is kept when the screen changes size
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(fits());
+		w.actionByName("screen/zoom/50")->trigger();
+		QApplication::processEvents();
+		QVERIFY(fits());
+		// a manual zoom pauses it until Reset Screen Pan
+		w.screen()->on_zoom_wheel(2, QPoint(10, 10));
+		QApplication::processEvents();
+		QVERIFY(!fits());
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(fits());
+	}
+
+	void zoomDropDownWheelStepsFromTheRealZoom() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 400)));
+		w.zoomBox()->setEditText("35.5%");   // a zoom that is not on the 12.5% grid, no item selected
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		QCOMPARE(w.zoomBox()->currentIndex(), -1);
+		auto wheel = [&](int dy) {
+			QWheelEvent e(QPointF(5, 5), w.zoomBox()->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, dy),
+			              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+			QApplication::sendEvent(w.zoomBox(), &e);
+			QApplication::processEvents();
+		};
+		wheel(-120);   // down: the next larger value
+		QCOMPARE(w.zoomBox()->currentText(), QString("37.5%"));
+		wheel(120);    // up: the next smaller value
+		QCOMPARE(w.zoomBox()->currentText(), QString("25%"));
+	}
+
+	void startsAtDefaultZoomAndSetZoomShowsIt() {
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));   // the Default Zoom option, before any image
+		QVERIFY(w.actionByName("screen/zoom/50")->isChecked());
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 3000, 400)));   // wider than the pane
+		QApplication::processEvents();
+		// the window zoom stays 50% (the images are fitted by the content zoom, not by changing the drop-down)
+		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.actionByName("screen/zoom/100")->isChecked());
+		QVERIFY(!w.actionByName("screen/zoom/50")->isChecked());
+		w.zoomBox()->setEditText("62.5%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		QVERIFY(!w.actionByName("screen/zoom/50")->isChecked());
+		QVERIFY(!w.actionByName("screen/zoom/100")->isChecked());
+		QVERIFY(!w.actionByName("screen/zoom/200")->isChecked());
+	}
+
+	void emptyScreenStartsAtTheConfiguredSize() {
+		QSettings().setValue("screen/width", 400);
+		QSettings().setValue("screen/height", 250);
+		auto restore = qScopeGuard([] {
+			QSettings().remove("screen/width");
+			QSettings().remove("screen/height");
+		});
+		MainWindow w;
+		w.resize(1900, 1000);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QApplication::processEvents();
+		QApplication::processEvents();
+		// 50% default zoom: the options' size, before any image is added
+		QVERIFY2(qAbs(w.screen()->width() - 400) <= 3, qPrintable(QString::number(w.screen()->width())));
+		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
 	}
 
 	void firstImagesAskEmbedOrLink() {
