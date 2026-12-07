@@ -113,6 +113,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 	grid_->setModel(model_);
 	grid_->horizontalHeader()->setStretchLastSection(true);
 	WireActions();
+	// Before any image the zoom is the Default Zoom option (50%), not 100%.
+	window_scale_ = DefaultZoom();
+	pane_zoom_ = window_scale_;
+	ShowZoom();
 	doc_.Subscribe([this](subbl::DocumentChange const &c) { OnDocumentChanged(c); });
 	UpdateUi();
 	statusBar()->showMessage(T("Ready"));
@@ -210,9 +214,13 @@ void MainWindow::BuildMenus() {
 	screen->addSeparator();
 	AddAction(screen, "screen/detach", T("&Detach Screen"));
 	auto *zoom = screen->addMenu(T("Set &Zoom"));
-	AddAction(zoom, "screen/zoom/50", T("&50%"));
-	AddAction(zoom, "screen/zoom/100", T("&100%"));
-	AddAction(zoom, "screen/zoom/200", T("&200%"));
+	// Radio entries like Aegisub's Set Zoom: the bullet shows the current zoom (none when it is another value).
+	zoom_group_ = new QActionGroup(this);
+	for (auto const &entry : {std::pair{"screen/zoom/50", "&50%"}, std::pair{"screen/zoom/100", "&100%"}, std::pair{"screen/zoom/200", "&200%"}}) {
+		QAction *a = AddAction(zoom, entry.first, T(entry.second));
+		a->setCheckable(true);
+		zoom_group_->addAction(a);
+	}
 	AddAction(screen, "screen/reset_pan", T("&Reset Screen Pan"));
 
 	auto *automation = AddMenu(T("A&utomation"));
@@ -711,6 +719,12 @@ void MainWindow::UpdateLineControls() {
 }
 
 void MainWindow::ShowZoom() {
+	if (zoom_group_) {
+		zoom_group_->setExclusive(false);
+		for (auto const &entry : {std::pair{"screen/zoom/50", 0.5}, std::pair{"screen/zoom/100", 1.0}, std::pair{"screen/zoom/200", 2.0}})
+			actionByName(entry.first)->setChecked(std::abs(window_scale_ - entry.second) < 1e-9);
+		zoom_group_->setExclusive(true);
+	}
 	// The text and the selected item must agree, or the mouse wheel over the drop-down steps from a stale item.
 	QSignalBlocker block(zoom_box_);
 	const int index = int(std::lround(window_scale_ / 0.125)) - 1;
@@ -834,6 +848,11 @@ void MainWindow::ApplyDefaultZoom() {
 	const double wanted = DefaultZoom();
 	pane_zoom_ = wanted;
 	const int pane_w = ApplyPaneSize(wanted, false);
+	if (FitWidestOn()) {
+		// The window zoom is the default zoom (50%) and the pane has that size; the content zoom fits the widest image.
+		ApplyScale(wanted, false);
+		return;
+	}
 	const int room = pane_w - screen_->verticalScrollBar()->sizeHint().width();
 	ApplyScale(room > 0 ? std::min(wanted, screen_->FitScale(room)) : wanted, false);
 }

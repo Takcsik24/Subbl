@@ -14,6 +14,7 @@
 #include <optional>
 
 class QAction;
+class QActionGroup;
 class QLabel;
 class QMenu;
 class QPlainTextEdit;
@@ -132,6 +133,7 @@ private:
 	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;
 	QComboBox *zoom_box_ = nullptr;
+	QActionGroup *zoom_group_ = nullptr;   ///< the Set Zoom entries (radio)
 	QSpinBox *page_spin_ = nullptr;
 	QSpinBox *spacing_spin_ = nullptr;
 	QSplitter *top_split_ = nullptr;

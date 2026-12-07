@@ -1026,6 +1026,33 @@ private Q_SLOTS:
 		QCOMPARE(w.zoomBox()->currentText(), QString("25%"));
 	}
 
+	void startsAtDefaultZoomAndSetZoomShowsIt() {
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));   // the Default Zoom option, before any image
+		QVERIFY(w.actionByName("screen/zoom/50")->isChecked());
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 3000, 400)));   // wider than the pane
+		QApplication::processEvents();
+		// the window zoom stays 50% (the images are fitted by the content zoom, not by changing the drop-down)
+		QCOMPARE(w.zoomBox()->currentText(), QString("50%"));
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.actionByName("screen/zoom/100")->isChecked());
+		QVERIFY(!w.actionByName("screen/zoom/50")->isChecked());
+		w.zoomBox()->setEditText("62.5%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		QVERIFY(!w.actionByName("screen/zoom/50")->isChecked());
+		QVERIFY(!w.actionByName("screen/zoom/100")->isChecked());
+		QVERIFY(!w.actionByName("screen/zoom/200")->isChecked());
+	}
+
 	void firstImagesAskEmbedOrLink() {
 		QTemporaryDir dir;
 		MainWindow w;
