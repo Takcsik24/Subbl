@@ -1433,8 +1433,13 @@ void MainWindow::showEvent(QShowEvent *event) {
 	if (shown_before_) return;
 	shown_before_ = true;
 	// Before any image the screen already has the size of the Screen width / height options at the Default Zoom.
+	// The room around the screen widget is measured from the laid-out window, so it is applied twice: the
+	// first pass settles the layout, the second measures it (the same result as Reset Screen Pan).
 	QTimer::singleShot(0, this, [this] {
-		if (screen_->PageCount() == 0) ApplyPaneSize(window_scale_, false);
+		if (screen_->PageCount() != 0) return;
+		ApplyPaneSize(window_scale_, false);
+		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+		ApplyPaneSize(window_scale_, false);
 	});
 }
 

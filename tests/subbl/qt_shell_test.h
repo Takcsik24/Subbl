@@ -1078,6 +1078,13 @@ private Q_SLOTS:
 		// 50% default zoom: the options' size, before any image is added
 		QVERIFY2(qAbs(w.screen()->width() - 400) <= 3, qPrintable(QString::number(w.screen()->width())));
 		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		// Reset Screen Pan gives the same size as the start
+		const QSize started = w.screen()->size();
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY2(qAbs(w.screen()->width() - started.width()) <= 2 && qAbs(w.screen()->height() - started.height()) <= 2,
+		         qPrintable(QString("%1x%2 vs %3x%4").arg(started.width()).arg(started.height())
+		                    .arg(w.screen()->width()).arg(w.screen()->height())));
 	}
 
 	void lineActionsFollowAegisub() {
