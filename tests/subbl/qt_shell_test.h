@@ -256,8 +256,8 @@ private Q_SLOTS:
 		w.resize(1900, 1000);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
-		QSettings().setValue("screen/width", 400);
-		QSettings().setValue("screen/height", 250);
+		QSettings().setValue("screen/width", 320);
+		QSettings().setValue("screen/height", 200);
 		auto restore = qScopeGuard([] {
 			QSettings().remove("screen/width");
 			QSettings().remove("screen/height");
@@ -266,8 +266,8 @@ private Q_SLOTS:
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
 		QApplication::processEvents();
 		// images open at the options' size at the 50% default zoom
-		QVERIFY(qAbs(w.screen()->viewport()->width() - 400) <= 1);
-		QVERIFY(qAbs(w.screen()->viewport()->height() - 250) <= 1);
+		QVERIFY(qAbs(w.screen()->viewport()->width() - 320) <= 1);
+		QVERIFY(qAbs(w.screen()->viewport()->height() - 200) <= 1);
 		// drag the horizontal splitter (screen against grid): the width follows, the aspect ratio stays
 		QSplitter *vertical = nullptr;
 		for (auto *s : w.findChildren<QSplitter *>())
@@ -277,13 +277,13 @@ private Q_SLOTS:
 		vertical->setSizes({all / 2, all - all / 2});
 		vertical->splitterMoved(all / 2, 1);
 		QApplication::processEvents();
-		QVERIFY(w.screen()->height() > 250 + 50);
-		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 400.0 / 250.0) < 0.05);
+		QVERIFY(w.screen()->height() > 200 + 50);
+		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 320.0 / 200.0) < 0.05);
 		// Reset Screen Pan puts the size from the options back (both splitters)
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY(qAbs(w.screen()->viewport()->width() - 400) <= 2);
-		QVERIFY(qAbs(w.screen()->viewport()->height() - 250) <= 2);
+		QVERIFY(qAbs(w.screen()->viewport()->width() - 320) <= 2);
+		QVERIFY(qAbs(w.screen()->viewport()->height() - 200) <= 2);
 		// a changed option applies on the next reset, again with its own aspect ratio
 		QSettings().setValue("screen/width", 360);   // small enough for the narrow window of a CI runner
 		QSettings().setValue("screen/height", 300);
@@ -1063,8 +1063,8 @@ private Q_SLOTS:
 	}
 
 	void emptyScreenStartsAtTheConfiguredSize() {
-		QSettings().setValue("screen/width", 400);
-		QSettings().setValue("screen/height", 250);
+		QSettings().setValue("screen/width", 320);
+		QSettings().setValue("screen/height", 200);
 		auto restore = qScopeGuard([] {
 			QSettings().remove("screen/width");
 			QSettings().remove("screen/height");
@@ -1077,8 +1077,8 @@ private Q_SLOTS:
 		QApplication::processEvents();
 		// 50% default zoom: the options' size, before any image is added
 		// the picture area (viewport) is exactly the configured size
-		QVERIFY2(qAbs(w.screen()->viewport()->width() - 400) <= 1, qPrintable(QString::number(w.screen()->viewport()->width())));
-		QVERIFY2(qAbs(w.screen()->viewport()->height() - 250) <= 1, qPrintable(QString::number(w.screen()->viewport()->height())));
+		QVERIFY2(qAbs(w.screen()->viewport()->width() - 320) <= 1, qPrintable(QString::number(w.screen()->viewport()->width())));
+		QVERIFY2(qAbs(w.screen()->viewport()->height() - 200) <= 1, qPrintable(QString::number(w.screen()->viewport()->height())));
 		// Reset Screen Pan gives the same size as the start
 		const QSize started = w.screen()->viewport()->size();
 		w.actionByName("screen/reset_pan")->trigger();
