@@ -1626,8 +1626,8 @@ private Q_SLOTS:
 		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 8); });
 		w.SetWheelActions(7, 2, 8);   // the default
 		// the option's default is "Scrolls the pages horizontally"
-		QCOMPARE(OptionsDialog::kDefaultWheel[2], 8);
-		OptionsDialog options(OptionsDialog::kDefaultScrollStep);
+		QCOMPARE(subbl_qt::OptionsDialog::kDefaultWheel[2], 8);
+		subbl_qt::OptionsDialog options(subbl_qt::OptionsDialog::kDefaultScrollStep);
 		QCOMPARE(options.wheelBox(2)->currentIndex(), 8);
 		QCOMPARE(options.wheelBox(2)->currentText(), QString("Scrolls the pages horizontally"));
 
