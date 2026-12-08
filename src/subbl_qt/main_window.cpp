@@ -33,6 +33,7 @@
 #include <QStatusBar>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QResizeEvent>
 #include <QShowEvent>
 #include <QSettings>
 #include <QDir>
@@ -420,7 +421,10 @@ void MainWindow::BuildCentral() {
 	top_split_->setStretchFactor(1, 1);
 	top_split_->setChildrenCollapsible(false);
 	top_split_->setCollapsible(1, true);
-	connect(top_split_, &QSplitter::splitterMoved, this, [this] { QTimer::singleShot(0, this, [this] { KeepAspectRatio(true); }); });
+	connect(top_split_, &QSplitter::splitterMoved, this, [this] {
+		pin_pane_ = false;   // the person set the size by hand
+		QTimer::singleShot(0, this, [this] { KeepAspectRatio(true); });
+	});
 
 	right_split_ = new QSplitter(Qt::Vertical);
 	right_split_->addWidget(top_split_);
@@ -428,7 +432,10 @@ void MainWindow::BuildCentral() {
 	right_split_->setStretchFactor(0, 4);
 	right_split_->setStretchFactor(1, 2);
 	right_split_->setCollapsible(1, true);
-	connect(right_split_, &QSplitter::splitterMoved, this, [this] { QTimer::singleShot(0, this, [this] { KeepAspectRatio(false); }); });
+	connect(right_split_, &QSplitter::splitterMoved, this, [this] {
+		pin_pane_ = false;
+		QTimer::singleShot(0, this, [this] { KeepAspectRatio(false); });
+	});
 
 	main_split_ = new QSplitter(Qt::Horizontal);
 	main_split_->addWidget(pages_);
@@ -895,6 +902,7 @@ void MainWindow::ResetContentZoom() {
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
 	pane_zoom_ = window_scale_;
+	pin_pane_ = true;   // Reset Screen Pan takes the size back from the options
 	ApplyPaneSize(pane_zoom_, window_scale_ > DefaultZoom());
 	fit_active_ = true;
 	FitWidest();
@@ -1444,19 +1452,31 @@ void MainWindow::SaveDialog(bool force_ask) {
 	if (!SaveFile(path, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not save the file:") + "\n" + err);
 }
 
+void MainWindow::PinEmptyPaneSize() {
+	// Before any image the screen has the size of the Screen width / height options at the Default Zoom.
+	// A splitter stretches its parts when the window resizes, and on Windows the window gets its real size
+	// after it is shown, so the size is applied again after every resize until the person drags a splitter.
+	if (!pin_pane_ || !shown_before_ || screen_->PageCount() != 0) return;
+	ApplyPaneSize(window_scale_, false);
+}
+
 void MainWindow::showEvent(QShowEvent *event) {
 	QMainWindow::showEvent(event);
 	if (shown_before_) return;
 	shown_before_ = true;
-	// Before any image the screen already has the size of the Screen width / height options at the Default Zoom.
 	// The room around the screen widget is measured from the laid-out window, so it is applied twice: the
 	// first pass settles the layout, the second measures it (the same result as Reset Screen Pan).
 	QTimer::singleShot(0, this, [this] {
-		if (screen_->PageCount() != 0) return;
-		ApplyPaneSize(window_scale_, false);
+		PinEmptyPaneSize();
 		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-		ApplyPaneSize(window_scale_, false);
+		PinEmptyPaneSize();
 	});
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event) {
+	QMainWindow::resizeEvent(event);
+	if (!pin_pane_ || !shown_before_ || screen_->PageCount() != 0) return;
+	QTimer::singleShot(0, this, [this] { PinEmptyPaneSize(); });
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {

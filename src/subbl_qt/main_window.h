@@ -139,6 +139,9 @@ private:
 	void ExportDialogRun();
 	void closeEvent(QCloseEvent *event) override;
 	void showEvent(QShowEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
+	/// Give the empty screen the size from the options again (the splitters stretch when the window resizes).
+	void PinEmptyPaneSize();
 
 	subbl::Document doc_;
 	QString path_;
@@ -164,6 +167,7 @@ private:
 	double pane_zoom_ = 0.5;       ///< the zoom the pane size was computed for
 	bool adjusting_pane_ = false;
 	bool shown_before_ = false;
+	bool pin_pane_ = true;   ///< until the person drags a splitter: the empty screen keeps the configured size
 	bool fit_active_ = true;       ///< false after a manual Ctrl+wheel zoom, until Reset Screen Pan
 	bool fitting_ = false;
 	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan

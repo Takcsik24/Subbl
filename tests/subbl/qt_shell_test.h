@@ -1079,8 +1079,14 @@ private Q_SLOTS:
 		// the picture area (viewport) is exactly the configured size
 		QVERIFY2(qAbs(w.screen()->viewport()->width() - 320) <= 1, qPrintable(QString::number(w.screen()->viewport()->width())));
 		QVERIFY2(qAbs(w.screen()->viewport()->height() - 200) <= 1, qPrintable(QString::number(w.screen()->viewport()->height())));
-		// Reset Screen Pan gives the same size as the start
 		const QSize started = w.screen()->viewport()->size();
+		// the window gets its real size only after it is shown (Windows): the pane keeps the configured size
+		w.resize(1500, 900);
+		QApplication::processEvents();
+		QApplication::processEvents();
+		QVERIFY2(qAbs(w.screen()->viewport()->width() - 320) <= 1 && qAbs(w.screen()->viewport()->height() - 200) <= 1,
+		         qPrintable(QString("%1x%2 after resize").arg(w.screen()->viewport()->width()).arg(w.screen()->viewport()->height())));
+		// Reset Screen Pan gives the same size as the start
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
 		const QSize reset = w.screen()->viewport()->size();
