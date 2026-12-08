@@ -36,6 +36,7 @@
 #include <QSpinBox>
 #include <QWheelEvent>
 #include <QFile>
+#include <QLabel>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
