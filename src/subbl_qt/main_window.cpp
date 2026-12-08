@@ -4,7 +4,9 @@
 #include "ass_file.h"
 #include "document_model.h"
 #include "edit_box.h"
+#include "about_dialog.h"
 #include "export_dialog.h"
+#include "log_window.h"
 #include "i18n.h"
 #include "options_dialog.h"
 #include "paste_over_dialog.h"
@@ -51,6 +53,7 @@
 #include <QAbstractButton>
 #include <QDir>
 #include <QFile>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QFileInfo>
@@ -61,6 +64,7 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 #include <QTimer>
+#include <QUrl>
 #include <QWheelEvent>
 #include <cmath>
 
@@ -224,7 +228,7 @@ void MainWindow::BuildMenus() {
 	screen_recent->setObjectName("recent/images");
 	recent_menus_.push_back({screen_recent, "Images"});
 	screen->addSeparator();
-	AddAction(screen, "screen/detach", T("&Detach Screen"));
+	AddAction(screen, "screen/detach", T("&Detach Screen"), QKeySequence(), true);
 	auto *zoom = screen->addMenu(T("Set &Zoom"));
 	// Radio entries like Aegisub's Set Zoom: the bullet shows the current zoom (none when it is another value).
 	zoom_group_ = new QActionGroup(this);
@@ -368,6 +372,7 @@ void MainWindow::BuildCentral() {
 	seek_layout->addWidget(seek_, 1);
 
 	auto *screen_block = new QWidget;
+	screen_block_ = screen_block;
 	auto *col = new QVBoxLayout(screen_block);
 	col->setContentsMargins(0, 0, 0, 0);
 	col->setSpacing(0);
@@ -567,6 +572,15 @@ void MainWindow::WireActions() {
 	on("grid/tags/simplify", [this] { SetTagMode(1); });
 	on("grid/tags/hide", [this] { SetTagMode(2); });
 	on("grid/tags/cycle", [this] { SetTagMode((model_->TagMode() + 1) % 3); });
+	on("app/new_window", [this] { NewWindow(); });
+	on("screen/detach", [this] { DetachScreen(!detached_); });
+	on("app/about", [this] { AboutDialog(this).exec(); });
+	on("app/log", [this] { ShowLog(); });
+	// Aegisub opens these in the browser (help/contents opens the manual); Subbl's live in its repository.
+	on("help/contents", [this] { OpenUrl("https://github.com/Takcsik24/Subbl/tree/master/docs"); });
+	on("help/website", [this] { OpenUrl("https://github.com/Takcsik24/Subbl"); });
+	on("help/bugs", [this] { OpenUrl("https://github.com/Takcsik24/Subbl/issues"); });
+	on("app/updates", [this] { OpenUrl("https://github.com/Takcsik24/Subbl/releases"); });
 	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
 	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
 	on("grid/swap", [this] { subbl::SwapLines(doc_); });
@@ -850,6 +864,7 @@ int MainWindow::ApplyPaneSize(double zoom, bool squeeze) {
 }
 
 int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
+	if (detached_) return int(w);   // the screen has a window of its own
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
 	// scroll bars, the visual tools and the seek bar around it.
 	const int total = top_split_->width();
@@ -890,7 +905,7 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 
 void MainWindow::KeepAspectRatio(bool from_width) {
 	// The person dragged a splitter: the other side of the pane follows so the aspect ratio stays.
-	if (adjusting_pane_ || screen_->PageCount() == 0) return;
+	if (adjusting_pane_ || detached_ || screen_->PageCount() == 0) return;
 	adjusting_pane_ = true;
 	QWidget *block = top_split_->widget(0);
 	if (block->layout()) block->layout()->activate();
@@ -1302,6 +1317,74 @@ void MainWindow::SetScrollStep(int pixels) {
 	settings.setValue("interface/scroll_step", screen_->ScrollStep());
 }
 
+void MainWindow::DetachScreen(bool detach) {
+	// Aegisub video/detach: the screen goes into a window of its own and comes back when that window closes
+	if (detach == detached_) return;
+	QAction *action = actionByName("screen/detach");
+	QSignalBlocker block(action);
+	if (detach) {
+		split_sizes_ = top_split_->sizes();
+		auto *window = new QDialog(this);
+		window->setObjectName("detachedScreen");
+		window->setWindowTitle(T("Detached Screen"));
+		window->setAttribute(Qt::WA_DeleteOnClose);
+		window->setWindowFlag(Qt::WindowMinMaxButtonsHint, true);
+		auto *lay = new QVBoxLayout(window);
+		lay->setContentsMargins(0, 0, 0, 0);
+		top_split_->widget(0)->setParent(nullptr);
+		lay->addWidget(screen_block_);
+		screen_block_->show();
+		window->resize(screen_block_->sizeHint().expandedTo(QSize(480, 360)));
+		detached_ = window;
+		detached_screen_ = window;
+		connect(window, &QDialog::finished, this, [this] { DetachScreen(false); });
+		window->show();
+	}
+	else {
+		QDialog *window = detached_screen_.data();
+		detached_ = false;
+		screen_block_->setParent(nullptr);
+		top_split_->insertWidget(0, screen_block_);
+		screen_block_->show();
+		if (split_sizes_.size() == top_split_->count()) top_split_->setSizes(split_sizes_);
+		if (window) {
+			QSignalBlocker quiet(window);
+			window->close();
+		}
+		detached_screen_ = nullptr;
+	}
+	action->setChecked(detach);
+	UpdateUi();
+}
+
+MainWindow *MainWindow::NewWindow() {
+	// Aegisub app/new_window: another window of the same application, with an empty script
+	auto *window = new MainWindow;
+	window->setAttribute(Qt::WA_DeleteOnClose);
+	window->resize(size());
+	window->show();
+	return window;
+}
+
+void MainWindow::OpenUrl(QString const &url) {
+	if (open_url) { open_url(url); return; }
+	if (!QDesktopServices::openUrl(QUrl(url)))
+		QMessageBox::warning(this, T("Subbl"), T("Could not open the page:") + "\n" + url);
+}
+
+QDialog *MainWindow::ShowLog() {
+	if (log_window_ && log_window_->isVisible()) {
+		log_window_->raise();
+		log_window_->activateWindow();
+		return log_window_;
+	}
+	auto *window = new LogWindow(this);
+	window->setAttribute(Qt::WA_DeleteOnClose);
+	log_window_ = window;
+	window->show();
+	return window;
+}
+
 void MainWindow::SetTagMode(int mode) {
 	// Aegisub grid/tag/cycle_hiding: the mode is saved and the status bar says what it is for ten seconds
 	model_->SetTagMode(mode);
@@ -1496,7 +1579,7 @@ void MainWindow::PinEmptyPaneSize() {
 	// Before any image the screen has the size of the Screen width / height options at the Default Zoom.
 	// A splitter stretches its parts when the window resizes, and on Windows the window gets its real size
 	// after it is shown, so the size is applied again after every resize until the person drags a splitter.
-	if (!pin_pane_ || !shown_before_ || screen_->PageCount() != 0) return;
+	if (!pin_pane_ || !shown_before_ || detached_ || screen_->PageCount() != 0) return;
 	ApplyPaneSize(window_scale_, false);
 }
 
@@ -1515,7 +1598,7 @@ void MainWindow::showEvent(QShowEvent *event) {
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
 	QMainWindow::resizeEvent(event);
-	if (!pin_pane_ || !shown_before_ || screen_->PageCount() != 0) return;
+	if (!pin_pane_ || !shown_before_ || detached_ || screen_->PageCount() != 0) return;
 	QTimer::singleShot(0, this, [this] { PinEmptyPaneSize(); });
 }
 

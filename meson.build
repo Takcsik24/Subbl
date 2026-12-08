@@ -649,7 +649,9 @@ qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
                      required: get_option('subbl_qt'), version: '>=6.4')
 if qt6_dep.found()
     subbl_qt_src = files(
+        'src/subbl_qt/about_dialog.cpp',
         'src/subbl_qt/core_init.cpp',
+        'src/subbl_qt/log_window.cpp',
         'src/subbl_qt/document_model.cpp',
         'src/subbl_qt/edit_box.cpp',
         'src/subbl_qt/export_dialog.cpp',

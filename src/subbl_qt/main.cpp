@@ -1,9 +1,11 @@
 #include "core_init.h"
+#include "log_window.h"
 #include "main_window.h"
 
 #include <QApplication>
 
 int main(int argc, char **argv) {
+	subbl_qt::Log::Install();
 	subbl_qt::InitCore();
 	QApplication app(argc, argv);
 	QApplication::setOrganizationName("Subbl");

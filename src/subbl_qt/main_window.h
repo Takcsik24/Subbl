@@ -61,6 +61,16 @@ public:
 	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
 	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
 	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
+	/// Put the screen into a window of its own, or bring it back (Aegisub video/detach).
+	void DetachScreen(bool detach);
+	bool ScreenIsDetached() const { return detached_; }
+	QDialog *detachedScreen() const { return detached_screen_.data(); }
+	/// Another window of the same application (Aegisub app/new_window).
+	MainWindow *NewWindow();
+	/// The log window of this run (Aegisub app/log); the open one is raised.
+	QDialog *ShowLog();
+	/// Opens a page in the browser; tests replace it.
+	std::function<void(QString const &)> open_url;
 	/// Aegisub "Subtitle/Grid/Hide Overrides": 0 show, 1 simplify, 2 hide. Remembered.
 	void SetTagMode(int mode);
 	void SetSoftLineBreak(bool on);   ///< Aegisub "Soft Line Break" option, remembered
@@ -99,6 +109,11 @@ public:
 
 private:
 	QPointer<QDialog> styles_manager_;
+	QPointer<QDialog> log_window_;
+	QPointer<QDialog> detached_screen_;
+	QWidget *screen_block_ = nullptr;   ///< the screen with its tools, seek bar and zoom box
+	QList<int> split_sizes_;            ///< the splitter sizes before the screen was detached
+	bool detached_ = false;
 	QMenu *AddMenu(const QString &title);
 	QAction *AddAction(QMenu *menu, const QString &name, const QString &text,
 	                   const QKeySequence &shortcut = QKeySequence(), bool enabled = false);
@@ -128,6 +143,7 @@ private:
 	int ApplyPaneSizePx(double w, double h, bool squeeze);
 	void KeepAspectRatio(bool from_width);
 	void ShowTagMode();   ///< tick the entry of the current tag mode
+	void OpenUrl(QString const &url);
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();

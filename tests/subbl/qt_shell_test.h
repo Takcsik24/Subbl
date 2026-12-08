@@ -2,7 +2,9 @@
 #pragma once
 #include "ass_dialogue.h"
 #include "../../src/subbl_qt/core_init.h"
+#include "../../src/subbl_qt/about_dialog.h"
 #include "../../src/subbl_qt/document_model.h"
+#include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/main_window.h"
 #include "../../src/subbl_qt/screen_widget.h"
 
@@ -1734,6 +1736,100 @@ private Q_SLOTS:
 		QCOMPARE(subbl_qt::DocumentModel::TextForGrid("a{\\b1", 1, sun), QString("a") + sun);
 		// long lines are cut at 512 characters
 		QCOMPARE(subbl_qt::DocumentModel::TextForGrid(std::string(600, 'x'), 0, sun).size(), 515);
+	}
+
+	void helpAboutLogAndNewWindow() {
+		MainWindow w;
+		// the Help entries open pages in the browser
+		QStringList opened;
+		w.open_url = [&](QString const &url) { opened << url; };
+		for (const char *name : {"help/contents", "help/website", "help/bugs", "app/updates"}) {
+			QVERIFY2(w.actionByName(name)->isEnabled(), name);
+			w.actionByName(name)->trigger();
+		}
+		QCOMPARE(opened.size(), 4);
+		for (QString const &url : opened) QVERIFY2(url.startsWith("https://github.com/"), qPrintable(url));
+		QVERIFY(opened[2].endsWith("/issues"));
+		QVERIFY(opened[3].endsWith("/releases"));
+
+		// About: the version and what Subbl is built on
+		QString about = subbl_qt::AboutDialog::AboutText();
+		QVERIFY(about.startsWith("Subbl "));
+		QVERIFY(about.contains("Aegisub"));
+		QVERIFY(about.contains("libass"));
+		QVERIFY(about.contains("Qt"));
+		QVERIFY(!about.contains("(c)"));   // replaced by the copyright symbol
+		subbl_qt::AboutDialog dialog;
+		QCOMPARE(dialog.windowTitle(), QString("About Subbl"));
+		QCOMPARE(dialog.text()->toPlainText(), about);
+
+		// the log window shows the messages of this run and follows new ones
+		subbl_qt::Log::Clear();
+		subbl_qt::Log::Add("first message");
+		auto *log = dynamic_cast<subbl_qt::LogWindow *>(w.ShowLog());
+		QVERIFY(log != nullptr);
+		QVERIFY(log->text()->toPlainText().contains("first message"));
+		subbl_qt::Log::Add("second message");
+		QVERIFY(log->text()->toPlainText().contains("second message"));
+		QCOMPARE(w.ShowLog(), static_cast<QDialog *>(log));   // the open window is raised, not a second one
+		log->close();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		subbl_qt::Log::Clear();
+
+		// New Window opens another window of the same application
+		MainWindow *second = w.NewWindow();
+		QVERIFY(second != nullptr);
+		QVERIFY(second != &w);
+		QVERIFY(second->isVisible());
+		QVERIFY(second->grid()->model()->rowCount() >= 0);
+		second->close();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+
+	void detachScreenGivesItAWindowOfItsOwn() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
+		QApplication::processEvents();
+		QAction *detach = w.actionByName("screen/detach");
+		QVERIFY(detach->isCheckable());
+		QVERIFY(!detach->isChecked());
+		QWidget *inside = w.screen()->window();
+		QCOMPARE(inside, static_cast<QWidget *>(&w));
+
+		detach->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.ScreenIsDetached());
+		QVERIFY(detach->isChecked());
+		QDialog *window = w.detachedScreen();
+		QVERIFY(window != nullptr);
+		QCOMPARE(window->windowTitle(), QString("Detached Screen"));
+		QCOMPARE(w.screen()->window(), static_cast<QWidget *>(window));   // the screen moved over
+		QVERIFY(w.screen()->isVisible());
+		QCOMPARE(w.editBox()->window(), static_cast<QWidget *>(&w));      // the rest stays
+		// the screen still works: the page spin follows the pages
+		QCOMPARE(w.screen()->PageCount(), size_t(2));
+
+		// closing the window brings it back
+		window->close();
+		QApplication::processEvents();
+		QVERIFY(!w.ScreenIsDetached());
+		QVERIFY(!detach->isChecked());
+		QCOMPARE(w.screen()->window(), static_cast<QWidget *>(&w));
+		QVERIFY(w.screen()->isVisible());
+		// and the entry detaches it again
+		detach->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.ScreenIsDetached());
+		detach->trigger();   // the entry also brings it back
+		QApplication::processEvents();
+		QVERIFY(!w.ScreenIsDetached());
+		QCOMPARE(w.screen()->window(), static_cast<QWidget *>(&w));
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
 	void scriptPropertiesDialog() {
