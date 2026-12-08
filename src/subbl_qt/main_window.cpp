@@ -41,6 +41,7 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <algorithm>
+#include <utility>
 #include <QCollator>
 #include <QComboBox>
 #include <QSpinBox>
@@ -242,9 +243,14 @@ void MainWindow::BuildMenus() {
 	AddAction(view, "app/language", T("&Language..."));
 	AddAction(view, "app/options", T("&Options..."));
 	view->addSeparator();
-	AddAction(view, "grid/tags/show", T("Show &Tags"));
-	AddAction(view, "grid/tags/simplify", T("&Simplify Tags"));
-	AddAction(view, "grid/tags/hide", T("&Hide Tags"));
+	// Aegisub's three radio entries for "Subtitle/Grid/Hide Overrides"
+	tags_group_ = new QActionGroup(this);
+	for (auto const &entry : {std::pair<const char *, const char *>{"grid/tags/show", "Sh&ow Tags"},
+	                          {"grid/tags/simplify", "S&implify Tags"},
+	                          {"grid/tags/hide", "&Hide Tags"}}) {
+		QAction *a = AddAction(view, entry.first, T(entry.second), QKeySequence(), true);
+		tags_group_->addAction(a);
+	}
 	view->addSeparator();
 	AddAction(view, "app/toggle/toolbar", T("Show &Toolbar"), QKeySequence(), true);
 
@@ -492,6 +498,10 @@ void MainWindow::WireActions() {
 		                settings.value("screen/ctrl_scroll_action", OptionsDialog::kDefaultWheel[1]).toInt(),
 		                settings.value("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]).toInt());
 		SetScrollStep(settings.value("interface/scroll_step", OptionsDialog::kDefaultScrollStep).toInt());
+		model_->SetHideChar(settings.value("grid/hide_overrides_char",
+		                                   QString::fromUtf8(DocumentModel::kDefaultHideChar)).toString());
+		model_->SetTagMode(settings.value("grid/hide_overrides", 1).toInt());
+		ShowTagMode();
 	}
 	on("screen/remove", [this] { RemoveSelectedPages(); });
 	actionByName("screen/remove")->setEnabled(false);
@@ -553,6 +563,10 @@ void MainWindow::WireActions() {
 	});
 	on("subtitle/properties", [this] { ScriptPropertiesDialog(); });
 	on("tool/style/manager", [this] { StylesManager(); });
+	on("grid/tags/show", [this] { SetTagMode(0); });
+	on("grid/tags/simplify", [this] { SetTagMode(1); });
+	on("grid/tags/hide", [this] { SetTagMode(2); });
+	on("grid/tags/cycle", [this] { SetTagMode((model_->TagMode() + 1) % 3); });
 	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
 	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
 	on("grid/swap", [this] { subbl::SwapLines(doc_); });
@@ -1288,6 +1302,26 @@ void MainWindow::SetScrollStep(int pixels) {
 	settings.setValue("interface/scroll_step", screen_->ScrollStep());
 }
 
+void MainWindow::SetTagMode(int mode) {
+	// Aegisub grid/tag/cycle_hiding: the mode is saved and the status bar says what it is for ten seconds
+	model_->SetTagMode(mode);
+	QSettings().setValue("grid/hide_overrides", mode);
+	ShowTagMode();
+	static const char *const kMessages[3] = {"ASS Override Tag mode set to show full tags.",
+	                                         "ASS Override Tag mode set to simplify tags.",
+	                                         "ASS Override Tag mode set to hide tags."};
+	statusBar()->showMessage(T(kMessages[std::clamp(mode, 0, 2)]), 10000);
+}
+
+void MainWindow::ShowTagMode() {
+	static const char *const kNames[3] = {"grid/tags/show", "grid/tags/simplify", "grid/tags/hide"};
+	for (int i = 0; i < 3; ++i) {
+		QAction *a = actionByName(kNames[i]);
+		QSignalBlocker block(a);
+		a->setChecked(model_->TagMode() == i);
+	}
+}
+
 void MainWindow::SetWheelActions(int plain, int ctrl, int shift) {
 	screen_->SetWheelActions(plain, ctrl, shift);
 	QSettings settings;
@@ -1312,6 +1346,7 @@ void MainWindow::OpenOptions() {
 	dialog.SetFitWidest(FitWidestOn());
 	dialog.SetScreenSize(ConfiguredScreenSize().width(), ConfiguredScreenSize().height());
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
+	dialog.SetHideChar(model_->HideChar());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
 		QSettings().setValue("screen/fit_widest", dialog.FitWidest());
@@ -1320,6 +1355,10 @@ void MainWindow::OpenOptions() {
 		SetWheelActions(dialog.WheelAction(0), dialog.WheelAction(1), dialog.WheelAction(2));
 		SetScrollStep(dialog.ScrollStep());
 		SetSoftLineBreak(dialog.SoftLineBreak());
+		const QString symbol = dialog.HideChar().isEmpty() ? QString::fromUtf8(DocumentModel::kDefaultHideChar)
+		                                                   : dialog.HideChar();
+		QSettings().setValue("grid/hide_overrides_char", symbol);
+		model_->SetHideChar(symbol);
 		fit_active_ = true;
 		FitWidest();
 	}

@@ -4,6 +4,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QLineEdit;
 class QPushButton;
 class QSpinBox;
 
@@ -35,6 +36,10 @@ public:
 	void SetFitWidest(bool on);
 	bool FitWidest() const;
 	QCheckBox *fitWidestBox() const { return fit_; }
+	/// Aegisub option "Subtitle/Grid/Hide Overrides Char": what Simplify Tags puts in place of a tag block.
+	void SetHideChar(QString const &symbol);
+	QString HideChar() const;
+	QLineEdit *hideCharEdit() const { return hide_char_; }
 	int ScrollStep() const;
 	QSpinBox *scrollSpin() const { return scroll_; }
 
@@ -47,6 +52,7 @@ public:
 
 private:
 	QSpinBox *scroll_ = nullptr;
+	QLineEdit *hide_char_ = nullptr;
 	QCheckBox *soft_ = nullptr;
 	QCheckBox *fit_ = nullptr;
 	QComboBox *zoom_ = nullptr;

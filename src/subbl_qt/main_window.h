@@ -61,6 +61,8 @@ public:
 	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
 	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
 	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
+	/// Aegisub "Subtitle/Grid/Hide Overrides": 0 show, 1 simplify, 2 hide. Remembered.
+	void SetTagMode(int mode);
 	void SetSoftLineBreak(bool on);   ///< Aegisub "Soft Line Break" option, remembered
 	void SetScrollStep(int pixels);   ///< also remembered in the user's settings
 	/// Returns true to link, false to embed, nullopt to cancel. The default shows a message box.
@@ -125,6 +127,7 @@ private:
 	int ApplyPaneSize(double zoom, bool squeeze);   ///< pane from the options scaled by the zoom; returns its width
 	int ApplyPaneSizePx(double w, double h, bool squeeze);
 	void KeepAspectRatio(bool from_width);
+	void ShowTagMode();   ///< tick the entry of the current tag mode
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();
@@ -156,6 +159,7 @@ private:
 	QSlider *seek_ = nullptr;
 	QComboBox *zoom_box_ = nullptr;
 	std::vector<std::pair<QMenu *, std::string>> recent_menus_;
+	QActionGroup *tags_group_ = nullptr;   ///< Show / Simplify / Hide Tags (radio)
 	QActionGroup *zoom_group_ = nullptr;   ///< the Set Zoom entries (radio)
 	QSpinBox *page_spin_ = nullptr;
 	QSpinBox *spacing_spin_ = nullptr;

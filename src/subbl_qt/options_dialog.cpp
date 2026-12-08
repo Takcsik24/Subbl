@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QLineEdit>
 #include <QHBoxLayout>
 #include <QListWidget>
 #include <QSpinBox>
@@ -34,9 +35,15 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	scroll_->setValue(scroll_step);
 	scroll_->setToolTip(T("How far the screen scrolls for one step of the mouse wheel"));
 
+	hide_char_ = new QLineEdit;
+	hide_char_->setObjectName("hideOverridesChar");
+	hide_char_->setMaxLength(8);
+	hide_char_->setToolTip(T("What Simplify Tags shows in place of a block of override tags"));
+
 	auto *interface_page = new QWidget;
 	auto *form = new QFormLayout(interface_page);
 	form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
+	form->addRow(T("Hide overrides symbol"), hide_char_);
 
 	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
 	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
@@ -124,5 +131,8 @@ int OptionsDialog::DefaultZoomIndex() const { return zoom_->currentIndex(); }
 void OptionsDialog::SetFitWidest(bool on) { fit_->setChecked(on); }
 bool OptionsDialog::FitWidest() const { return fit_->isChecked(); }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
+
+void OptionsDialog::SetHideChar(QString const &symbol) { hide_char_->setText(symbol); }
+QString OptionsDialog::HideChar() const { return hide_char_->text(); }
 
 }

@@ -170,6 +170,17 @@ private Q_SLOTS:
 		return path;
 	}
 
+	/// A script whose first line has override tag blocks.
+	static QString WriteAssWithTags(QTemporaryDir &dir, QString const &text) {
+		QString path = dir.filePath("tags.ass");
+		QFile f(path);
+		f.open(QIODevice::WriteOnly);
+		f.write("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 600\n\n"
+		        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n");
+		f.write(("Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,," + text + "\n").toUtf8());
+		return path;
+	}
+
 	void openAssFillsGrid() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -1663,6 +1674,66 @@ private Q_SLOTS:
 		send(QPoint(0, -120), Qt::ControlModifier | Qt::ShiftModifier);
 		QCOMPARE(bar->value(), sideways);
 		QCOMPARE(w.screen()->Scale(), scale);
+	}
+
+	void tagHidingFollowsAegisub() {
+		QSettings().remove("grid/hide_overrides");
+		QSettings().remove("grid/hide_overrides_char");
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "{\\b1}Bold{\\b0} and {\\i1}italic")));
+		QApplication::processEvents();
+		auto shown = [&] {
+			return w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString();
+		};
+		const QString sun = QString::fromUtf8(subbl_qt::DocumentModel::kDefaultHideChar);
+		// Aegisub's default is Simplify: each tag block becomes the symbol
+		QCOMPARE(w.actionByName("grid/tags/simplify")->isChecked(), true);
+		QCOMPARE(shown(), sun + "Bold" + sun + " and " + sun + "italic");
+		// Show Tags: the text as it is
+		w.actionByName("grid/tags/show")->trigger();
+		QApplication::processEvents();
+		QCOMPARE(shown(), QString("{\\b1}Bold{\\b0} and {\\i1}italic"));
+		QCOMPARE(w.actionByName("grid/tags/show")->isChecked(), true);
+		QCOMPARE(w.actionByName("grid/tags/simplify")->isChecked(), false);
+		// Hide Tags: the blocks are left out
+		w.actionByName("grid/tags/hide")->trigger();
+		QApplication::processEvents();
+		QCOMPARE(shown(), QString("Bold and italic"));
+		QCOMPARE(w.actionByName("grid/tags/hide")->isChecked(), true);
+		// the toolbar button cycles show -> simplify -> hide -> show
+		w.actionByName("grid/tags/cycle")->trigger();
+		QCOMPARE(w.actionByName("grid/tags/show")->isChecked(), true);
+		w.actionByName("grid/tags/cycle")->trigger();
+		QCOMPARE(w.actionByName("grid/tags/simplify")->isChecked(), true);
+		w.actionByName("grid/tags/cycle")->trigger();
+		QCOMPARE(w.actionByName("grid/tags/hide")->isChecked(), true);
+		// the mode is remembered
+		QCOMPARE(QSettings().value("grid/hide_overrides").toInt(), 2);
+		{
+			MainWindow again;
+			QCOMPARE(again.actionByName("grid/tags/hide")->isChecked(), true);
+		}
+		// the symbol comes from the options
+		QSettings().setValue("grid/hide_overrides", 1);
+		QSettings().setValue("grid/hide_overrides_char", QString("*"));
+		{
+			MainWindow again;
+			QVERIFY(again.OpenFile(WriteAssWithTags(dir, "{\\b1}Bold")));
+			QApplication::processEvents();
+			QCOMPARE(again.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("*Bold"));
+			subbl_qt::OptionsDialog options(subbl_qt::OptionsDialog::kDefaultScrollStep);
+			options.SetHideChar("#");
+			QCOMPARE(options.hideCharEdit()->text(), QString("#"));
+			QCOMPARE(options.HideChar(), QString("#"));
+		}
+		QSettings().remove("grid/hide_overrides_char");
+		QSettings().remove("grid/hide_overrides");
+		// an unfinished tag block: everything after it is left out, as in Aegisub
+		QCOMPARE(subbl_qt::DocumentModel::TextForGrid("a{\\b1", 2, sun), QString("a"));
+		QCOMPARE(subbl_qt::DocumentModel::TextForGrid("a{\\b1", 1, sun), QString("a") + sun);
+		// long lines are cut at 512 characters
+		QCOMPARE(subbl_qt::DocumentModel::TextForGrid(std::string(600, 'x'), 0, sun).size(), 515);
 	}
 
 	void scriptPropertiesDialog() {

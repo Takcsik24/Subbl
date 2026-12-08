@@ -26,9 +26,40 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	switch (index.column()) {
 	case Number: return index.row() + 1;
 	case Style: return QString::fromStdString(line->Style.get());
-	case Text: return QString::fromStdString(line->Text.get());
+	case Text: return TextForGrid(line->Text.get(), tag_mode_, hide_char_);
 	}
 	return {};
+}
+
+QString DocumentModel::TextForGrid(std::string const &text, int mode, QString const &symbol) {
+	// Aegisub grid_column.cpp GridColumnText::Value
+	QString str;
+	if (mode == 0)
+		str = QString::fromStdString(text);
+	else {
+		size_t start = 0, pos;
+		while ((pos = text.find('{', start)) != std::string::npos) {
+			str += QString::fromStdString(text.substr(start, pos - start));
+			if (mode == 1) str += symbol;
+			start = text.find('}', pos);
+			if (start != std::string::npos) ++start;
+		}
+		if (start != std::string::npos) str += QString::fromStdString(text.substr(start));
+	}
+	if (str.size() > 512) str = str.left(512) + "...";
+	return str;
+}
+
+void DocumentModel::SetTagMode(int mode) {
+	if (mode < 0 || mode > 2 || mode == tag_mode_) return;
+	tag_mode_ = mode;
+	if (rowCount()) Q_EMIT dataChanged(index(0, Text), index(rowCount() - 1, Text));
+}
+
+void DocumentModel::SetHideChar(QString const &symbol) {
+	if (symbol == hide_char_) return;
+	hide_char_ = symbol;
+	if (tag_mode_ == 1 && rowCount()) Q_EMIT dataChanged(index(0, Text), index(rowCount() - 1, Text));
 }
 
 QVariant DocumentModel::headerData(int section, Qt::Orientation orientation, int role) const {
