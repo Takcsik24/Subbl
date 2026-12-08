@@ -1614,6 +1614,57 @@ private Q_SLOTS:
 		QVERIFY(!editor->isVisible());
 	}
 
+	void shiftWheelMovesEvenWhenThePagesFitTheScreen() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
+		QApplication::processEvents();
+		auto restore = qScopeGuard([&] { w.SetWheelActions(7, 2, 8); });
+		w.SetWheelActions(7, 2, 8);   // the default
+		// the option's default is "Scrolls the pages horizontally"
+		QCOMPARE(OptionsDialog::kDefaultWheel[2], 8);
+		OptionsDialog options(OptionsDialog::kDefaultScrollStep);
+		QCOMPARE(options.wheelBox(2)->currentIndex(), 8);
+		QCOMPARE(options.wheelBox(2)->currentText(), QString("Scrolls the pages horizontally"));
+
+		QWidget *vp = w.screen()->viewport();
+		QScrollBar *bar = w.screen()->horizontalScrollBar();
+		QVERIFY(w.screen()->ContentWidth() < vp->width());   // the pages fit: nothing is hidden sideways
+		auto send = [&](QPoint delta, Qt::KeyboardModifiers mods = Qt::ShiftModifier) {
+			QWheelEvent e(QPointF(50, 50), vp->mapToGlobal(QPointF(50, 50)), QPoint(), delta,
+			              Qt::NoButton, mods, Qt::NoScrollPhase, false);
+			QApplication::sendEvent(vp, &e);
+			QApplication::processEvents();
+		};
+		// it still moves sideways, as far as dragging goes
+		bar->setValue(0);
+		send(QPoint(0, -120));
+		const int right = bar->value();
+		QVERIFY2(right > 0, qPrintable(QString::number(right)));
+		bar->setValue(0);
+		send(QPoint(0, 120));
+		QCOMPARE(bar->value(), -right);
+		// Windows sends Shift+wheel as a horizontal wheel: the same movement
+		bar->setValue(0);
+		send(QPoint(-120, 0));
+		QCOMPARE(bar->value(), right);
+		// it does not scroll up and down, and does not zoom
+		const double scale = w.screen()->Scale();
+		const int vertical = w.screen()->verticalScrollBar()->value();
+		send(QPoint(0, -120));
+		QCOMPARE(w.screen()->Scale(), scale);
+		QCOMPARE(w.screen()->verticalScrollBar()->value(), vertical);
+		// Ctrl+Shift does nothing, as in Aegisub
+		const int sideways = bar->value();
+		send(QPoint(0, -120), Qt::ControlModifier | Qt::ShiftModifier);
+		QCOMPARE(bar->value(), sideways);
+		QCOMPARE(w.screen()->Scale(), scale);
+	}
+
 	void scriptPropertiesDialog() {
 		QTemporaryDir dir;
 		MainWindow w;
