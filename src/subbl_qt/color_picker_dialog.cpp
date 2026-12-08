@@ -244,6 +244,7 @@ ScreenDropper::ScreenDropper(int resolution, int magnification, QWidget *parent)
 
 void ScreenDropper::SetCapture(QImage const& image) {
 	capture_ = image.convertToFormat(QImage::Format_RGB888);
+	capture_.setDevicePixelRatio(1.0);
 	update();
 }
 
@@ -256,6 +257,8 @@ void ScreenDropper::DropFromScreenXY(QPoint global) {
 	if (shot.isNull()) return;
 	capture_ = shot.toImage().convertToFormat(QImage::Format_RGB888)
 		.scaled(res_ * mag_, res_ * mag_, Qt::IgnoreAspectRatio, Qt::FastTransformation);
+	// the screenshot has the screen's device pixel ratio; the magnified picture is in widget pixels
+	capture_.setDevicePixelRatio(1.0);
 	update();
 }
 
