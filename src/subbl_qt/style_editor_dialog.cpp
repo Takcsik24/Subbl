@@ -1,6 +1,8 @@
 #include "style_editor_dialog.h"
 
 #include "color_picker_dialog.h"
+#include <algorithm>
+#include <cmath>
 #include "i18n.h"
 
 #include "subbl/page_layout.h"
@@ -91,8 +93,12 @@ void StylePreview::SetText(QString const& text) { text_ = text; update(); }
 void StylePreview::SetBackground(QColor color) { background_ = color; update(); }
 
 QImage StylePreview::Render() const {
-	const int w = std::max(1, width()), h = std::max(1, height());
+	// Drawn in device pixels so it is sharp on scaled (high DPI) screens; the sizes are scaled to keep the
+	// text as large, relative to the box, as at 100%.
+	const double dpr = devicePixelRatioF();
+	const int w = std::max(1, int(std::lround(width() * dpr))), h = std::max(1, int(std::lround(height() * dpr)));
 	QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(dpr);
 	image.fill(background_);
 
 	// Like Aegisub's SubtitlesPreview: the style is "Default", centred, without margins, one line "{\q2}text",
@@ -101,6 +107,10 @@ QImage StylePreview::Render() const {
 	style.name = "Default";
 	style.alignment = 5;
 	style.Margin = {0, 0, 0};
+	style.fontsize *= dpr;
+	style.outline_w *= dpr;
+	style.shadow_w *= dpr;
+	style.spacing *= dpr;
 	style.UpdateData();
 	const auto slot = subbl::PageLayout::SlotOf(0);
 	QString script = QString(
@@ -120,7 +130,7 @@ QImage StylePreview::Render() const {
 		if (bgra.size() == size_t(w) * size_t(h) * 4) {
 			QImage layer(bgra.data(), w, h, w * 4, QImage::Format_ARGB32_Premultiplied);
 			QPainter p(&image);
-			p.drawImage(0, 0, layer);
+			p.drawImage(QRectF(0, 0, w / dpr, h / dpr), layer);
 		}
 	}
 	catch (...) {
@@ -130,7 +140,7 @@ QImage StylePreview::Render() const {
 
 void StylePreview::paintEvent(QPaintEvent *) {
 	QPainter p(this);
-	p.drawImage(0, 0, Render());
+	p.drawImage(0, 0, Render());   // device pixel ratio set: drawn 1:1 on the screen
 }
 
 // ---- StyleEditorDialog ----
