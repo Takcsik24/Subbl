@@ -49,10 +49,14 @@ public:
 	std::vector<agi::Color> const& Colors() const { return colors_; }
 	/// Move to the front (or insert there), dropping the last.
 	void AddFirst(agi::Color color);
-	void SetCurrent(agi::Color color);
+	/// Number of filled cells; the others are drawn empty and cannot be picked.
+	int Used() const { return used_; }
+	/// The one selected cell (the last picked here), -1 for none.
+	int Selected() const { return selected_; }
+	void SetSelected(int index);
 	/// Set one cell.
 	void SetCell(int index, agi::Color color);
-	std::function<void(agi::Color)> on_pick;
+	std::function<void(agi::Color, int index)> on_pick;
 	QRect CellRect(int index) const;
 
 protected:
@@ -62,7 +66,8 @@ protected:
 private:
 	int cols_, rows_, cell_;
 	std::vector<agi::Color> colors_;
-	agi::Color current_;
+	int used_ = 0;
+	int selected_ = -1;
 };
 
 /// The magnified mini screenshot (Aegisub ColorPickerScreenDropper): click a pixel to pick it.
@@ -92,6 +97,7 @@ public:
 	bool Grabbed() const { return grabbing_; }
 
 protected:
+	void keyPressEvent(QKeyEvent *e) override;
 	void paintEvent(QPaintEvent *) override;
 	void mousePressEvent(QMouseEvent *e) override;
 	void mouseMoveEvent(QMouseEvent *e) override;
@@ -134,6 +140,7 @@ public:
 	QPushButton *okButton() const { return ok_; }
 	QPushButton *cancelButton() const { return cancel_; }
 	QPushButton *addCustomButton() const { return add_custom_; }
+	EyedropperIcon *eyedropper() const { return eyedropper_; }
 
 	/// The colours of the Recent list (8x4) as stored.
 	static std::vector<agi::Color> RecentColors();
@@ -170,6 +177,7 @@ private:
 	QWidget *preview_;
 	SwatchGrid *recent_, *basic_, *custom_;
 	ScreenDropper *dropper_;
+	EyedropperIcon *eyedropper_;
 	QPushButton *ok_, *cancel_, *add_custom_;
 	QImage rgb_slider_[3], hsl_slider_, hsv_slider_;
 	int next_custom_ = 0;

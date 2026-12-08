@@ -1475,18 +1475,35 @@ private Q_SLOTS:
 		// the lists: 32 recent colours, basic and custom colours, all clickable; alpha is kept
 		QCOMPARE(int(d.recent()->Colors().size()), 32);
 		QCOMPARE(int(d.basic()->Colors().size()), 48);
-		QCOMPARE(int(d.custom()->Colors().size()), 16);
+		QCOMPARE(int(d.custom()->Colors().size()), 48);   // as many as the basic colours
+		QCOMPARE(d.recent()->Used(), 8);                  // the others are empty slots
 		d.alphaBox()->setValue(7);
 		QTest::mouseClick(d.recent(), Qt::LeftButton, Qt::NoModifier, d.recent()->CellRect(1).center());   // red
 		QCOMPARE(d.rgb(0)->value(), 255);
 		QCOMPARE(d.rgb(1)->value(), 0);
 		QCOMPARE(int(d.color().a), 7);
+		// only the clicked cell is marked, in that list alone (not every cell of the same colour)
+		QCOMPARE(d.recent()->Selected(), 1);
+		QCOMPARE(d.basic()->Selected(), -1);
+		QCOMPARE(d.custom()->Selected(), -1);
+		QTest::mouseClick(d.recent(), Qt::LeftButton, Qt::NoModifier, d.recent()->CellRect(20).center());   // empty slot
+		QCOMPARE(d.recent()->Selected(), 1);
+		d.rgb(0)->setValue(3);   // another way to change the colour clears the marks
+		QCOMPARE(d.recent()->Selected(), -1);
+		QTest::mouseClick(d.recent(), Qt::LeftButton, Qt::NoModifier, d.recent()->CellRect(1).center());
 		agi::Color basic = d.basic()->Colors()[5];
 		QTest::mouseClick(d.basic(), Qt::LeftButton, Qt::NoModifier, d.basic()->CellRect(5).center());
 		QCOMPARE(d.rgb(1)->value(), int(basic.g));
 		d.addCustomButton()->click();
 		QCOMPARE(int(d.custom()->Colors()[0].g), int(basic.g));
-		QCOMPARE(QSettings().value("colorpicker/custom").toStringList().size(), 16);
+		QCOMPARE(QSettings().value("colorpicker/custom").toStringList().size(), 48);
+		// Escape interrupts the pipette and leaves the dialog open
+		d.show();
+		QTest::mousePress(d.eyedropper(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+		QVERIFY(d.eyedropper()->Grabbed());
+		QTest::keyClick(d.eyedropper(), Qt::Key_Escape);
+		QVERIFY(!d.eyedropper()->Grabbed());
+		QVERIFY(d.isVisible());
 		// the screenshot picker: click a pixel of the mini screenshot
 		QImage shot(88, 88, QImage::Format_RGB32);
 		shot.fill(QColor(0, 128, 255));

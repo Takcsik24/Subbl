@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QFrame>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -39,7 +40,7 @@ constexpr int kArrow = 4;          // spectrum_horz_vert_arrow_size
 constexpr int kDropperRes = 11;    // wider than Aegisub's 7x7: the square mini screenshot
 constexpr int kDropperMag = 8;
 constexpr int kRecentCols = 8, kRecentRows = 4;
-constexpr int kCustomCols = 8, kCustomRows = 2;
+constexpr int kCustomCols = 8, kCustomRows = 6;   // as many as the basic colours
 constexpr int kBasicCols = 8, kBasicRows = 6;
 
 template <class T> T Mid(T a, T b, T c) { return std::max(a, std::min(b, c)); }
@@ -156,38 +157,45 @@ void SpectrumControl::mouseReleaseEvent(QMouseEvent *e) {
 // ---- SwatchGrid ----
 
 SwatchGrid::SwatchGrid(int cols, int rows, int cell, QWidget *parent)
-: QWidget(parent), cols_(cols), rows_(rows), cell_(cell), colors_(static_cast<size_t>(cols * rows)) {
+: QWidget(parent), cols_(cols), rows_(rows), cell_(cell), colors_(static_cast<size_t>(cols * rows)), used_(cols * rows) {
 	setFixedSize(cols * cell + 1, rows * cell + 1);
 	setCursor(Qt::CrossCursor);
 	setFocusPolicy(Qt::NoFocus);
 }
 
 void SwatchGrid::SetColors(std::vector<agi::Color> const& colors) {
+	const int capacity = cols_ * rows_;
 	colors_ = colors;
-	colors_.resize(static_cast<size_t>(cols_ * rows_));
+	used_ = std::min(static_cast<int>(colors.size()), capacity);
+	colors_.resize(static_cast<size_t>(capacity));
+	selected_ = -1;
 	update();
 }
 
 void SwatchGrid::AddFirst(agi::Color color) {
 	auto same = [&](agi::Color const& c) { return c.r == color.r && c.g == color.g && c.b == color.b; };
-	auto existing = std::find_if(colors_.begin(), colors_.end(), same);
-	if (existing != colors_.end())
+	auto end = colors_.begin() + used_;
+	auto existing = std::find_if(colors_.begin(), end, same);
+	if (existing != end)
 		std::rotate(colors_.begin(), existing, existing + 1);
 	else {
 		colors_.insert(colors_.begin(), color);
 		colors_.pop_back();
+		used_ = std::min(used_ + 1, cols_ * rows_);
 	}
+	selected_ = -1;
 	update();
 }
 
-void SwatchGrid::SetCurrent(agi::Color color) {
-	current_ = color;
+void SwatchGrid::SetSelected(int index) {
+	selected_ = index;
 	update();
 }
 
 void SwatchGrid::SetCell(int index, agi::Color color) {
 	if (index < 0 || index >= static_cast<int>(colors_.size())) return;
 	colors_[static_cast<size_t>(index)] = color;
+	used_ = std::max(used_, index + 1);
 	update();
 }
 
@@ -199,12 +207,15 @@ void SwatchGrid::paintEvent(QPaintEvent *) {
 	QPainter p(this);
 	for (int i = 0; i < static_cast<int>(colors_.size()); ++i) {
 		QRect r = CellRect(i).adjusted(1, 1, 0, 0);
-		const agi::Color c = colors_[static_cast<size_t>(i)];
-		p.fillRect(r.adjusted(1, 1, -1, -1), ToQ(c));
-		p.setPen(palette().color(QPalette::Mid));
 		p.setBrush(Qt::NoBrush);
-		p.drawRect(r.adjusted(0, 0, -1, -1));
-		if (c.r == current_.r && c.g == current_.g && c.b == current_.b) {
+		p.setPen(palette().color(QPalette::Mid));
+		if (i < used_) {
+			p.fillRect(r.adjusted(1, 1, -1, -1), ToQ(colors_[static_cast<size_t>(i)]));
+			p.drawRect(r.adjusted(0, 0, -1, -1));
+		}
+		else
+			p.drawRect(r.adjusted(0, 0, -1, -1));   // an empty slot
+		if (i == selected_) {
 			p.setPen(QPen(palette().color(QPalette::WindowText), 2));
 			p.drawRect(r.adjusted(1, 1, -2, -2));
 		}
@@ -216,8 +227,8 @@ void SwatchGrid::mousePressEvent(QMouseEvent *e) {
 	if (pos.x() < 0 || pos.y() < 0) return;
 	const int cx = pos.x() / cell_, cy = pos.y() / cell_;
 	if (cx >= cols_ || cy >= rows_) return;
-	const size_t i = static_cast<size_t>(cols_ * cy + cx);
-	if (i < colors_.size() && on_pick) on_pick(colors_[i]);
+	const int i = cols_ * cy + cx;
+	if (i < used_ && on_pick) on_pick(colors_[static_cast<size_t>(i)], i);
 }
 
 // ---- ScreenDropper ----
@@ -267,7 +278,7 @@ void ScreenDropper::mousePressEvent(QMouseEvent *e) {
 EyedropperIcon::EyedropperIcon(ScreenDropper *target, QWidget *parent) : QWidget(parent), target_(target) {
 	setFixedSize(30, 30);
 	setMouseTracking(true);
-	setFocusPolicy(Qt::NoFocus);
+	setFocusPolicy(Qt::StrongFocus);
 	setToolTip(T("Drag over the screen, or click, move and click, to take a mini screenshot; then click a pixel of it to pick its colour"));
 }
 
@@ -293,10 +304,21 @@ void EyedropperIcon::paintEvent(QPaintEvent *) {
 	p.drawLine(QPointF(0, 4), QPointF(0, 9));         // tip
 }
 
+void EyedropperIcon::keyPressEvent(QKeyEvent *e) {
+	// Escape interrupts the picking (the dialog stays open)
+	if (e->key() == Qt::Key_Escape && grabbing_) {
+		Release();
+		e->accept();
+		return;
+	}
+	QWidget::keyPressEvent(e);
+}
+
 void EyedropperIcon::mousePressEvent(QMouseEvent *e) {
 	if (e->button() != Qt::LeftButton) return;
 	if (!grabbing_) {
 		grabMouse(Qt::CrossCursor);
+		grabKeyboard();
 		grabbing_ = true;
 		grab_point_ = e->position().toPoint();
 		is_grabbed_ = false;
@@ -321,6 +343,7 @@ void EyedropperIcon::mouseReleaseEvent(QMouseEvent *e) {
 }
 
 void EyedropperIcon::Release() {
+	releaseKeyboard();
 	releaseMouse();
 	grabbing_ = false;
 	is_grabbed_ = false;
@@ -335,7 +358,6 @@ std::vector<agi::Color> ColorPickerDialog::RecentColors() {
 		: QStringList{"&H000000&", "&H0000FF&", "&H00FFFF&", "&H00FF00&", "&HFFFF00&", "&HFF0000&", "&HFF00FF&", "&HFFFFFF&"};
 	std::vector<agi::Color> out;
 	for (auto const& c : list) out.emplace_back(c.toStdString());
-	out.resize(static_cast<size_t>(kRecentCols * kRecentRows));
 	return out;
 }
 
@@ -450,8 +472,9 @@ ColorPickerDialog::ColorPickerDialog(agi::Color initial, bool alpha, QWidget *pa
 	dropper_->setObjectName("screenDropper");
 	auto *icon = new EyedropperIcon(dropper_, this);
 	icon->setObjectName("eyedropper");
+	eyedropper_ = icon;
 	auto *recent_box = new QGroupBox(T("Recent colors"));
-	recent_ = new SwatchGrid(kRecentCols, kRecentRows, 20, recent_box);
+	recent_ = new SwatchGrid(kRecentCols, kRecentRows, 24, recent_box);
 	recent_->setObjectName("recentColors");
 	recent_->SetColors(RecentColors());
 	auto *recent_lay = new QHBoxLayout(recent_box);
@@ -464,7 +487,6 @@ ColorPickerDialog::ColorPickerDialog(agi::Color initial, bool alpha, QWidget *pa
 	pick_row->addLayout(icon_col);
 	pick_row->addWidget(dropper_);
 	pick_row->addStretch(1);
-	pick_row->addWidget(recent_box);
 
 	auto *input_col = new QVBoxLayout;
 	input_col->addWidget(rgb_box);
@@ -497,17 +519,20 @@ ColorPickerDialog::ColorPickerDialog(agi::Color initial, bool alpha, QWidget *pa
 		custom_->SetColors(customs);
 		next_custom_ = QSettings().value("colorpicker/custom_next", 0).toInt() % (kCustomCols * kCustomRows);
 	}
-	add_custom_ = new QPushButton(T("&Add to Custom Colors"), custom_box);
+	add_custom_ = new QPushButton(T("&Add to Custom Colors"), this);
 	add_custom_->setObjectName("addCustom");
 	add_custom_->setAutoDefault(false);
-	auto *custom_lay = new QVBoxLayout(custom_box);
+	auto *custom_lay = new QHBoxLayout(custom_box);
 	custom_lay->addWidget(custom_);
-	custom_lay->addWidget(add_custom_);
-	custom_lay->addStretch(1);
+	auto *custom_col = new QVBoxLayout;   // the button sits under the Custom colors section
+	custom_col->addWidget(custom_box);
+	custom_col->addWidget(add_custom_);
+	custom_col->addStretch(1);
 
 	auto *lists = new QHBoxLayout;
-	lists->addWidget(basic_box);
-	lists->addWidget(custom_box);
+	lists->addWidget(basic_box, 0, Qt::AlignTop);
+	lists->addLayout(custom_col);
+	lists->addWidget(recent_box, 0, Qt::AlignTop);
 	lists->addStretch(1);
 
 	ok_ = new QPushButton(T("OK"), this);
@@ -547,7 +572,10 @@ ColorPickerDialog::ColorPickerDialog(agi::Color initial, bool alpha, QWidget *pa
 	slider_->on_change = [this] { OnSliderChange(); };
 	alpha_slider_->on_change = [this] { OnAlphaSliderChange(); };
 	for (SwatchGrid *g : {recent_, basic_, custom_})
-		g->on_pick = [this](agi::Color c) { OnPickColor(c); };
+		g->on_pick = [this, g](agi::Color c, int index) {
+			OnPickColor(c);
+			g->SetSelected(index);   // only the clicked cell is marked, in one list
+		};
 	dropper_->on_pick = [this](agi::Color c) { OnPickColor(c); };
 	connect(add_custom_, &QPushButton::clicked, this, [this] {
 		custom_->SetCell(next_custom_, agi::Color(cur_.r, cur_.g, cur_.b, 0));
@@ -563,7 +591,7 @@ ColorPickerDialog::ColorPickerDialog(agi::Color initial, bool alpha, QWidget *pa
 }
 
 void ColorPickerDialog::Report() {
-	for (SwatchGrid *g : {recent_, basic_, custom_}) g->SetCurrent(cur_);
+	for (SwatchGrid *g : {recent_, basic_, custom_}) g->SetSelected(-1);
 	if (on_change) on_change(cur_);
 }
 
