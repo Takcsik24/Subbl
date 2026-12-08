@@ -39,7 +39,7 @@ QString AboutDialog::AboutText() {
 		"    zlib - Copyright (c) Jean-loup Gailly, Mark Adler.\n\n"
 		+ QString("Built with Qt %1, running on Qt %2, libass %3.\n")
 		      .arg(QT_VERSION_STR, qVersion(), QString::number(ass_library_version(), 16))
-		+ QString("Built on %1.\n").arg(GetAegisubBuildTime());
+		+ QString("Built on %1.\n").arg(__DATE__);   // Aegisub shows its build time only in credited builds
 	about.replace("(c)", QString(QChar(0xA9)));
 	return about;
 }
