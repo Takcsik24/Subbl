@@ -228,7 +228,7 @@ void MainWindow::BuildMenus() {
 	screen_recent->setObjectName("recent/images");
 	recent_menus_.push_back({screen_recent, "Images"});
 	screen->addSeparator();
-	AddAction(screen, "screen/detach", T("&Detach Screen"), QKeySequence(), true);
+	AddAction(screen, "screen/detach", T("&Detach Screen"))->setCheckable(true);
 	auto *zoom = screen->addMenu(T("Set &Zoom"));
 	// Radio entries like Aegisub's Set Zoom: the bullet shows the current zoom (none when it is another value).
 	zoom_group_ = new QActionGroup(this);
@@ -252,7 +252,8 @@ void MainWindow::BuildMenus() {
 	for (auto const &entry : {std::pair<const char *, const char *>{"grid/tags/show", "Sh&ow Tags"},
 	                          {"grid/tags/simplify", "S&implify Tags"},
 	                          {"grid/tags/hide", "&Hide Tags"}}) {
-		QAction *a = AddAction(view, entry.first, T(entry.second), QKeySequence(), true);
+		QAction *a = AddAction(view, entry.first, T(entry.second));
+		a->setCheckable(true);
 		tags_group_->addAction(a);
 	}
 	view->addSeparator();
@@ -1321,7 +1322,6 @@ void MainWindow::DetachScreen(bool detach) {
 	// Aegisub video/detach: the screen goes into a window of its own and comes back when that window closes
 	if (detach == detached_) return;
 	QAction *action = actionByName("screen/detach");
-	QSignalBlocker block(action);
 	if (detach) {
 		split_sizes_ = top_split_->sizes();
 		auto *window = new QDialog(this);
@@ -1398,11 +1398,8 @@ void MainWindow::SetTagMode(int mode) {
 
 void MainWindow::ShowTagMode() {
 	static const char *const kNames[3] = {"grid/tags/show", "grid/tags/simplify", "grid/tags/hide"};
-	for (int i = 0; i < 3; ++i) {
-		QAction *a = actionByName(kNames[i]);
-		QSignalBlocker block(a);
-		a->setChecked(model_->TagMode() == i);
-	}
+	// setChecked does not fire triggered, so the handlers stay quiet and the action group follows along
+	for (int i = 0; i < 3; ++i) actionByName(kNames[i])->setChecked(model_->TagMode() == i);
 }
 
 void MainWindow::SetWheelActions(int plain, int ctrl, int shift) {
