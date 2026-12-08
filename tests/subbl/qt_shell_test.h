@@ -1972,10 +1972,12 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 
 		// a script without text to translate: Aegisub says so and opens nothing
+		// (the dialog is checked on its own, because the main window answers with a modal message box)
 		MainWindow empty;
 		QVERIFY(empty.OpenFile(WriteAssWithTags(dir, "{\\b1}")));
 		empty.document().SetSelection({0}, 0);
-		QCOMPARE(empty.TranslationAssistant(), nullptr);
+		subbl_qt::TranslationAssistantDialog nothing(empty.document());
+		QVERIFY(!nothing.HasWork());
 	}
 
 	void scriptPropertiesDialog() {
