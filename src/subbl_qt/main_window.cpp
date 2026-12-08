@@ -847,16 +847,21 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	                             std::max(50.0, double(all - grid_min - room.height())) / h});
 	w *= fit;
 	h *= fit;
-	// The scroll bars can appear or disappear when the size changes, which changes the room around the picture:
-	// measure again until it is stable.
-	for (int pass = 0; pass < 4; ++pass) {
-		const int left = std::min(total, int(std::lround(w)) + room.width());
-		const int top = std::min(all, int(std::lround(h)) + room.height());
+	// The splitter handles take room and the scroll bars can appear or disappear when the size changes, so the
+	// picture area is measured after each try and the sizes corrected until it is the wanted size.
+	int left = std::min(total, int(std::lround(w)) + room.width());
+	int top = std::min(all, int(std::lround(h)) + room.height());
+	for (int pass = 0; pass < 6; ++pass) {
 		top_split_->setSizes({left, total - left});
 		right_split_->setSizes({top, all - top});
-		const QSize now = chrome();
-		if (now == room) break;
-		room = now;
+		chrome();   // lays the block out
+		const QSize view = screen_->viewport()->size();
+		const int dx = int(std::lround(w)) - view.width(), dy = int(std::lround(h)) - view.height();
+		if (dx == 0 && dy == 0) break;
+		const int new_left = std::clamp(left + dx, 0, total), new_top = std::clamp(top + dy, 0, all);
+		if (new_left == left && new_top == top) break;
+		left = new_left;
+		top = new_top;
 	}
 	return int(std::lround(w));
 }
