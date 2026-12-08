@@ -5,6 +5,8 @@
 #include "../../src/subbl_qt/about_dialog.h"
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/log_window.h"
+#include "../../src/subbl_qt/styling_assistant_dialog.h"
+#include "../../src/subbl_qt/translation_assistant_dialog.h"
 #include "../../src/subbl_qt/main_window.h"
 #include "../../src/subbl_qt/screen_widget.h"
 
@@ -169,6 +171,31 @@ private Q_SLOTS:
 		if (!only_second)
 			f.write("Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,Hello\n");
 		f.write("Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 2,World\n");
+		return path;
+	}
+
+	/// The text of dialogue line `row` as the saved script has it.
+	static QString LineText(subbl::Document const &doc, int row) {
+		int seen = 0;
+		for (QString const &line : QString::fromStdString(doc.ScriptText()).split('\n'))
+			if (line.startsWith("Dialogue:") && seen++ == row) return line.section(',', 9);
+		return {};
+	}
+
+	/// A script with two styles, Default and Shout.
+	static QString WriteAssTwoStyles(QTemporaryDir &dir) {
+		QString path = dir.filePath("styles.ass");
+		QFile f(path);
+		f.open(QIODevice::WriteOnly);
+		f.write("[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
+		        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+		        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+		        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+		        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n"
+		        "Style: Shout,Arial,60,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+		        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+		        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n"
+		        "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,World\n");
 		return path;
 	}
 
@@ -1830,6 +1857,124 @@ private Q_SLOTS:
 		QVERIFY(!w.ScreenIsDetached());
 		QCOMPARE(w.screen()->window(), static_cast<QWidget *>(&w));
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+
+	void stylingAssistantFollowsAegisub() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssTwoStyles(dir)));
+		subbl::Document &doc = w.document();
+		doc.SetSelection({0}, 0);
+		auto *a = dynamic_cast<subbl_qt::StylingAssistantDialog *>(w.StylingAssistant());
+		QVERIFY(a != nullptr);
+		QVERIFY(!a->isModal());
+		QCOMPARE(a->windowTitle(), QString("Styling Assistant"));
+		QCOMPARE(w.StylingAssistant(), static_cast<QDialog *>(a));   // the open one is raised
+
+		// it shows the active line, its style and the styles of the script
+		QCOMPARE(a->currentLine()->toPlainText(), QString("Hello"));
+		QCOMPARE(a->styleEdit()->text(), QString("Default"));
+		QCOMPARE(a->styleList()->count(), 2);
+		QCOMPARE(a->styleList()->item(1)->text(), QString("Shout"));
+
+		// the name box completes what is typed, as in Aegisub
+		a->styleEdit()->clear();
+		QTest::keyClicks(a->styleEdit(), "sh");
+		QCOMPARE(a->styleEdit()->text(), QString("Shout"));
+		QCOMPARE(a->styleEdit()->selectedText(), QString("out"));
+
+		// Enter gives the line the style and steps to the next one
+		doc.SetSelection({0}, 0);
+		a->styleEdit()->setText("Shout");
+		QTest::keyClick(a, Qt::Key_Return);
+		QCOMPARE(LineText(doc, 0), QString("Hello"));
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains(",Shout,,0,0,0,,Hello"));
+		QCOMPARE(doc.ActiveRow(), 1);
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("styling assistant"));
+		// F8 only applies it (Aegisub's "Preview changes")
+		a->styleEdit()->setText("Shout");
+		QTest::keyClick(a, Qt::Key_F8);
+		QCOMPARE(doc.ActiveRow(), 1);
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains(",Shout,,0,0,0,,World"));
+		// a name that is not a style changes nothing
+		doc.SetSelection({0}, 0);
+		a->styleEdit()->setText("Nothing");
+		QTest::keyClick(a, Qt::Key_F8);
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains(",Shout,,0,0,0,,Hello"));
+		// Page Up and Page Down step through the lines
+		QTest::keyClick(a, Qt::Key_PageDown);
+		QCOMPARE(doc.ActiveRow(), 1);
+		QTest::keyClick(a, Qt::Key_PageUp);
+		QCOMPARE(doc.ActiveRow(), 0);
+		// clicking a style applies it, double-clicking also steps on
+		Q_EMIT a->styleList()->itemClicked(a->styleList()->item(0));
+		QCOMPARE(doc.ActiveRow(), 0);
+		QVERIFY(QString::fromStdString(doc.ScriptText()).contains(",Default,,0,0,0,,Hello"));
+		Q_EMIT a->styleList()->itemDoubleClicked(a->styleList()->item(0));
+		QCOMPARE(doc.ActiveRow(), 1);
+		a->close();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+
+	void translationAssistantFollowsAegisub() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "one{\\b1}two")));
+		subbl::Document &doc = w.document();
+		doc.SetSelection({0}, 0);
+		auto *t = dynamic_cast<subbl_qt::TranslationAssistantDialog *>(w.TranslationAssistant());
+		QVERIFY(t != nullptr);
+		QVERIFY(t->HasWork());
+		QCOMPARE(t->windowTitle(), QString("Translation Assistant"));
+		QVERIFY(!t->isModal());
+		// the whole line is shown, the first text block is the one being translated
+		QCOMPARE(t->original()->toPlainText(), QString("one{\\b1}two"));
+		QCOMPARE(t->BlockText(), QString("one"));
+		QCOMPARE(t->lineNumber()->text(), QString("Current line: 1/1"));
+
+		// Insert puts the original in the box
+		QTest::keyClick(t, Qt::Key_Insert);
+		QCOMPARE(t->translation()->toPlainText(), QString("one"));
+		t->translation()->clear();
+
+		// F8 replaces the block and stays (Aegisub's "Preview changes"); the tags are left alone
+		t->translation()->setPlainText("egy");
+		QTest::keyClick(t, Qt::Key_F8);
+		QCOMPARE(LineText(doc, 0), QString("egy{\\b1}two"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("translation assistant"));
+		QCOMPARE(t->BlockText(), QString("egy"));
+		// Enter moves on to the next text block
+		t->translation()->setPlainText("ketto");
+		QTest::keyClick(t, Qt::Key_Return);
+		QCOMPARE(LineText(doc, 0), QString("ketto{\\b1}two"));
+		QCOMPARE(t->BlockText(), QString("two"));
+		// line breaks in the translation become \N, as in Aegisub
+		t->translation()->setPlainText("a\nb");
+		QTest::keyClick(t, Qt::Key_F8);
+		QCOMPARE(LineText(doc, 0), QString("ketto{\\b1}a\\Nb"));
+		// Shift+Enter makes a new line instead of committing
+		const QString before = LineText(doc, 0);
+		t->translation()->setPlainText("x");
+		QTest::keyClick(t->translation(), Qt::Key_Return, Qt::ShiftModifier);
+		QCOMPARE(LineText(doc, 0), before);
+		// Page Up goes back to the first block
+		QTest::keyClick(t, Qt::Key_PageUp);
+		QCOMPARE(t->BlockText(), QString("ketto"));
+		// at the end it says there is no more to translate
+		QStringList said;
+		t->on_message = [&](QString const &m) { said << m; };
+		QTest::keyClick(t, Qt::Key_PageDown);
+		t->translation()->setPlainText("last");
+		QTest::keyClick(t, Qt::Key_Return);
+		QCOMPARE(said.size(), 1);
+		QVERIFY(said[0].contains("No more lines"));
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+		// a script without text to translate: Aegisub says so and opens nothing
+		MainWindow empty;
+		QVERIFY(empty.OpenFile(WriteAssWithTags(dir, "{\\b1}")));
+		empty.document().SetSelection({0}, 0);
+		QCOMPARE(empty.TranslationAssistant(), nullptr);
 	}
 
 	void scriptPropertiesDialog() {

@@ -1,0 +1,244 @@
+#include "translation_assistant_dialog.h"
+
+#include "i18n.h"
+#include "subbl/document.h"
+
+#include "ass_dialogue.h"
+
+#include <libaegisub/unicode.h>
+
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QVBoxLayout>
+
+namespace subbl_qt {
+
+namespace {
+
+bool IsWhitespace(std::string const &text) {
+	return agi::unicode::is_whitespace(text);
+}
+
+}
+
+TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWidget *parent)
+: QDialog(parent), doc_(doc) {
+	setWindowTitle(T("Translation Assistant"));
+	setObjectName("translationAssistant");
+
+	auto *original_box = new QGroupBox(T("Original"), this);
+	line_number_ = new QLabel(original_box);
+	line_number_->setObjectName("lineNumber");
+	original_ = new QPlainTextEdit(original_box);
+	original_->setObjectName("originalText");
+	original_->setReadOnly(true);
+	original_->setMinimumSize(320, 80);
+	auto *original_lay = new QVBoxLayout(original_box);
+	original_lay->addWidget(line_number_);
+	original_lay->addWidget(original_, 1);
+
+	auto *translation_box = new QGroupBox(T("Translation"), this);
+	translation_ = new QPlainTextEdit(translation_box);
+	translation_->setObjectName("translationText");
+	translation_->setMinimumSize(320, 80);
+	auto *translation_lay = new QVBoxLayout(translation_box);
+	translation_lay->addWidget(translation_);
+
+	auto *keys_box = new QGroupBox(T("Keys"), this);
+	auto *keys = new QGridLayout;
+	static const char *const kKeys[][2] = {{"Accept changes", "Enter"}, {"Preview changes", "F8"},
+	                                       {"Previous line", "Page Up"}, {"Next line", "Page Down"},
+	                                       {"Insert original", "Insert"}, {"New line in the translation", "Shift+Enter"}};
+	for (int i = 0; i < 6; ++i) {
+		keys->addWidget(new QLabel(T(kKeys[i][0]), keys_box), i, 0);
+		keys->addWidget(new QLabel(T(kKeys[i][1]), keys_box), i, 1);
+	}
+	// Aegisub seeks the video to the line; Subbl shows the page the line is on
+	follow_ = new QCheckBox(T("&Go to the page of the line"), keys_box);
+	follow_->setObjectName("followLine");
+	follow_->setChecked(QSettings().value("translation_assistant/follow", true).toBool());
+	connect(follow_, &QCheckBox::toggled, this, [this](bool on) {
+		QSettings().setValue("translation_assistant/follow", on);
+		if (on && on_show_line) on_show_line(row_);
+	});
+	auto *keys_lay = new QVBoxLayout(keys_box);
+	keys_lay->addLayout(keys);
+	keys_lay->addWidget(follow_);
+	keys_lay->addStretch(1);
+
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+	buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
+	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+	auto *main = new QVBoxLayout(this);
+	main->addWidget(original_box, 1);
+	main->addWidget(translation_box, 1);
+	main->addWidget(keys_box);
+	main->addWidget(buttons);
+
+	on_message = [this](QString const &text) { QMessageBox::information(this, T("Translation Assistant"), text); };
+
+	row_ = std::max(0, doc_.ActiveRow());
+	if (AssDialogue *line = doc_.Line(row_)) blocks_ = line->ParseTags();
+	if (blocks_.empty() || BadBlock(0)) {
+		if (!NextBlock()) has_work_ = false;
+	}
+	else
+		UpdateDisplay();
+
+	subscription_ = doc_.Subscribe([this](subbl::DocumentChange const &change) {
+		using K = subbl::DocumentChange::Kind;
+		if (switching_) return;
+		if (change.kind == K::Selection || change.kind == K::LineText || change.kind == K::LineStructure ||
+		    change.kind == K::Everything)
+			LineChanged();
+	});
+}
+
+TranslationAssistantDialog::~TranslationAssistantDialog() { doc_.Unsubscribe(subscription_); }
+
+bool TranslationAssistantDialog::BadBlock(size_t index) const {
+	// Aegisub: only plain text is translated, and whitespace-only blocks are skipped by default
+	if (index >= blocks_.size()) return true;
+	AssDialogueBlock *block = blocks_[index].get();
+	const bool skip_whitespace = QSettings().value("translation_assistant/skip_whitespace", true).toBool();
+	return block->GetType() != AssBlockType::PLAIN || (skip_whitespace && IsWhitespace(block->GetText()));
+}
+
+QString TranslationAssistantDialog::BlockText() const {
+	if (block_ >= blocks_.size()) return {};
+	return QString::fromStdString(blocks_[block_]->GetText());
+}
+
+void TranslationAssistantDialog::LineChanged() {
+	const int row = doc_.ActiveRow();
+	AssDialogue *line = doc_.Line(row);
+	if (!line) return;
+	row_ = row;
+	blocks_ = line->ParseTags();
+	block_ = 0;
+	if (BadBlock(block_) && !NextBlock()) Finish(T("No more lines to translate."));
+	else UpdateDisplay();
+}
+
+bool TranslationAssistantDialog::NextBlock() {
+	switching_ = true;
+	do {
+		if (blocks_.empty() || block_ + 1 >= blocks_.size()) {
+			if (row_ + 1 >= doc_.LineCount()) { switching_ = false; return false; }
+			++row_;
+			doc_.SetSelection({row_}, row_);
+			AssDialogue *line = doc_.Line(row_);
+			if (!line) { switching_ = false; return false; }
+			blocks_ = line->ParseTags();
+			block_ = 0;
+		}
+		else
+			++block_;
+	} while (BadBlock(block_));
+	switching_ = false;
+	UpdateDisplay();
+	return true;
+}
+
+bool TranslationAssistantDialog::PrevBlock() {
+	switching_ = true;
+	do {
+		if (block_ == 0) {
+			if (row_ <= 0) { switching_ = false; return false; }
+			--row_;
+			doc_.SetSelection({row_}, row_);
+			AssDialogue *line = doc_.Line(row_);
+			if (!line || line->ParseTags().empty()) { switching_ = false; return false; }
+			blocks_ = line->ParseTags();
+			block_ = blocks_.size() - 1;
+		}
+		else
+			--block_;
+	} while (BadBlock(block_));
+	switching_ = false;
+	UpdateDisplay();
+	return true;
+}
+
+void TranslationAssistantDialog::UpdateDisplay() {
+	line_number_->setText(T("Current line: %1/%2").arg(row_ + 1).arg(doc_.LineCount()));
+	original_->clear();
+	QTextCursor cursor(original_->document());
+	QTextCharFormat plain, current;
+	current.setForeground(QColor(10, 60, 200));   // Aegisub marks the block being translated in blue
+	for (size_t i = 0; i < blocks_.size(); ++i)
+		cursor.insertText(QString::fromStdString(blocks_[i]->GetText()), i == block_ ? current : plain);
+	translation_->clear();
+	translation_->setFocus();
+	if (follow_->isChecked() && on_show_line) on_show_line(row_);
+}
+
+void TranslationAssistantDialog::Commit(bool next) {
+	if (block_ >= blocks_.size()) return;
+	// Aegisub keeps the line on one line: every kind of line break becomes \N
+	QString value = translation_->toPlainText();
+	value.replace("\r\n", "\\N").replace('\r', "\\N").replace('\n', "\\N");
+	switching_ = true;
+	doc_.Edit();
+	AssDialogue *line = doc_.Line(row_);
+	if (!line) { switching_ = false; return; }
+	*blocks_[block_] = AssDialogueBlockPlain(value.toStdString());
+	line->UpdateText(blocks_);
+	doc_.Commit("translation assistant", subbl::DocumentChange::Kind::LineText, {row_});
+	blocks_ = line->ParseTags();
+	switching_ = false;
+	if (next) {
+		if (!NextBlock()) Finish(T("No more lines to translate."));
+	}
+	else
+		UpdateDisplay();
+}
+
+void TranslationAssistantDialog::InsertOriginal() {
+	translation_->insertPlainText(BlockText());
+}
+
+void TranslationAssistantDialog::Finish(QString const &message) {
+	if (on_message) on_message(message);
+	accept();
+}
+
+void TranslationAssistantDialog::keyPressEvent(QKeyEvent *event) {
+	// the keys of Aegisub's "Translation Assistant" context; Shift+Enter makes a new line in the translation
+	switch (event->key()) {
+	case Qt::Key_Return:
+	case Qt::Key_Enter:
+		if (event->modifiers() & Qt::ShiftModifier) break;
+		Commit(true);
+		return;
+	case Qt::Key_F8:
+		Commit(false);
+		return;
+	case Qt::Key_PageUp:
+		PrevBlock();
+		return;
+	case Qt::Key_PageDown:
+		NextBlock();
+		return;
+	case Qt::Key_Insert:
+		InsertOriginal();
+		return;
+	default:
+		break;
+	}
+	QDialog::keyPressEvent(event);
+}
+
+}

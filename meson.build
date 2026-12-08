@@ -658,6 +658,8 @@ if qt6_dep.found()
         'src/subbl_qt/color_picker_dialog.cpp',
         'src/subbl_qt/style_editor_dialog.cpp',
         'src/subbl_qt/style_manager_dialog.cpp',
+        'src/subbl_qt/styling_assistant_dialog.cpp',
+        'src/subbl_qt/translation_assistant_dialog.cpp',
         'src/subbl_qt/properties_dialog.cpp',
         'src/subbl_qt/paste_over_dialog.cpp',
         'src/subbl_qt/main_window.cpp',

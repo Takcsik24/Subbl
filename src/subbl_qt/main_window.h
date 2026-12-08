@@ -65,6 +65,11 @@ public:
 	void DetachScreen(bool detach);
 	bool ScreenIsDetached() const { return detached_; }
 	QDialog *detachedScreen() const { return detached_screen_.data(); }
+	/// The Styling Assistant / Translation Assistant (modeless); the open one is raised.
+	QDialog *StylingAssistant();
+	QDialog *TranslationAssistant();   ///< nullptr when there is nothing to translate
+	/// Scroll the screen to the page of this line.
+	void ShowLine(int row);
 	/// Another window of the same application (Aegisub app/new_window).
 	MainWindow *NewWindow();
 	/// The log window of this run (Aegisub app/log); the open one is raised.
@@ -110,6 +115,8 @@ public:
 private:
 	QPointer<QDialog> styles_manager_;
 	QPointer<QDialog> log_window_;
+	QPointer<QDialog> styling_assistant_;
+	QPointer<QDialog> translation_assistant_;
 	QPointer<QDialog> detached_screen_;
 	QWidget *screen_block_ = nullptr;   ///< the screen with its tools, seek bar and zoom box
 	QList<int> split_sizes_;            ///< the splitter sizes before the screen was detached

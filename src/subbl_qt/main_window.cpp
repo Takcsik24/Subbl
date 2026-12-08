@@ -12,6 +12,8 @@
 #include "paste_over_dialog.h"
 #include "properties_dialog.h"
 #include "style_manager_dialog.h"
+#include "styling_assistant_dialog.h"
+#include "translation_assistant_dialog.h"
 #include "screen_widget.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
@@ -574,6 +576,8 @@ void MainWindow::WireActions() {
 	on("grid/tags/hide", [this] { SetTagMode(2); });
 	on("grid/tags/cycle", [this] { SetTagMode((model_->TagMode() + 1) % 3); });
 	on("app/new_window", [this] { NewWindow(); });
+	on("tool/style/assistant", [this] { StylingAssistant(); });
+	on("tool/translation_assistant", [this] { TranslationAssistant(); });
 	on("screen/detach", [this] { DetachScreen(!detached_); });
 	on("app/about", [this] { AboutDialog(this).exec(); });
 	on("app/log", [this] { ShowLog(); });
@@ -1355,6 +1359,45 @@ void MainWindow::DetachScreen(bool detach) {
 	}
 	action->setChecked(detach);
 	UpdateUi();
+}
+
+void MainWindow::ShowLine(int row) {
+	if (row < 0 || row >= doc_.LineCount()) return;
+	if (auto page = doc_.PageOfLine(row)) screen_->ScrollToPage(*page);
+}
+
+QDialog *MainWindow::StylingAssistant() {
+	if (styling_assistant_ && styling_assistant_->isVisible()) {
+		styling_assistant_->raise();
+		styling_assistant_->activateWindow();
+		return styling_assistant_;
+	}
+	auto *dialog = new StylingAssistantDialog(doc_, this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->on_show_line = [this](int row) { ShowLine(row); };
+	styling_assistant_ = dialog;
+	dialog->show();
+	return dialog;
+}
+
+QDialog *MainWindow::TranslationAssistant() {
+	if (translation_assistant_ && translation_assistant_->isVisible()) {
+		translation_assistant_->raise();
+		translation_assistant_->activateWindow();
+		return translation_assistant_;
+	}
+	auto *dialog = new TranslationAssistantDialog(doc_, this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->on_show_line = [this](int row) { ShowLine(row); };
+	if (!dialog->HasWork()) {
+		// Aegisub says so instead of opening an empty assistant
+		QMessageBox::information(this, T("Translation Assistant"), T("There is nothing to translate in the file."));
+		delete dialog;
+		return nullptr;
+	}
+	translation_assistant_ = dialog;
+	dialog->show();
+	return dialog;
 }
 
 MainWindow *MainWindow::NewWindow() {
