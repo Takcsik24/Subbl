@@ -828,25 +828,36 @@ int MainWindow::ApplyPaneSize(double zoom, bool squeeze) {
 }
 
 int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
+	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
+	// scroll bars, the visual tools and the seek bar around it.
 	const int total = top_split_->width();
 	const int all = right_split_->height();
 	if (total <= 0 || all <= 0) return int(w);
-	// the room around the screen widget inside its block (visual tools, scroll bar, seek bar)
 	QWidget *block = top_split_->widget(0);
-	if (block->layout()) block->layout()->activate();
-	const int chrome_w = std::max(0, block->width() - screen_->width());
-	const int chrome_h = std::max(0, top_split_->height() - screen_->height());
+	auto chrome = [&] {
+		if (block->layout()) block->layout()->activate();
+		QWidget *view = screen_->viewport();
+		return QSize(std::max(0, block->width() - view->width()), std::max(0, top_split_->height() - view->height()));
+	};
+	QSize room = chrome();
 	const int edit_min = squeeze ? 0 : 260;
 	const int grid_min = squeeze ? 0 : 120;
 	// Too big for the window: smaller, but with the same aspect ratio.
-	const double fit = std::min({1.0, std::max(50.0, double(total - edit_min - chrome_w)) / w,
-	                             std::max(50.0, double(all - grid_min - chrome_h)) / h});
+	const double fit = std::min({1.0, std::max(50.0, double(total - edit_min - room.width())) / w,
+	                             std::max(50.0, double(all - grid_min - room.height())) / h});
 	w *= fit;
 	h *= fit;
-	const int left = std::min(total, int(std::lround(w)) + chrome_w);
-	const int top = std::min(all, int(std::lround(h)) + chrome_h);
-	top_split_->setSizes({left, total - left});
-	right_split_->setSizes({top, all - top});
+	// The scroll bars can appear or disappear when the size changes, which changes the room around the picture:
+	// measure again until it is stable.
+	for (int pass = 0; pass < 4; ++pass) {
+		const int left = std::min(total, int(std::lround(w)) + room.width());
+		const int top = std::min(all, int(std::lround(h)) + room.height());
+		top_split_->setSizes({left, total - left});
+		right_split_->setSizes({top, all - top});
+		const QSize now = chrome();
+		if (now == room) break;
+		room = now;
+	}
 	return int(std::lround(w));
 }
 
@@ -858,7 +869,7 @@ void MainWindow::KeepAspectRatio(bool from_width) {
 	if (block->layout()) block->layout()->activate();
 	const QSize base = ConfiguredScreenSize();
 	const double ratio = double(base.width()) / base.height();
-	double w = screen_->width(), h = screen_->height();
+	double w = screen_->viewport()->width(), h = screen_->viewport()->height();
 	if (from_width) h = w / ratio;
 	else w = h * ratio;
 	ApplyPaneSizePx(w, h, true);

@@ -266,8 +266,8 @@ private Q_SLOTS:
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
 		QApplication::processEvents();
 		// images open at the options' size at the 50% default zoom
-		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
-		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		QVERIFY(qAbs(w.screen()->viewport()->width() - 400) <= 1);
+		QVERIFY(qAbs(w.screen()->viewport()->height() - 250) <= 1);
 		// drag the horizontal splitter (screen against grid): the width follows, the aspect ratio stays
 		QSplitter *vertical = nullptr;
 		for (auto *s : w.findChildren<QSplitter *>())
@@ -282,15 +282,15 @@ private Q_SLOTS:
 		// Reset Screen Pan puts the size from the options back (both splitters)
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY(qAbs(w.screen()->width() - 400) <= 3);
-		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		QVERIFY(qAbs(w.screen()->viewport()->width() - 400) <= 2);
+		QVERIFY(qAbs(w.screen()->viewport()->height() - 250) <= 2);
 		// a changed option applies on the next reset, again with its own aspect ratio
 		QSettings().setValue("screen/width", 360);   // small enough for the narrow window of a CI runner
 		QSettings().setValue("screen/height", 300);
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY(qAbs(w.screen()->width() - 360) <= 3);
-		QVERIFY(qAbs(w.screen()->height() - 300) <= 3);
+		QVERIFY(qAbs(w.screen()->viewport()->width() - 360) <= 2);
+		QVERIFY(qAbs(w.screen()->viewport()->height() - 300) <= 2);
 	}
 
 	void pictureCanBeDraggedFreelyAndResetCentresIt() {
@@ -1076,15 +1076,17 @@ private Q_SLOTS:
 		QApplication::processEvents();
 		QApplication::processEvents();
 		// 50% default zoom: the options' size, before any image is added
-		QVERIFY2(qAbs(w.screen()->width() - 400) <= 3, qPrintable(QString::number(w.screen()->width())));
-		QVERIFY(qAbs(w.screen()->height() - 250) <= 3);
+		// the picture area (viewport) is exactly the configured size
+		QVERIFY2(qAbs(w.screen()->viewport()->width() - 400) <= 1, qPrintable(QString::number(w.screen()->viewport()->width())));
+		QVERIFY2(qAbs(w.screen()->viewport()->height() - 250) <= 1, qPrintable(QString::number(w.screen()->viewport()->height())));
 		// Reset Screen Pan gives the same size as the start
-		const QSize started = w.screen()->size();
+		const QSize started = w.screen()->viewport()->size();
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY2(qAbs(w.screen()->width() - started.width()) <= 2 && qAbs(w.screen()->height() - started.height()) <= 2,
+		const QSize reset = w.screen()->viewport()->size();
+		QVERIFY2(qAbs(reset.width() - started.width()) <= 1 && qAbs(reset.height() - started.height()) <= 1,
 		         qPrintable(QString("%1x%2 vs %3x%4").arg(started.width()).arg(started.height())
-		                    .arg(w.screen()->width()).arg(w.screen()->height())));
+		                    .arg(reset.width()).arg(reset.height())));
 	}
 
 	void lineActionsFollowAegisub() {
