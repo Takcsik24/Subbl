@@ -44,6 +44,13 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	auto *form = new QFormLayout(interface_page);
 	form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
 	form->addRow(T("Hide overrides symbol"), hide_char_);
+	autosave_ = new QSpinBox;
+	autosave_->setObjectName("autosaveSeconds");
+	autosave_->setRange(0, 3600);
+	autosave_->setSuffix(" s");
+	autosave_->setSpecialValueText(T("off"));
+	autosave_->setToolTip(T("Seconds between the automatic copies of the project"));
+	form->addRow(T("Save a copy automatically every"), autosave_);
 
 	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
 	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
@@ -134,5 +141,8 @@ bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
 void OptionsDialog::SetHideChar(QString const &symbol) { hide_char_->setText(symbol); }
 QString OptionsDialog::HideChar() const { return hide_char_->text(); }
+
+void OptionsDialog::SetAutosaveSeconds(int seconds) { autosave_->setValue(seconds); }
+int OptionsDialog::AutosaveSeconds() const { return autosave_->value(); }
 
 }

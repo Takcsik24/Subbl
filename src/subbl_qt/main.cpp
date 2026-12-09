@@ -11,6 +11,6 @@ int main(int argc, char **argv) {
 	QApplication::setOrganizationName("Subbl");
 	QApplication::setApplicationName("Subbl");
 	subbl_qt::MainWindow window;
-	window.show();
+	window.showMaximized();   // Aegisub starts maximized when it was left maximized; Subbl always does
 	return app.exec();
 }

@@ -3,6 +3,8 @@
 #include "ass_dialogue.h"
 #include "../../src/subbl_qt/core_init.h"
 #include "../../src/subbl_qt/about_dialog.h"
+#include "../../src/subbl_qt/attachments_dialog.h"
+#include "../../src/subbl_qt/autosave_dialog.h"
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
@@ -36,6 +38,8 @@
 #include <QSpinBox>
 #include <QWheelEvent>
 #include <QFile>
+#include <QTreeWidget>
+#include <QFileInfo>
 #include <QLabel>
 #include <QTextCursor>
 #include <QListWidget>
@@ -2004,6 +2008,129 @@ private Q_SLOTS:
 		empty.document().SetSelection({0}, 0);
 		subbl_qt::TranslationAssistantDialog nothing(empty.document());
 		QVERIFY(!nothing.HasWork());
+	}
+
+	void attachmentsDialogFollowsAegisub() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		// two files to attach
+		auto write = [&](QString const &name, int size) {
+			const QString path = dir.filePath(name);
+			QFile f(path);
+			f.open(QIODevice::WriteOnly);
+			f.write(QByteArray(size, 'x'));
+			return path;
+		};
+		const QString font = write("face.ttf", 50), picture = write("art.bmp", 120);
+
+		subbl_qt::AttachmentsDialog d(w.document());
+		QCOMPARE(d.windowTitle(), QString("Attachment List"));
+		QCOMPARE(d.list()->topLevelItemCount(), 0);
+		QVERIFY(!d.extractButton()->isEnabled());
+		QVERIFY(!d.deleteButton()->isEnabled());
+
+		d.pick_files = [&](bool fonts) { return QStringList{fonts ? font : picture}; };
+		d.attachFontButton()->click();
+		d.attachGraphicsButton()->click();
+		QCOMPARE(d.list()->topLevelItemCount(), 2);
+		QCOMPARE(d.list()->topLevelItem(0)->text(0), QString("face.ttf"));
+		QCOMPARE(d.list()->topLevelItem(0)->text(1), QString("50 B"));
+		QCOMPARE(d.list()->topLevelItem(0)->text(2), QString("[Fonts]"));
+		QCOMPARE(d.list()->topLevelItem(1)->text(2), QString("[Graphics]"));
+		QVERIFY(QString::fromStdString(w.document().ScriptText()).contains("[Fonts]"));
+
+		// the buttons follow the selection
+		d.list()->topLevelItem(0)->setSelected(true);
+		QVERIFY(d.extractButton()->isEnabled());
+		QVERIFY(d.deleteButton()->isEnabled());
+
+		// extract one: the person picks the file
+		QTemporaryDir out;
+		const QString target = out.filePath("saved.ttf");
+		d.pick_save_path = [&](QString const &suggested) {
+			if (suggested != "face.ttf") return QString();
+			return target;
+		};
+		d.extractButton()->click();
+		QCOMPARE(QFileInfo(target).size(), 50);
+
+		// extract several: the person picks the folder, and the names come from the script
+		d.list()->topLevelItem(1)->setSelected(true);
+		d.pick_directory = [&] { return out.path(); };
+		d.confirm = [](QString const &) { return true; };
+		d.extractButton()->click();
+		QCOMPARE(QFileInfo(out.filePath("face.ttf")).size(), 50);
+		QCOMPARE(QFileInfo(out.filePath("art.bmp")).size(), 120);
+
+		// delete the selected ones
+		d.list()->clearSelection();
+		d.list()->topLevelItem(0)->setSelected(true);
+		d.deleteButton()->click();
+		QCOMPARE(d.list()->topLevelItemCount(), 1);
+		QCOMPARE(d.list()->topLevelItem(0)->text(0), QString("art.bmp"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("remove attachment"));
+	}
+
+	void openWithCharsetAndAutosave() {
+		QTemporaryDir dir;
+		// a script written in Latin-1
+		const QString path = dir.filePath("latin1.ass");
+		{
+			QFile f(path);
+			f.open(QIODevice::WriteOnly);
+			f.write("[Script Info]\nScriptType: v4.00+\n\n[Events]\n"
+			        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+			        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,");
+			f.write(QByteArray("\xE1rv\xEDzt\xFBr\xF5"));
+			f.write("\n");
+		}
+		MainWindow w;
+		QVERIFY(w.OpenFile(path, nullptr, "Central European (ISO-8859-2)"));
+		QCOMPARE(LineText(w.document(), 0), QString::fromUtf8("\xC3\xA1rv\xC3\xADzt\xC5\xB1r\xC5\x91"));
+		// the same bytes read as Latin-1 give other letters, so the charset really is used
+		MainWindow other;
+		QVERIFY(other.OpenFile(path, nullptr, "Western European (ISO-8859-1)"));
+		QVERIFY(LineText(other.document(), 0) != LineText(w.document(), 0));
+		QString error;
+		QVERIFY(!other.OpenFile(path, &error, "Not A Charset"));
+		QVERIFY(!error.isEmpty());
+
+		// autosave: a copy is written while there are unsaved changes, and the dialog lists it
+		QTemporaryDir saves;
+		subbl_qt::Autosave::SetDirectory(saves.path());
+		MainWindow edited;
+		QVERIFY(edited.OpenFile(WriteAss(dir)));
+		QCOMPARE(edited.Autosave(), QString());   // nothing changed yet
+		edited.document().SetSelection({0}, 0);
+		edited.editBox()->setPlainText("changed");
+		edited.document().Commit("text", subbl::DocumentChange::Kind::LineText, {0});
+		const QString copy = edited.Autosave();
+		QVERIFY2(!copy.isEmpty(), "no copy written");
+		QVERIFY(copy.endsWith(".AUTOSAVE.subbl"));
+		QVERIFY(QFileInfo::exists(copy));
+
+		subbl_qt::AutosaveDialog list;
+		QCOMPARE(list.windowTitle(), QString("Open autosave file"));
+		QCOMPARE(list.fileList()->count(), 1);
+		QCOMPARE(list.versionList()->count(), 1);
+		QCOMPARE(list.ChosenFile(), copy);
+		QVERIFY(list.openButton()->isEnabled());
+		// a second copy of the same file is another version of it
+		edited.document().Commit("text", subbl::DocumentChange::Kind::LineText, {0});
+		QTest::qWait(1100);   // the name carries the time in seconds
+		QVERIFY(!edited.Autosave().isEmpty());
+		subbl_qt::AutosaveDialog again;
+		QCOMPARE(again.fileList()->count(), 1);
+		QCOMPARE(again.versionList()->count(), 2);
+		// an empty folder: nothing to open
+		QTemporaryDir empty;
+		subbl_qt::Autosave::SetDirectory(empty.path());
+		subbl_qt::AutosaveDialog none;
+		QCOMPARE(none.fileList()->count(), 0);
+		QVERIFY(!none.openButton()->isEnabled());
+		QVERIFY(none.ChosenFile().isEmpty());
+		subbl_qt::Autosave::SetDirectory(QString());
 	}
 
 	void scriptPropertiesDialog() {

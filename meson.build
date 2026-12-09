@@ -585,6 +585,8 @@ subbl_core_src = files(
     'src/subbl/ass_io.cpp',
     'src/subbl/bubble.cpp',
     'src/subbl/document.cpp',
+    'src/subbl/attachments.cpp',
+    'src/subbl/charset.cpp',
     'src/subbl/export.cpp',
     'src/subbl/line_ops.cpp',
     'src/subbl/styles.cpp',
@@ -650,6 +652,8 @@ qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
 if qt6_dep.found()
     subbl_qt_src = files(
         'src/subbl_qt/about_dialog.cpp',
+        'src/subbl_qt/attachments_dialog.cpp',
+        'src/subbl_qt/autosave_dialog.cpp',
         'src/subbl_qt/core_init.cpp',
         'src/subbl_qt/log_window.cpp',
         'src/subbl_qt/document_model.cpp',

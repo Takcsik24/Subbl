@@ -8,6 +8,8 @@
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
 #include "subbl/project.h"
+#include "subbl/attachments.h"
+#include "subbl/charset.h"
 #include "subbl/styles.h"
 #include "subbl/txt_export.h"
 #include "subbl/zip.h"
@@ -22,6 +24,8 @@
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
 
+#include <filesystem>
+#include <fstream>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -1004,6 +1008,88 @@ static void TestStyles() {
 	CHECK(StylesOfFile("not a script", false, err).empty());
 }
 
+static void TestAttachments() {
+	using namespace subbl;
+	// Aegisub's rules for a name that may be written to disk
+	CHECK(IsSafeAttachmentFilename("font.ttf"));
+	CHECK(!IsSafeAttachmentFilename(""));
+	CHECK(!IsSafeAttachmentFilename("."));
+	CHECK(!IsSafeAttachmentFilename(".."));
+	CHECK(!IsSafeAttachmentFilename("../escape.ttf"));
+	CHECK(!IsSafeAttachmentFilename("dir/font.ttf"));
+	CHECK(!IsSafeAttachmentFilename("dir\\font.ttf"));
+	CHECK(!IsSafeAttachmentFilename(std::string("bell\x07.ttf")));
+
+	CHECK_EQ(PrettySize(512), std::string("512 B"));
+	CHECK_EQ(PrettySize(2048), std::string("2.00 kB"));
+
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,A\n", err));
+	CHECK(Attachments(d.Ass()).empty());
+
+	// attach a file, read it back and extract it again
+	auto dir = std::filesystem::temp_directory_path() / "subbl-attach-test";
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir);
+	const auto source = dir / "picture.bmp";
+	{
+		std::ofstream out(source, std::ios::binary);
+		out << "BM" << std::string(100, 'x');
+	}
+	AttachFiles(d, {source}, false);
+	auto list = Attachments(d.Ass());
+	CHECK(list.size() == 1);
+	CHECK_EQ(list[0].name, std::string("picture.bmp"));
+	CHECK(list[0].size == 102);
+	CHECK_EQ(list[0].group, std::string("[Graphics]"));
+	CHECK_EQ(d.UndoDescription(), std::string("attach graphics file"));
+	CHECK(d.ScriptText().find("[Graphics]") != std::string::npos);
+
+	const auto out_path = dir / "copy.bmp";
+	CHECK(ExtractAttachment(d.Ass(), 0, out_path));
+	CHECK(std::filesystem::file_size(out_path) == 102);
+	CHECK_EQ(AttachmentDestination(d.Ass(), 0, dir).filename().string(), std::string("picture.bmp"));
+
+	// fonts go in the other group
+	const auto font = dir / "face.ttf";
+	{
+		std::ofstream out(font, std::ios::binary);
+		out << std::string(50, 'f');
+	}
+	AttachFiles(d, {font}, true);
+	CHECK(Attachments(d.Ass()).size() == 2);
+	CHECK_EQ(Attachments(d.Ass())[1].group, std::string("[Fonts]"));
+	CHECK_EQ(d.UndoDescription(), std::string("attach font file"));
+
+	DeleteAttachments(d, {0});
+	list = Attachments(d.Ass());
+	CHECK(list.size() == 1);
+	CHECK_EQ(list[0].name, std::string("face.ttf"));
+	CHECK_EQ(d.UndoDescription(), std::string("remove attachment"));
+	d.Undo();
+	CHECK(Attachments(d.Ass()).size() == 2);
+	std::filesystem::remove_all(dir);
+}
+
+static void TestCharset() {
+	using namespace subbl;
+	auto encodings = Encodings();
+	CHECK(!encodings.empty());
+	CHECK(std::find(encodings.begin(), encodings.end(), std::string("Unicode (UTF-8)")) != encodings.end());
+
+	std::string out, err;
+	// "ábc" in Latin-1 becomes the same text in UTF-8
+	const std::string latin1 = "\xE1" "bc";
+	CHECK(ToUtf8(latin1, "Western European (ISO-8859-1)", out, err));
+	CHECK_EQ(out, std::string("\xC3\xA1" "bc"));
+	CHECK(ToUtf8("plain", "Unicode (UTF-8)", out, err));
+	CHECK_EQ(out, std::string("plain"));
+	CHECK(!ToUtf8("x", "Not A Charset", out, err));
+	CHECK(!err.empty());
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -1014,6 +1100,8 @@ int main() {
 	TestExport();
 	TestLineOps();
 	TestStyles();
+	TestAttachments();
+	TestCharset();
 	TestAssIo();
 	TestDocument();
 	TestUndoSelection();

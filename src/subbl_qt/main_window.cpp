@@ -5,6 +5,8 @@
 #include "document_model.h"
 #include "edit_box.h"
 #include "about_dialog.h"
+#include "attachments_dialog.h"
+#include "autosave_dialog.h"
 #include "export_dialog.h"
 #include "log_window.h"
 #include "i18n.h"
@@ -15,6 +17,7 @@
 #include "styling_assistant_dialog.h"
 #include "translation_assistant_dialog.h"
 #include "screen_widget.h"
+#include "subbl/charset.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
 #include "subbl/line_ops.h"
@@ -40,6 +43,7 @@
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QSettings>
+#include <QDateTime>
 #include <QDir>
 #include <QLineEdit>
 #include <QScrollBar>
@@ -57,6 +61,7 @@
 #include <QFile>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFontDatabase>
 #include <QFileInfo>
 #include <QItemSelectionModel>
@@ -577,6 +582,9 @@ void MainWindow::WireActions() {
 	on("grid/tags/cycle", [this] { SetTagMode((model_->TagMode() + 1) % 3); });
 	on("app/new_window", [this] { NewWindow(); });
 	on("tool/style/assistant", [this] { StylingAssistant(); });
+	on("subtitle/attachment", [this] { AttachmentsDialog(doc_, this).exec(); });
+	on("subtitle/open/charset", [this] { OpenWithCharset(); });
+	on("subtitle/open/autosave", [this] { OpenAutosaved(); });
 	on("tool/translation_assistant", [this] { TranslationAssistant(); });
 	on("screen/detach", [this] { DetachScreen(!detached_); });
 	on("app/about", [this] { AboutDialog(this).exec(); });
@@ -1069,13 +1077,81 @@ bool MainWindow::NewDocument() {
 	return true;
 }
 
-bool MainWindow::OpenFile(QString const &path, QString *error) {
+void MainWindow::StartAutosave() {
+	// Aegisub writes a copy every so often while the script has unsaved changes
+	autosave_timer_ = new QTimer(this);
+	connect(autosave_timer_, &QTimer::timeout, this, [this] { Autosave(); });
+	ApplyAutosaveInterval();
+}
+
+void MainWindow::ApplyAutosaveInterval() {
+	if (!autosave_timer_) return;
+	const int seconds = subbl_qt::Autosave::Seconds();
+	if (seconds > 0) autosave_timer_->start(seconds * 1000);
+	else autosave_timer_->stop();
+}
+
+QString MainWindow::Autosave() {
+	if (!doc_.IsModified()) return {};
+	std::string error;
+	auto bytes = doc_.SaveProject(error);
+	if (!bytes) return {};
+	QDir().mkpath(subbl_qt::Autosave::Directory());
+	QString name = path_.isEmpty() ? T("Untitled") : QFileInfo(path_).completeBaseName();
+	const QString path = subbl_qt::Autosave::PathFor(name, QDateTime::currentDateTime());
+	QFile file(path);
+	if (!file.open(QIODevice::WriteOnly)) return {};
+	file.write(bytes->data(), static_cast<qint64>(bytes->size()));
+	file.close();
+	statusBar()->showMessage(T("File backup saved as \"%1\".").arg(path), 10000);
+	return path;
+}
+
+void MainWindow::OpenAutosaved() {
+	if (!ConfirmDiscard()) return;
+	AutosaveDialog dialog(this);
+	if (dialog.exec() != QDialog::Accepted) return;
+	const QString path = dialog.ChosenFile();
+	if (path.isEmpty()) return;
+	QString error;
+	if (!OpenFile(path, &error)) {
+		QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + error);
+		return;
+	}
+	// Aegisub opens the copy but does not let Save overwrite the original file
+	path_.clear();
+	UpdateUi();
+}
+
+void MainWindow::OpenWithCharset() {
+	// Aegisub asks for the file first and then for the charset
+	if (!ConfirmDiscard()) return;
+	const QString path = QFileDialog::getOpenFileName(this, T("Open Subtitles File"), QString(),
+		T("Subbl projects and ASS scripts (*.subbl *.ass *.ssa);;All files (*)"));
+	if (path.isEmpty()) return;
+	QStringList encodings;
+	for (auto const &name : subbl::Encodings()) encodings << QString::fromStdString(name);
+	bool ok = false;
+	const QString charset = QInputDialog::getItem(this, T("Charset"), T("Choose charset code:"),
+	                                              encodings, 0, false, &ok);
+	if (!ok || charset.isEmpty()) return;
+	QString error;
+	if (!OpenFile(path, &error, charset))
+		QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + error);
+}
+
+bool MainWindow::OpenFile(QString const &path, QString *error, QString const &charset) {
 	auto fail = [&](QString const &why) { if (error) *error = why; return false; };
 	QFile file(path);
 	if (!file.open(QIODevice::ReadOnly)) return fail(file.errorString());
 	QByteArray bytes = file.readAll();
 	std::string data(bytes.constData(), static_cast<size_t>(bytes.size()));
 	std::string err;
+	if (!charset.isEmpty()) {
+		std::string converted;
+		if (!subbl::ToUtf8(data, charset.toStdString(), converted, err)) return fail(QString::fromStdString(err));
+		data = std::move(converted);
+	}
 	const bool project = path.endsWith(subbl::kProjectExtension, Qt::CaseInsensitive);
 	if (!(project ? doc_.OpenProject(data, err) : doc_.OpenScript(data, err)))
 		return fail(QString::fromStdString(err));
@@ -1405,7 +1481,8 @@ MainWindow *MainWindow::NewWindow() {
 	auto *window = new MainWindow;
 	window->setAttribute(Qt::WA_DeleteOnClose);
 	window->resize(size());
-	window->show();
+	if (isMaximized()) window->showMaximized();
+	else window->show();
 	return window;
 }
 
@@ -1470,6 +1547,7 @@ void MainWindow::OpenOptions() {
 	dialog.SetScreenSize(ConfiguredScreenSize().width(), ConfiguredScreenSize().height());
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	dialog.SetHideChar(model_->HideChar());
+	dialog.SetAutosaveSeconds(subbl_qt::Autosave::Seconds());
 	if (dialog.exec() == QDialog::Accepted) {
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
 		QSettings().setValue("screen/fit_widest", dialog.FitWidest());
@@ -1482,6 +1560,8 @@ void MainWindow::OpenOptions() {
 		                                                   : dialog.HideChar();
 		QSettings().setValue("grid/hide_overrides_char", symbol);
 		model_->SetHideChar(symbol);
+		subbl_qt::Autosave::SetSeconds(dialog.AutosaveSeconds());
+		ApplyAutosaveInterval();
 		fit_active_ = true;
 		FitWidest();
 	}
@@ -1627,6 +1707,7 @@ void MainWindow::showEvent(QShowEvent *event) {
 	QMainWindow::showEvent(event);
 	if (shown_before_) return;
 	shown_before_ = true;
+	StartAutosave();
 	// The room around the screen widget is measured from the laid-out window, so it is applied twice: the
 	// first pass settles the layout, the second measures it (the same result as Reset Screen Pan).
 	QTimer::singleShot(0, this, [this] {

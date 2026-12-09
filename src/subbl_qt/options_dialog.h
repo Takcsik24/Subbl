@@ -40,6 +40,10 @@ public:
 	void SetHideChar(QString const &symbol);
 	QString HideChar() const;
 	QLineEdit *hideCharEdit() const { return hide_char_; }
+	/// Seconds between the automatic copies; 0 turns them off (Aegisub's App/Auto/Save).
+	void SetAutosaveSeconds(int seconds);
+	int AutosaveSeconds() const;
+	QSpinBox *autosaveBox() const { return autosave_; }
 	int ScrollStep() const;
 	QSpinBox *scrollSpin() const { return scroll_; }
 
@@ -53,6 +57,7 @@ public:
 private:
 	QSpinBox *scroll_ = nullptr;
 	QLineEdit *hide_char_ = nullptr;
+	QSpinBox *autosave_ = nullptr;
 	QCheckBox *soft_ = nullptr;
 	QCheckBox *fit_ = nullptr;
 	QComboBox *zoom_ = nullptr;

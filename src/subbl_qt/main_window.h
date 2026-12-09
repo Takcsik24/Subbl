@@ -31,6 +31,7 @@ class QSpinBox;
 class QTableView;
 class QCloseEvent;
 class QDialog;
+class QTimer;
 
 namespace subbl_qt {
 
@@ -70,6 +71,10 @@ public:
 	QDialog *TranslationAssistant();   ///< nullptr when there is nothing to translate
 	/// Scroll the screen to the page of this line.
 	void ShowLine(int row);
+	/// Write a copy now if there is anything unsaved; gives the path of the copy.
+	QString Autosave();
+	/// Take the autosave interval from the options again.
+	void ApplyAutosaveInterval();
 	/// Another window of the same application (Aegisub app/new_window).
 	MainWindow *NewWindow();
 	/// The log window of this run (Aegisub app/log); the open one is raised.
@@ -88,7 +93,8 @@ public:
 	QString filePath() const { return path_; }
 
 	// File operations (the menu actions ask for a path and then call these).
-	bool OpenFile(QString const &path, QString *error = nullptr);   ///< .subbl or ASS text
+	/// `charset` names an encoding from subbl::Encodings(); empty reads the file as it is.
+	bool OpenFile(QString const &path, QString *error = nullptr, QString const &charset = {});   ///< .subbl or ASS text
 	bool SaveFile(QString const &path, QString *error = nullptr);   ///< always a .subbl project
 	/// Export Subtitles: write the document as ASS (with the filters, in order) or TXT, in the given encoding.
 	bool ExportFile(QString const &path, subbl::ExportFormat format, std::vector<std::string> const &filters,
@@ -121,6 +127,7 @@ private:
 	QWidget *screen_block_ = nullptr;   ///< the screen with its tools, seek bar and zoom box
 	QList<int> split_sizes_;            ///< the splitter sizes before the screen was detached
 	bool detached_ = false;
+	QTimer *autosave_timer_ = nullptr;
 	QMenu *AddMenu(const QString &title);
 	QAction *AddAction(QMenu *menu, const QString &name, const QString &text,
 	                   const QKeySequence &shortcut = QKeySequence(), bool enabled = false);
@@ -151,6 +158,9 @@ private:
 	void KeepAspectRatio(bool from_width);
 	void ShowTagMode();   ///< tick the entry of the current tag mode
 	void OpenUrl(QString const &url);
+	void OpenWithCharset();
+	void OpenAutosaved();
+	void StartAutosave();
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();
