@@ -2037,7 +2037,8 @@ private Q_SLOTS:
 		d.attachFontButton()->click();
 		d.attachGraphicsButton()->click();
 		QCOMPARE(d.list()->topLevelItemCount(), 2);
-		QCOMPARE(d.list()->topLevelItem(0)->text(0), QString("face.ttf"));
+		// a font keeps the SSA name mangling in the list, as in Aegisub
+		QCOMPARE(d.list()->topLevelItem(0)->text(0), QString("face_0.ttf"));
 		QCOMPARE(d.list()->topLevelItem(0)->text(1), QString("50 B"));
 		QCOMPARE(d.list()->topLevelItem(0)->text(2), QString("[Fonts]"));
 		QCOMPARE(d.list()->topLevelItem(1)->text(2), QString("[Graphics]"));
@@ -2093,7 +2094,7 @@ private Q_SLOTS:
 		QCOMPARE(LineText(w.document(), 0), QString::fromUtf8("\xC3\xA1rv\xC3\xADzt\xC5\xB1r\xC5\x91"));
 		// the same bytes read as Latin-1 give other letters, so the charset really is used
 		MainWindow other;
-		QVERIFY(other.OpenFile(path, nullptr, "Western European (ISO-8859-1)"));
+		QVERIFY(other.OpenFile(path, nullptr, "Western (ISO-8859-1)"));
 		QVERIFY(LineText(other.document(), 0) != LineText(w.document(), 0));
 		QString error;
 		QVERIFY(!other.OpenFile(path, &error, "Not A Charset"));
