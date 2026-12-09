@@ -9,6 +9,7 @@
 #include "subbl/page_renderer.h"
 #include "subbl/project.h"
 #include "subbl/attachments.h"
+#include <libaegisub/fs.h>
 #include "subbl/charset.h"
 #include "subbl/font_collect.h"
 #include "subbl/styles.h"
@@ -1031,10 +1032,10 @@ static void TestAttachments() {
 	CHECK(Attachments(d.Ass()).empty());
 
 	// attach a file, read it back and extract it again
-	auto dir = std::filesystem::temp_directory_path() / "subbl-attach-test";
+	const agi::fs::path dir((std::filesystem::temp_directory_path() / "subbl-attach-test").string());
 	std::filesystem::remove_all(dir);
 	std::filesystem::create_directories(dir);
-	const auto source = dir / "picture.bmp";
+	const agi::fs::path source((dir / "picture.bmp").string());
 	{
 		std::ofstream out(source, std::ios::binary);
 		out << "BM" << std::string(100, 'x');
@@ -1048,13 +1049,13 @@ static void TestAttachments() {
 	CHECK_EQ(d.UndoDescription(), std::string("attach graphics file"));
 	CHECK(d.ScriptText().find("[Graphics]") != std::string::npos);
 
-	const auto out_path = dir / "copy.bmp";
+	const agi::fs::path out_path((dir / "copy.bmp").string());
 	CHECK(ExtractAttachment(d.Ass(), 0, out_path));
 	CHECK(std::filesystem::file_size(out_path) == 102);
 	CHECK_EQ(AttachmentDestination(d.Ass(), 0, dir).filename().string(), std::string("picture.bmp"));
 
 	// fonts go in the other group
-	const auto font = dir / "face.ttf";
+	const agi::fs::path font((dir / "face.ttf").string());
 	{
 		std::ofstream out(font, std::ios::binary);
 		out << std::string(50, 'f');
