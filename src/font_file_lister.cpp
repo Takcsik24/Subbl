@@ -19,8 +19,7 @@
 #include "ass_dialogue.h"
 #include "ass_file.h"
 #include "ass_style.h"
-#include "compat.h"
-#include "format.h"
+#include <libaegisub/format.h>
 
 #include <libaegisub/format_flyweight.h>
 #include <libaegisub/format_path.h>
@@ -28,24 +27,35 @@
 #include <algorithm>
 #include <tuple>
 #include <unicode/uchar.h>
-#include <wx/intl.h>
+#include <libaegisub/util.h>
 
 namespace {
-wxString format_missing(wxString const& str) {
-	wxString printable;
-	wxString unprintable;
-	for (wxUniChar c : str) {
-		if (!u_isUWhiteSpace(c.GetValue()))
-			printable += c;
+std::string format_missing(std::string const& str) {
+	std::string printable;
+	std::string unprintable;
+	// the same as Aegisub's, over UTF-8 instead of wxUniChar
+	for (size_t i = 0; i < str.size();) {
+		const unsigned char lead = static_cast<unsigned char>(str[i]);
+		size_t len = lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 1;
+		len = std::min(len, str.size() - i);
+		const std::string character = str.substr(i, len);
+		i += len;
+
+		UChar32 c = lead;
+		if (len == 2) c = ((lead & 0x1F) << 6) | (str[i - 1] & 0x3F);
+		else if (len == 3) c = ((lead & 0x0F) << 12) | ((str[i - 2] & 0x3F) << 6) | (str[i - 1] & 0x3F);
+		else if (len == 4)
+			c = ((lead & 0x07) << 18) | ((str[i - 3] & 0x3F) << 12) | ((str[i - 2] & 0x3F) << 6) | (str[i - 1] & 0x3F);
+
+		if (!u_isUWhiteSpace(c))
+			printable += character;
 		else {
-			unprintable += fmt_wx("\n - U+%04X ", c.GetValue());
-			UErrorCode ec;
+			unprintable += agi::format("\n - U+%04X ", c);
+			UErrorCode ec = U_ZERO_ERROR;
 			char buf[1024];
-			auto len = u_charName(c.GetValue(), U_EXTENDED_CHAR_NAME, buf, sizeof buf, &ec);
-			if (len != 0 && U_SUCCESS(ec))
-				unprintable += to_wx(buf);
-			if (c.GetValue() == 0xA0)
-				unprintable += " (\\h)";
+			auto name_len = u_charName(c, U_EXTENDED_CHAR_NAME, buf, sizeof buf, &ec);
+			if (name_len != 0 && U_SUCCESS(ec)) unprintable += buf;
+			if (c == 0xA0) unprintable += " (\\h)";
 		}
 	}
 
@@ -64,7 +74,7 @@ void FontCollector::ProcessDialogueLine(const AssDialogue *line, int index) {
 
 	auto style_it = styles.find(line->Style);
 	if (style_it == end(styles)) {
-		status_callback(fmt_tl("Style '%s' does not exist\n", line->Style), 2);
+		status_callback(agi::format("Style '%s' does not exist\n", line->Style), 2);
 		++missing;
 		return;
 	}
@@ -154,13 +164,13 @@ void FontCollector::ProcessChunk(std::pair<StyleInfo, UsageData> const& style) {
 	if (style.second.chars.empty() && !style.second.drawing) return;
 
 	if (style.second.chars.empty() && style.second.drawing) {
-		status_callback(fmt_tl("Font '%s' is used in a drawing, but not in any text.\n", style.first.facename), 3);
+		status_callback(agi::format("Font '%s' is used in a drawing, but not in any text.\n", style.first.facename), 3);
 	}
 
 	auto res = lister.GetFontPaths(style.first.facename, style.first.bold, style.first.italic, style.second.chars);
 
 	if (res.paths.empty()) {
-		status_callback(fmt_tl("Could not find font '%s'\n", style.first.facename), 2);
+		status_callback(agi::format("Could not find font '%s'\n", style.first.facename), 2);
 		PrintUsage(style.second);
 		++missing;
 	}
@@ -168,21 +178,21 @@ void FontCollector::ProcessChunk(std::pair<StyleInfo, UsageData> const& style) {
 		for (auto& elem : res.paths) {
 			elem.make_preferred();
 			if (std::find(begin(results), end(results), elem) == end(results)) {
-				status_callback(fmt_tl("Found '%s' at '%s'\n", style.first.facename, elem), 0);
+				status_callback(agi::format("Found '%s' at '%s'\n", style.first.facename, elem), 0);
 				results.push_back(elem);
 			}
 		}
 
 		if (res.fake_bold)
-			status_callback(fmt_tl("'%s' does not have a bold variant.\n", style.first.facename), 3);
+			status_callback(agi::format("'%s' does not have a bold variant.\n", style.first.facename), 3);
 		if (res.fake_italic)
-			status_callback(fmt_tl("'%s' does not have an italic variant.\n", style.first.facename), 3);
+			status_callback(agi::format("'%s' does not have an italic variant.\n", style.first.facename), 3);
 
 		if (res.missing.size()) {
 			if (res.missing.size() > 50)
-				status_callback(fmt_tl("'%s' is missing %d glyphs used.\n", style.first.facename, res.missing.size()), 2);
+				status_callback(agi::format("'%s' is missing %d glyphs used.\n", style.first.facename, res.missing.size()), 2);
 			else if (res.missing.size() > 0)
-				status_callback(fmt_tl("'%s' is missing the following glyphs used: %s\n", style.first.facename, format_missing(res.missing)), 2);
+				status_callback(agi::format("'%s' is missing the following glyphs used: %s\n", style.first.facename, format_missing(res.missing)), 2);
 			PrintUsage(style.second);
 			++missing_glyphs;
 		}
@@ -192,17 +202,17 @@ void FontCollector::ProcessChunk(std::pair<StyleInfo, UsageData> const& style) {
 }
 
 void FontCollector::PrintUsage(UsageData const& data) {
-	wxString usage;
+	std::string usage;
 	if (data.styles.size()) {
-		usage = _("Used in styles:\n");
+		usage = "Used in styles:\n";
 		for (auto const& style : data.styles)
-			usage += fmt_wx("  - %s\n", style);
+			usage += agi::format("  - %s\n", style);
 	}
 
 	if (data.lines.size()) {
-		usage += _("Used on lines:");
+		usage += "Used on lines:";
 		for (int line : data.lines)
-			usage += fmt_wx(" %d", line);
+			usage += agi::format(" %d", line);
 		usage += "\n";
 	}
 	usage += "\n";
@@ -213,7 +223,7 @@ std::vector<agi::fs::path> FontCollector::GetFontPaths(const AssFile *file) {
 	missing = 0;
 	missing_glyphs = 0;
 
-	status_callback(_("Parsing file\n"), 0);
+	status_callback("Parsing file\n", 0);
 
 	for (auto const& style : file->Styles) {
 		StyleInfo &info = styles[style.name];
@@ -227,16 +237,16 @@ std::vector<agi::fs::path> FontCollector::GetFontPaths(const AssFile *file) {
 	for (auto const& diag : file->Events)
 		ProcessDialogueLine(&diag, ++index);
 
-	status_callback(_("Searching for font files\n"), 0);
+	status_callback("Searching for font files\n", 0);
 	for (auto const& style : used_styles) ProcessChunk(style);
-	status_callback(_("Done\n\n"), 0);
+	status_callback("Done\n\n", 0);
 
 	std::vector<agi::fs::path> paths;
 	paths.reserve(results.size());
 	paths.insert(paths.end(), results.begin(), results.end());
 
 	if (missing == 0)
-		status_callback(_("All fonts found.\n"), 1);
+		status_callback("All fonts found.\n", 1);
 	else
 		status_callback(fmt_plural(missing, "One font could not be found\n", "%d fonts could not be found.\n", missing), 2);
 	if (missing_glyphs != 0)

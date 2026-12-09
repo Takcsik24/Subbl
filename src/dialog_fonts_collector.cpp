@@ -95,7 +95,8 @@ void FontsCollectorThread(AssFile *subs, agi::fs::path const& destination, FcMod
 
 		std::vector<agi::fs::path> paths;
 		try {
-			paths = FontCollector(AppendText).GetFontPaths(subs);
+			paths = FontCollector([&](std::string text, int colour) { AppendText(to_wx(text), colour); })
+				.GetFontPaths(subs);
 		}
 		catch (agi::EnvironmentError const& err) {
 			AppendText(fmt_tl("* An error occurred when enumerating the used fonts: %s.\n", err.GetMessage()), 2);

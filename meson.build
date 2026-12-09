@@ -585,9 +585,11 @@ subbl_core_src = files(
     'src/subbl/ass_io.cpp',
     'src/subbl/bubble.cpp',
     'src/subbl/document.cpp',
+    'src/font_file_lister.cpp',
     'src/subbl/attachments.cpp',
     'src/subbl/charset.cpp',
     'src/subbl/export.cpp',
+    'src/subbl/font_collect.cpp',
     'src/subbl/line_ops.cpp',
     'src/subbl/styles.cpp',
     'src/subbl/json.cpp',
@@ -614,6 +616,14 @@ subbl_core_deps = [libass_dep, boost_dep, zlib_dep,
                    dependency('iconv', fallback: ['iconv', 'libiconv_dep']),
                    cc.find_library('m', required: false), cc.find_library('dl', required: false)]
 subbl_core_inc = [libaegisub_inc, version_inc, include_directories('src')]
+if host_machine.system() == 'windows'
+    subbl_core_src += files('src/font_file_lister_gdi.cpp')
+    subbl_core_deps += [cc.find_library('gdi32'), cc.find_library('dwrite')]
+elif conf.has('WITH_FONTCONFIG')
+    subbl_core_src += files('src/font_file_lister_fontconfig.cpp')
+    subbl_core_deps += dependency('fontconfig')
+endif
+
 subbl_core = static_library('subbl_core', subbl_core_src, version_h, aegisub_order_dep,
                             c_args: aegisub_defines,
                             cpp_args: aegisub_defines,
@@ -654,6 +664,7 @@ if qt6_dep.found()
         'src/subbl_qt/about_dialog.cpp',
         'src/subbl_qt/attachments_dialog.cpp',
         'src/subbl_qt/autosave_dialog.cpp',
+        'src/subbl_qt/fonts_collector_dialog.cpp',
         'src/subbl_qt/core_init.cpp',
         'src/subbl_qt/log_window.cpp',
         'src/subbl_qt/document_model.cpp',

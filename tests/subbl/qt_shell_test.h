@@ -5,6 +5,7 @@
 #include "../../src/subbl_qt/about_dialog.h"
 #include "../../src/subbl_qt/attachments_dialog.h"
 #include "../../src/subbl_qt/autosave_dialog.h"
+#include "../../src/subbl_qt/fonts_collector_dialog.h"
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
@@ -40,6 +41,8 @@
 #include <QFile>
 #include <QTreeWidget>
 #include <QFileInfo>
+#include <QRadioButton>
+#include <QTextEdit>
 #include <QLabel>
 #include <QTextCursor>
 #include <QListWidget>
@@ -2131,6 +2134,51 @@ private Q_SLOTS:
 		QVERIFY(!none.openButton()->isEnabled());
 		QVERIFY(none.ChosenFile().isEmpty());
 		subbl_qt::Autosave::SetDirectory(QString());
+	}
+
+	void fontsCollectorFollowsAegisub() {
+		QSettings().remove("fonts_collector");
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		subbl_qt::FontsCollectorDialog d(w.document(), QString());
+		QCOMPARE(d.windowTitle(), QString("Fonts Collector"));
+		// Aegisub's five actions; the script folder one needs a saved script
+		QCOMPARE(d.modeButton(0)->text(), QString("Check fonts for availability"));
+		QCOMPARE(d.modeButton(1)->text(), QString("Copy fonts to folder"));
+		QCOMPARE(d.modeButton(3)->text(), QString("Copy fonts to zipped archive"));
+		QVERIFY(!d.modeButton(2)->isEnabled());
+		// the destination is only used where it is needed
+		d.modeButton(0)->setChecked(true);
+		QVERIFY(!d.destinationEdit()->isEnabled());
+		d.modeButton(1)->setChecked(true);
+		QVERIFY(d.destinationEdit()->isEnabled());
+		QVERIFY(d.destinationLabel()->text().contains("folder"));
+		d.modeButton(3)->setChecked(true);
+		QVERIFY(d.destinationLabel()->text().contains("zip"));
+		// Browse asks for a folder for the folder actions and for a file name for the archive
+		QVector<bool> asked;
+		d.pick_destination = [&](bool folder) { asked << folder; return QString(); };
+		d.browseButton()->click();
+		d.modeButton(1)->setChecked(true);
+		d.browseButton()->click();
+		QCOMPARE(asked, QVector<bool>({false, true}));
+		// an empty destination is refused
+		QStringList warnings;
+		d.warn = [&](QString const &text) { warnings << text; };
+		d.destinationEdit()->clear();
+		d.startButton()->click();
+		QCOMPARE(warnings.size(), 1);
+		QVERIFY(warnings[0].contains("destination"));
+
+		// checking only: the log says which fonts the script uses
+		d.modeButton(0)->setChecked(true);
+		const QString log = d.Run();
+		QVERIFY2(log.contains("Parsing file"), qPrintable(log));
+		QVERIFY(log.contains("Searching for font files"));
+		QVERIFY2(log.contains("Arial"), qPrintable(log));   // the style of the test script
+		QCOMPARE(QSettings().value("fonts_collector/action").toInt(), 0);
+		QVERIFY(d.startButton()->isEnabled());
 	}
 
 	void scriptPropertiesDialog() {

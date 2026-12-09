@@ -16,12 +16,14 @@
 
 #include "font_file_lister.h"
 
+#include <libaegisub/format.h>
+
 #include <libaegisub/charset_conv_win.h>
 #include <libaegisub/log.h>
 
 #include <boost/algorithm/string/case_conv.hpp>
 #include <fontconfig/fontconfig.h>
-#include <wx/intl.h>
+
 
 namespace {
 bool pattern_matches(FcPattern *pat, const char *field, std::string const& name) {
@@ -52,7 +54,7 @@ void find_font(FcFontSet *src, FcFontSet *dst, std::string const& family) {
 FontConfigFontFileLister::FontConfigFontFileLister(FontCollectorStatusCallback &cb)
 : config(FcInitLoadConfig(), FcConfigDestroy)
 {
-	cb(_("Updating font cache\n"), 0);
+	cb("Updating font cache\n", 0);
 	FcConfigBuildFonts(config);
 }
 

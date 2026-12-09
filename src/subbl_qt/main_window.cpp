@@ -8,6 +8,7 @@
 #include "attachments_dialog.h"
 #include "autosave_dialog.h"
 #include "export_dialog.h"
+#include "fonts_collector_dialog.h"
 #include "log_window.h"
 #include "i18n.h"
 #include "options_dialog.h"
@@ -585,6 +586,9 @@ void MainWindow::WireActions() {
 	on("subtitle/attachment", [this] { AttachmentsDialog(doc_, this).exec(); });
 	on("subtitle/open/charset", [this] { OpenWithCharset(); });
 	on("subtitle/open/autosave", [this] { OpenAutosaved(); });
+	on("tool/font_collector", [this] {
+		FontsCollectorDialog(doc_, path_.isEmpty() ? QString() : QFileInfo(path_).absolutePath(), this).exec();
+	});
 	on("tool/translation_assistant", [this] { TranslationAssistant(); });
 	on("screen/detach", [this] { DetachScreen(!detached_); });
 	on("app/about", [this] { AboutDialog(this).exec(); });

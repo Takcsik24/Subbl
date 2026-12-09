@@ -10,6 +10,7 @@
 #include "subbl/project.h"
 #include "subbl/attachments.h"
 #include "subbl/charset.h"
+#include "subbl/font_collect.h"
 #include "subbl/styles.h"
 #include "subbl/txt_export.h"
 #include "subbl/zip.h"
@@ -1090,6 +1091,22 @@ static void TestCharset() {
 	CHECK(!err.empty());
 }
 
+static void TestFontCollect() {
+	using namespace subbl;
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n", err));
+	std::string log;
+	auto result = CollectFonts(d.Ass(), FontCollectMode::CheckOnly, {},
+	                           [&](std::string const& text, int) { log += text; });
+	// the font of the Default style is looked for, whether or not this machine has it
+	CHECK(log.find("Parsing file") != std::string::npos);
+	CHECK(log.find("Searching for font files") != std::string::npos);
+	CHECK(log.find("Arial") != std::string::npos);
+	(void)result;
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -1102,6 +1119,7 @@ int main() {
 	TestStyles();
 	TestAttachments();
 	TestCharset();
+	TestFontCollect();
 	TestAssIo();
 	TestDocument();
 	TestUndoSelection();
