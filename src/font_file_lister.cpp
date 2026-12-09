@@ -248,12 +248,12 @@ std::vector<agi::fs::path> FontCollector::GetFontPaths(const AssFile *file) {
 	if (missing == 0)
 		status_callback("All fonts found.\n", 1);
 	else
-		status_callback(fmt_plural(missing, "One font could not be found\n", "%d fonts could not be found.\n", missing), 2);
+		status_callback(missing == 1 ? std::string("One font could not be found\n")
+		                             : agi::format("%d fonts could not be found.\n", missing), 2);
 	if (missing_glyphs != 0)
-		status_callback(fmt_plural(missing_glyphs,
-			"One font was found, but was missing glyphs used in the script.\n",
-			"%d fonts were found, but were missing glyphs used in the script.\n",
-			missing_glyphs), 2);
+		status_callback(missing_glyphs == 1
+			? std::string("One font was found, but was missing glyphs used in the script.\n")
+			: agi::format("%d fonts were found, but were missing glyphs used in the script.\n", missing_glyphs), 2);
 
 	return paths;
 }
