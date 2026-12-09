@@ -114,7 +114,7 @@ QMenu *EditBox::BuildContextMenu(QPoint const &pos) {
 			}
 			else {
 				auto *sub = new QMenu(T("Spell checker suggestions for \"%1\"").arg(word), menu);
-				sub->setObjectName("spell/suggestions");
+				sub->menuAction()->setObjectName("spell/suggestions");
 				for (QString const &suggestion : suggestions) {
 					QAction *action = sub->addAction(suggestion);
 					connect(action, &QAction::triggered, menu,
@@ -151,7 +151,7 @@ QMenu *EditBox::BuildContextMenu(QPoint const &pos) {
 	QStringList languages = spell::Languages();
 	if (!languages.isEmpty()) {
 		auto *sub = new QMenu(T("Spell checker language"), menu);
-		sub->setObjectName("spell/language");
+		sub->menuAction()->setObjectName("spell/language");
 		auto *group = new QActionGroup(sub);
 		const QString current = spell::Language();
 		QAction *disable = sub->addAction(T("Disable"));
