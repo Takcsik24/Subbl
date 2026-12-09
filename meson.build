@@ -718,11 +718,14 @@ if qt6_dep.found()
                link_args: subbl_qt_link_args,
                build_by_default: false, gui_app: true)
     qt6 = import('qt6')
-    subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'])
     subbl_qt_test_args = aegisub_defines
+    subbl_qt_test_moc_args = []
     if conf.has('WITH_HUNSPELL')
         subbl_qt_test_args += '-DSUBBL_HUNSPELL'
+        subbl_qt_test_moc_args += '-DSUBBL_HUNSPELL'   # moc must see it too, or the test is not a slot
     endif
+    subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'],
+                                       moc_extra_arguments: subbl_qt_test_moc_args)
     executable('subbl-qt-test', files('tests/subbl/qt_shell_test.cpp'), subbl_qt_test_moc,
                cpp_args: subbl_qt_test_args,
                link_with: [subbl_qt_lib, subbl_core, libaegisub],
