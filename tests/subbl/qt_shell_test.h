@@ -99,7 +99,8 @@ private Q_SLOTS:
 		for (QAction *a : w.mainToolBar()->actions()) names << a->objectName();
 		QCOMPARE(names, (QStringList{
 			"subtitle/new", "subtitle/open", "subtitle/save", "screen/zoom/in", "screen/zoom/out",
-			"tool/style/manager", "subtitle/properties", "tool/font_collector", "am/manager",
+			"tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector",
+			"am/manager",
 			"tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck",
 			"app/options", "grid/tags/cycle"}));
 	}
