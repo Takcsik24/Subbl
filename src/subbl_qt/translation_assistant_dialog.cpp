@@ -64,17 +64,24 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 		keys->addWidget(new QLabel(T(kKeys[i][0]), keys_box), i, 0);
 		keys->addWidget(new QLabel(T(kKeys[i][1]), keys_box), i, 1);
 	}
-	// Aegisub seeks the video to the line; Subbl shows the page the line is on
-	follow_ = new QCheckBox(T("&Go to the page of the line"), keys_box);
-	follow_->setObjectName("followLine");
-	follow_->setChecked(QSettings().value("translation_assistant/follow", true).toBool());
-	connect(follow_, &QCheckBox::toggled, this, [this](bool on) {
-		QSettings().setValue("translation_assistant/follow", on);
+	// Aegisub's "Enable preview" seeks the video to the line; Subbl shows the page the line is on
+	preview_ = new QCheckBox(T("Enable &preview"), keys_box);
+	preview_->setObjectName("enablePreview");
+	preview_->setChecked(QSettings().value("translation_assistant/preview", true).toBool());
+	connect(preview_, &QCheckBox::toggled, this, [this](bool on) {
+		QSettings().setValue("translation_assistant/preview", on);
 		if (on && on_show_line) on_show_line(row_);
+	});
+	go_ = new QPushButton(T("&Go to the page of the line"), keys_box);
+	go_->setObjectName("goToPage");
+	go_->setAutoDefault(false);
+	connect(go_, &QPushButton::clicked, this, [this] {
+		if (on_show_line) on_show_line(row_);
 	});
 	auto *keys_lay = new QVBoxLayout(keys_box);
 	keys_lay->addLayout(keys);
-	keys_lay->addWidget(follow_);
+	keys_lay->addWidget(preview_);
+	keys_lay->addWidget(go_);
 	keys_lay->addStretch(1);
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
@@ -188,7 +195,7 @@ void TranslationAssistantDialog::UpdateDisplay() {
 		cursor.insertText(QString::fromStdString(blocks_[i]->GetText()), i == block_ ? current : plain);
 	translation_->clear();
 	translation_->setFocus();
-	if (follow_->isChecked() && on_show_line) on_show_line(row_);
+	if (preview_->isChecked() && on_show_line) on_show_line(row_);
 }
 
 void TranslationAssistantDialog::Commit(bool next) {

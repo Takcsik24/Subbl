@@ -1933,6 +1933,14 @@ private Q_SLOTS:
 		QCOMPARE(t->original()->toPlainText(), QString("one{\\b1}two"));
 		QCOMPARE(t->BlockText(), QString("one"));
 		QCOMPARE(t->lineNumber()->text(), QString("Current line: 1/1"));
+		// Aegisub's "Enable preview" checkbox, and a button that goes to the page now
+		QCOMPARE(t->previewBox()->text(), QString("Enable &preview"));
+		QVERIFY(t->previewBox()->isChecked());
+		QVERIFY(t->goButton() != nullptr);
+		int went = 0;
+		t->on_show_line = [&](int) { ++went; };
+		t->goButton()->click();
+		QCOMPARE(went, 1);
 		// the text uses the colours of the theme, with the block being translated marked
 		auto colour_at = [&](int position) {
 			QTextCursor c(t->original()->document());

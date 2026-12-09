@@ -13,6 +13,7 @@ class QCheckBox;
 class QKeyEvent;
 class QLabel;
 class QPlainTextEdit;
+class QPushButton;
 
 namespace subbl { class Document; }
 
@@ -29,7 +30,10 @@ public:
 	QPlainTextEdit *original() const { return original_; }
 	QPlainTextEdit *translation() const { return translation_; }
 	QLabel *lineNumber() const { return line_number_; }
-	QCheckBox *followBox() const { return follow_; }
+	/// Aegisub's "Enable preview": go to the line on the screen while walking the blocks.
+	QCheckBox *previewBox() const { return preview_; }
+	/// Go to the page of the line now.
+	QPushButton *goButton() const { return go_; }
 	/// The text of the block being translated.
 	QString BlockText() const;
 
@@ -64,7 +68,8 @@ private:
 	std::vector<std::unique_ptr<AssDialogueBlock>> blocks_;
 	QPlainTextEdit *original_ = nullptr, *translation_ = nullptr;
 	QLabel *line_number_ = nullptr;
-	QCheckBox *follow_ = nullptr;
+	QCheckBox *preview_ = nullptr;
+	QPushButton *go_ = nullptr;
 };
 
 }
