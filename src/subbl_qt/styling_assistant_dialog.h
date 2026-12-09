@@ -4,6 +4,7 @@
 #include <functional>
 
 class QCheckBox;
+class QKeyEvent;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
@@ -33,8 +34,10 @@ public:
 
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+	bool HandleKey(QKeyEvent *event);   ///< true when the key was used
 	void ActiveLineChanged();
 	void RefreshStyles();
 	void CompleteName();

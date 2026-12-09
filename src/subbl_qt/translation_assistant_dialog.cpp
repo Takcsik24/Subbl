@@ -58,7 +58,7 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 	auto *keys_box = new QGroupBox(T("Keys"), this);
 	auto *keys = new QGridLayout;
 	static const char *const kKeys[][2] = {{"Accept changes", "Enter"}, {"Preview changes", "F8"},
-	                                       {"Previous line", "Page Up"}, {"Next line", "Page Down"},
+	                                       {"Previous line", "Up"}, {"Next line", "Down"},
 	                                       {"Insert original", "Insert"}, {"New line in the translation", "Shift+Enter"}};
 	for (int i = 0; i < 6; ++i) {
 		keys->addWidget(new QLabel(T(kKeys[i][0]), keys_box), i, 0);
@@ -88,6 +88,9 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 	main->addWidget(buttons);
 
 	on_message = [this](QString const &text) { QMessageBox::information(this, T("Translation Assistant"), text); };
+
+	// the text boxes would swallow Enter and the arrows, so the keys are taken before they get there
+	for (QWidget *child : findChildren<QWidget *>()) child->installEventFilter(this);
 
 	row_ = std::max(0, doc_.ActiveRow());
 	if (AssDialogue *line = doc_.Line(row_)) blocks_ = line->ParseTags();
@@ -177,7 +180,10 @@ void TranslationAssistantDialog::UpdateDisplay() {
 	original_->clear();
 	QTextCursor cursor(original_->document());
 	QTextCharFormat plain, current;
-	current.setForeground(QColor(10, 60, 200));   // Aegisub marks the block being translated in blue
+	plain.setForeground(palette().color(QPalette::Text));
+	// Aegisub marks the block being translated in blue; on a dark theme that blue is too dark to read
+	const bool dark = palette().color(QPalette::Base).lightness() < 128;
+	current.setForeground(dark ? QColor(120, 175, 255) : QColor(10, 60, 200));
 	for (size_t i = 0; i < blocks_.size(); ++i)
 		cursor.insertText(QString::fromStdString(blocks_[i]->GetText()), i == block_ ? current : plain);
 	translation_->clear();
@@ -215,30 +221,40 @@ void TranslationAssistantDialog::Finish(QString const &message) {
 	accept();
 }
 
-void TranslationAssistantDialog::keyPressEvent(QKeyEvent *event) {
-	// the keys of Aegisub's "Translation Assistant" context; Shift+Enter makes a new line in the translation
+bool TranslationAssistantDialog::HandleKey(QKeyEvent *event) {
+	// Aegisub's "Translation Assistant" keys, with the arrows in place of Page Up and Page Down;
+	// Shift+Enter makes a new line in the translation
 	switch (event->key()) {
 	case Qt::Key_Return:
 	case Qt::Key_Enter:
-		if (event->modifiers() & Qt::ShiftModifier) break;
+		if (event->modifiers() & Qt::ShiftModifier) return false;
 		Commit(true);
-		return;
+		return true;
 	case Qt::Key_F8:
 		Commit(false);
-		return;
-	case Qt::Key_PageUp:
+		return true;
+	case Qt::Key_Up:
 		PrevBlock();
-		return;
-	case Qt::Key_PageDown:
+		return true;
+	case Qt::Key_Down:
 		NextBlock();
-		return;
+		return true;
 	case Qt::Key_Insert:
+		if (event->modifiers() != Qt::NoModifier) return false;
 		InsertOriginal();
-		return;
+		return true;
 	default:
-		break;
+		return false;
 	}
-	QDialog::keyPressEvent(event);
+}
+
+bool TranslationAssistantDialog::eventFilter(QObject *watched, QEvent *event) {
+	if (event->type() == QEvent::KeyPress && HandleKey(static_cast<QKeyEvent *>(event))) return true;
+	return QDialog::eventFilter(watched, event);
+}
+
+void TranslationAssistantDialog::keyPressEvent(QKeyEvent *event) {
+	if (!HandleKey(event)) QDialog::keyPressEvent(event);
 }
 
 }

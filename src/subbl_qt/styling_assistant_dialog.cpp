@@ -54,7 +54,7 @@ StylingAssistantDialog::StylingAssistantDialog(subbl::Document &doc, QWidget *pa
 	auto *keys_box = new QGroupBox(T("Keys"), this);
 	auto *keys = new QGridLayout;
 	static const char *const kKeys[][2] = {{"Accept changes", "Enter"}, {"Preview changes", "F8"},
-	                                       {"Previous line", "Page Up"}, {"Next line", "Page Down"},
+	                                       {"Previous line", "Up"}, {"Next line", "Down"},
 	                                       {"Click on list", "Select style"}};
 	for (int i = 0; i < 5; ++i) {
 		keys->addWidget(new QLabel(T(kKeys[i][0]), keys_box), i, 0);
@@ -99,6 +99,9 @@ StylingAssistantDialog::StylingAssistantDialog(subbl::Document &doc, QWidget *pa
 		QSettings().setValue("styling_assistant/follow", on);
 		if (on && on_show_line) on_show_line(doc_.ActiveRow());
 	});
+
+	// the name box and the list would swallow Enter and the arrows, so the keys are taken first
+	for (QWidget *child : findChildren<QWidget *>()) child->installEventFilter(this);
 
 	subscription_ = doc_.Subscribe([this](subbl::DocumentChange const &change) {
 		using K = subbl::DocumentChange::Kind;
@@ -157,7 +160,8 @@ void StylingAssistantDialog::CompleteName() {
 			return;
 		}
 	}
-	palette.setColor(QPalette::Base, QColor(255, 108, 108));
+	const bool dark = palette.color(QPalette::Base).lightness() < 128;
+	palette.setColor(QPalette::Base, dark ? QColor(130, 40, 40) : QColor(255, 108, 108));
 	style_name_->setPalette(palette);
 }
 
@@ -179,26 +183,34 @@ void StylingAssistantDialog::GoToLine(int delta) {
 	doc_.SetSelection({row}, row);
 }
 
-void StylingAssistantDialog::keyPressEvent(QKeyEvent *event) {
-	// the keys of Aegisub's "Styling Assistant" context
+bool StylingAssistantDialog::HandleKey(QKeyEvent *event) {
+	// Aegisub's "Styling Assistant" keys, with the arrows in place of Page Up and Page Down
 	switch (event->key()) {
 	case Qt::Key_Return:
 	case Qt::Key_Enter:
 		Commit(true);
-		return;
+		return true;
 	case Qt::Key_F8:
 		Commit(false);
-		return;
-	case Qt::Key_PageUp:
+		return true;
+	case Qt::Key_Up:
 		GoToLine(-1);
-		return;
-	case Qt::Key_PageDown:
+		return true;
+	case Qt::Key_Down:
 		GoToLine(1);
-		return;
+		return true;
 	default:
-		break;
+		return false;
 	}
-	QDialog::keyPressEvent(event);
+}
+
+bool StylingAssistantDialog::eventFilter(QObject *watched, QEvent *event) {
+	if (event->type() == QEvent::KeyPress && HandleKey(static_cast<QKeyEvent *>(event))) return true;
+	return QDialog::eventFilter(watched, event);
+}
+
+void StylingAssistantDialog::keyPressEvent(QKeyEvent *event) {
+	if (!HandleKey(event)) QDialog::keyPressEvent(event);
 }
 
 }

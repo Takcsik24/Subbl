@@ -10,6 +10,7 @@
 class AssDialogue;
 class AssDialogueBlock;
 class QCheckBox;
+class QKeyEvent;
 class QLabel;
 class QPlainTextEdit;
 
@@ -45,8 +46,10 @@ public:
 
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+	bool HandleKey(QKeyEvent *event);   ///< true when the key was used
 	void LineChanged();
 	void UpdateDisplay();
 	bool BadBlock(size_t index) const;

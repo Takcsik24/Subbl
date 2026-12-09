@@ -1902,10 +1902,10 @@ private Q_SLOTS:
 		a->styleEdit()->setText("Nothing");
 		QTest::keyClick(a, Qt::Key_F8);
 		QVERIFY(QString::fromStdString(doc.ScriptText()).contains(",Shout,,0,0,0,,Hello"));
-		// Page Up and Page Down step through the lines
-		QTest::keyClick(a, Qt::Key_PageDown);
+		// the arrows step through the lines
+		QTest::keyClick(a, Qt::Key_Down);
 		QCOMPARE(doc.ActiveRow(), 1);
-		QTest::keyClick(a, Qt::Key_PageUp);
+		QTest::keyClick(a, Qt::Key_Up);
 		QCOMPARE(doc.ActiveRow(), 0);
 		// clicking a style applies it, double-clicking also steps on
 		Q_EMIT a->styleList()->itemClicked(a->styleList()->item(0));
@@ -1932,6 +1932,15 @@ private Q_SLOTS:
 		QCOMPARE(t->original()->toPlainText(), QString("one{\\b1}two"));
 		QCOMPARE(t->BlockText(), QString("one"));
 		QCOMPARE(t->lineNumber()->text(), QString("Current line: 1/1"));
+		// the text uses the colours of the theme, with the block being translated marked
+		auto colour_at = [&](int position) {
+			QTextCursor c(t->original()->document());
+			c.setPosition(position + 1);
+			return c.charFormat().foreground().color();
+		};
+		const QColor text_colour = t->original()->palette().color(QPalette::Text);
+		QVERIFY(colour_at(0) != text_colour);   // "one" is the block being translated, so it is marked
+		QCOMPARE(colour_at(5), text_colour);    // the tag block keeps the normal text colour
 
 		// Insert puts the original in the box
 		QTest::keyClick(t, Qt::Key_Insert);
@@ -1958,13 +1967,13 @@ private Q_SLOTS:
 		t->translation()->setPlainText("x");
 		QTest::keyClick(t->translation(), Qt::Key_Return, Qt::ShiftModifier);
 		QCOMPARE(LineText(doc, 0), before);
-		// Page Up goes back to the first block
-		QTest::keyClick(t, Qt::Key_PageUp);
+		// the up arrow goes back to the first block
+		QTest::keyClick(t, Qt::Key_Up);
 		QCOMPARE(t->BlockText(), QString("ketto"));
 		// at the end it says there is no more to translate
 		QStringList said;
 		t->on_message = [&](QString const &m) { said << m; };
-		QTest::keyClick(t, Qt::Key_PageDown);
+		QTest::keyClick(t, Qt::Key_Down);
 		t->translation()->setPlainText("last");
 		QTest::keyClick(t, Qt::Key_Return);
 		QCOMPARE(said.size(), 1);
