@@ -32,21 +32,21 @@ StylingAssistantDialog::StylingAssistantDialog(subbl::Document &doc, QWidget *pa
 	current_line_ = new QPlainTextEdit(line_box);
 	current_line_->setObjectName("currentLine");
 	current_line_->setReadOnly(true);
-	current_line_->setMinimumSize(300, 60);
+	current_line_->setMinimumSize(140, 40);
 	auto *line_lay = new QVBoxLayout(line_box);
 	line_lay->addWidget(current_line_);
 
 	auto *styles_box = new QGroupBox(T("Styles available"), this);
 	style_list_ = new QListWidget(styles_box);
 	style_list_->setObjectName("stylesAvailable");
-	style_list_->setMinimumSize(150, 180);
+	style_list_->setMinimumSize(110, 70);
 	auto *styles_lay = new QVBoxLayout(styles_box);
 	styles_lay->addWidget(style_list_);
 
 	auto *set_box = new QGroupBox(T("Set style"), this);
 	style_name_ = new QLineEdit(set_box);
 	style_name_->setObjectName("setStyle");
-	style_name_->setMinimumWidth(180);
+	style_name_->setMinimumWidth(120);
 	auto *set_lay = new QVBoxLayout(set_box);
 	set_lay->addWidget(style_name_);
 
@@ -83,6 +83,9 @@ StylingAssistantDialog::StylingAssistantDialog(subbl::Document &doc, QWidget *pa
 	main->addWidget(line_box);
 	main->addLayout(bottom, 1);
 	main->addWidget(buttons);
+
+	// Aegisub's size, but the window can be pulled smaller than this
+	resize(500, 400);
 
 	connect(style_name_, &QLineEdit::textEdited, this, [this](QString const &) { CompleteName(); });
 	connect(style_list_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {

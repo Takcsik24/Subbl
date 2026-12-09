@@ -1871,6 +1871,9 @@ private Q_SLOTS:
 		QVERIFY(a != nullptr);
 		QVERIFY(!a->isModal());
 		QCOMPARE(a->windowTitle(), QString("Styling Assistant"));
+		// the window can be pulled small
+		QVERIFY2(a->minimumSizeHint().height() <= 420, qPrintable(QString::number(a->minimumSizeHint().height())));
+		QVERIFY(a->minimumSizeHint().width() <= 460);
 		QCOMPARE(w.StylingAssistant(), static_cast<QDialog *>(a));   // the open one is raised
 
 		// it shows the active line, its style and the styles of the script
@@ -1928,6 +1931,8 @@ private Q_SLOTS:
 		QVERIFY(t != nullptr);
 		QVERIFY(t->HasWork());
 		QCOMPARE(t->windowTitle(), QString("Translation Assistant"));
+		QVERIFY2(t->minimumSizeHint().height() <= 460, qPrintable(QString::number(t->minimumSizeHint().height())));
+		QVERIFY(t->minimumSizeHint().width() <= 400);
 		QVERIFY(!t->isModal());
 		// the whole line is shown, the first text block is the one being translated
 		QCOMPARE(t->original()->toPlainText(), QString("one{\\b1}two"));

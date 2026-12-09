@@ -43,7 +43,7 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 	original_ = new QPlainTextEdit(original_box);
 	original_->setObjectName("originalText");
 	original_->setReadOnly(true);
-	original_->setMinimumSize(320, 80);
+	original_->setMinimumSize(150, 40);
 	auto *original_lay = new QVBoxLayout(original_box);
 	original_lay->addWidget(line_number_);
 	original_lay->addWidget(original_, 1);
@@ -51,7 +51,7 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 	auto *translation_box = new QGroupBox(T("Translation"), this);
 	translation_ = new QPlainTextEdit(translation_box);
 	translation_->setObjectName("translationText");
-	translation_->setMinimumSize(320, 80);
+	translation_->setMinimumSize(150, 40);
 	auto *translation_lay = new QVBoxLayout(translation_box);
 	translation_lay->addWidget(translation_);
 
@@ -93,6 +93,9 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 	main->addWidget(translation_box, 1);
 	main->addWidget(keys_box);
 	main->addWidget(buttons);
+
+	// Aegisub's size, but the window can be pulled smaller than this
+	resize(380, 480);
 
 	on_message = [this](QString const &text) { QMessageBox::information(this, T("Translation Assistant"), text); };
 
