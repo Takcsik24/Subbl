@@ -8,6 +8,7 @@
 #include "../../src/subbl_qt/fonts_collector_dialog.h"
 #ifdef SUBBL_HUNSPELL
 #include "../../src/subbl_qt/spellcheck_dialog.h"
+#include "../../src/subbl_qt/custom_words_dialog.h"
 #include "../../src/subbl_qt/dictionary_dialog.h"
 #include "../../src/subbl_qt/spellcheck_service.h"
 #endif
@@ -2319,6 +2320,64 @@ private Q_SLOTS:
 #endif
 
 #ifdef SUBBL_HUNSPELL
+	void customWordsDialog() {
+		QSettings().remove("spellcheck");
+		QTemporaryDir dicts;
+		auto write = [&](QString const &name, QString const &text) {
+			QFile f(dicts.filePath(name));
+			f.open(QIODevice::WriteOnly);
+			f.write(text.toUtf8());
+		};
+		write("en_US.aff", "SET UTF-8\n");
+		write("en_US.dic", "1\nhello\n");
+		subbl_qt::spell::SetFolder(dicts.path());
+		subbl_qt::spell::Reload();
+
+		// nothing added yet
+		{
+			subbl_qt::CustomWordsDialog d;
+			QCOMPARE(d.windowTitle(), QString("Words you added"));
+			QCOMPARE(d.list()->count(), 0);
+			QVERIFY(!d.removeButton()->isEnabled());
+			QVERIFY(!d.removeAllButton()->isEnabled());
+		}
+		auto *checker = subbl_qt::spell::Checker();
+		QVERIFY(checker != nullptr);
+		checker->AddWord("zzqq");
+		checker->AddWord("mmff");
+		checker->AddWord("bubble");
+		{
+			subbl_qt::CustomWordsDialog d;
+			QCOMPARE(d.list()->count(), 3);
+			QCOMPARE(d.list()->item(0)->text(), QString("bubble"));   // sorted
+			QVERIFY(d.removeAllButton()->isEnabled());
+			// taking one out leaves the others
+			d.list()->item(0)->setSelected(true);
+			QVERIFY(d.removeButton()->isEnabled());
+			d.removeButton()->click();
+			QCOMPARE(d.list()->count(), 2);
+			QVERIFY(!subbl_qt::spell::Checker()->CheckWord("bubble") ||
+			        subbl_qt::spell::Checker()->CanRemoveWord("bubble") == false);
+			// asking is refused: nothing happens
+			d.confirm = [](QString const &) { return false; };
+			d.removeAllButton()->click();
+			QCOMPARE(d.list()->count(), 2);
+			// and accepted: all of them go
+			d.confirm = [](QString const &text) { return text.contains("2"); };
+			d.removeAllButton()->click();
+			QCOMPARE(d.list()->count(), 0);
+			QVERIFY(!d.removeAllButton()->isEnabled());
+		}
+		// the file on disk holds no words any more
+		{
+			subbl_qt::spell::Reload();
+			subbl_qt::CustomWordsDialog again;
+			QCOMPARE(again.list()->count(), 0);
+		}
+		subbl_qt::spell::SetFolder(QString());
+		QSettings().remove("spellcheck");
+	}
+
 	void dictionaryDownloadDialog() {
 		QSettings().remove("spellcheck");
 		QTemporaryDir dicts;

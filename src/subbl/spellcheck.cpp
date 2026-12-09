@@ -130,6 +130,20 @@ void SpellChecker::RemoveWord(std::string const& word) {
 	}
 }
 
+std::vector<std::string> SpellChecker::CustomWords() const {
+	return std::vector<std::string>(custom_words_.begin(), custom_words_.end());
+}
+
+void SpellChecker::ClearCustomWords() {
+	if (custom_words_.empty()) return;
+	for (auto const& word : custom_words_) {
+		try { hunspell_->remove(conv_->Convert(word)); }
+		catch (agi::charset::ConvError const&) { }
+	}
+	custom_words_.clear();
+	WriteUserDictionary();
+}
+
 void SpellChecker::ReadUserDictionary() {
 	custom_words_.clear();
 	try {

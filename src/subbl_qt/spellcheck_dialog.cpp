@@ -1,6 +1,7 @@
 #include "spellcheck_dialog.h"
 
 #include "i18n.h"
+#include "custom_words_dialog.h"
 #include "dictionary_dialog.h"
 #include "spellcheck_service.h"
 #include "subbl/document.h"
@@ -97,6 +98,10 @@ SpellcheckDialog::SpellcheckDialog(subbl::Document &doc, QWidget *parent) : QDia
 	actions->addWidget(Add("remove", T("Remove fro&m dictionary"), [this] {
 		if (checker_) checker_->RemoveWord(replace_->text().toStdString());
 		SetWord(word_->text().toStdString());
+	}));
+	actions->addWidget(Add("customWords", T("&Words you added..."), [this] {
+		CustomWordsDialog dialog(this);
+		dialog.exec();
 	}));
 	actions->addWidget(Add("dictionaries", T("&Dictionaries..."), [this] {
 		DictionaryDialog dialog(this);

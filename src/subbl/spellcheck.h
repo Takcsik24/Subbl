@@ -33,6 +33,10 @@ public:
 	void AddWord(std::string const& word);
 	void RemoveWord(std::string const& word);
 	std::string const& Language() const { return language_; }
+	/// The words the person has added to this language's dictionary, sorted.
+	std::vector<std::string> CustomWords() const;
+	/// Take all of them out at once.
+	void ClearCustomWords();
 
 private:
 	SpellChecker() = default;
