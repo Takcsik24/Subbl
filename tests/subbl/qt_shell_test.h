@@ -2385,9 +2385,10 @@ private Q_SLOTS:
 		{
 			QFile f(dicts.filePath("catalog.json"));
 			f.open(QIODevice::WriteOnly);
-			f.write(R"({"raw":"https://example.invalid/","dictionaries":[
-				{"code":"en_US","aff":"en/en_US.aff","dic":"en/en_US.dic"},
-				{"code":"hu_HU","aff":"hu_HU/hu_HU.aff","dic":"hu_HU/hu_HU.dic"}]})");
+			// (a plain string: moc does not parse raw string literals)
+			f.write("{\"raw\":\"https://example.invalid/\",\"dictionaries\":["
+			        "{\"code\":\"en_US\",\"aff\":\"en/en_US.aff\",\"dic\":\"en/en_US.dic\"},"
+			        "{\"code\":\"hu_HU\",\"aff\":\"hu_HU/hu_HU.aff\",\"dic\":\"hu_HU/hu_HU.dic\"}]}");
 		}
 		// en_US is already there, hu_HU is not
 		auto write = [&](QString const &name, QString const &text) {
