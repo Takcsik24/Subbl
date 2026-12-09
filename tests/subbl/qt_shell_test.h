@@ -6,6 +6,9 @@
 #include "../../src/subbl_qt/attachments_dialog.h"
 #include "../../src/subbl_qt/autosave_dialog.h"
 #include "../../src/subbl_qt/fonts_collector_dialog.h"
+#ifdef SUBBL_HUNSPELL
+#include "../../src/subbl_qt/spellcheck_dialog.h"
+#endif
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
@@ -2191,6 +2194,125 @@ private Q_SLOTS:
 		QCOMPARE(QSettings().value("fonts_collector/action").toInt(), 0);
 		QVERIFY(d.startButton()->isEnabled());
 	}
+
+#ifdef SUBBL_HUNSPELL
+	void spellCheckerFollowsAegisub() {
+		QSettings().remove("spellcheck");
+		QTemporaryDir dicts;
+		// a tiny dictionary of our own, so the test does not need one installed
+		auto write = [&](QString const &name, QString const &text) {
+			QFile f(dicts.filePath(name));
+			f.open(QIODevice::WriteOnly);
+			f.write(text.toUtf8());
+		};
+		write("en_US.aff", "SET UTF-8\n");
+		write("en_US.dic", "3\nhello\nworld\nbubble\n");
+		subbl_qt::SpellcheckDialog::SetDictionaryFolder(dicts.path());
+
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "helo {\\b1}wrold")));
+		subbl::Document &doc = w.document();
+		doc.SetSelection({0}, 0);
+
+		subbl_qt::SpellcheckDialog d(doc);
+		QCOMPARE(d.windowTitle(), QString("Spell Checker"));
+		QVERIFY(d.HasDictionary());
+		QCOMPARE(d.languageBox()->count(), 1);
+		QVERIFY(d.skipCommentsBox()->isChecked());
+		QVERIFY(d.skipUppercaseBox()->isChecked());
+		QStringList said;
+		d.on_finished = [&](QString const &text) { said << text; };
+
+		// the first misspelled word, with suggestions from the dictionary
+		QVERIFY(d.FindNext());
+		QCOMPARE(d.wordEdit()->text(), QString("helo"));
+		QVERIFY(d.suggestions()->count() > 0);
+		QCOMPARE(d.replaceEdit()->text(), d.suggestions()->item(0)->text());
+
+		// Replace puts the correction in the line and leaves the tags alone
+		d.replaceEdit()->setText("hello");
+		d.button("replace")->click();
+		QCOMPARE(LineText(doc, 0), QString("hello {\\b1}wrold"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("spell check replace"));
+		// the walk went on to the next misspelled word, skipping the override tag
+		QCOMPARE(d.wordEdit()->text(), QString("wrold"));
+		d.replaceEdit()->setText("world");
+		d.button("replace")->click();
+		QCOMPARE(LineText(doc, 0), QString("hello {\\b1}world"));
+		QCOMPARE(said.size(), 1);
+		QVERIFY(said[0].contains("finished checking"));
+
+		// Ignore all leaves the word alone for the rest of the walk
+		MainWindow second;
+		QVERIFY(second.OpenFile(WriteAssWithTags(dir, "helo helo")));
+		second.document().SetSelection({0}, 0);
+		subbl_qt::SpellcheckDialog ignore(second.document());
+		QStringList ignored;
+		ignore.on_finished = [&](QString const &text) { ignored << text; };
+		QVERIFY(ignore.FindNext());
+		ignore.button("ignoreAll")->click();
+		QCOMPARE(ignored.size(), 1);   // the second "helo" was ignored too, so the walk ended
+		QCOMPARE(LineText(second.document(), 0), QString("helo helo"));
+
+		// Replace all corrects every other time the word appears
+		MainWindow third;
+		QVERIFY(third.OpenFile(WriteAssWithTags(dir, "helo helo")));
+		third.document().SetSelection({0}, 0);
+		subbl_qt::SpellcheckDialog all(third.document());
+		all.on_finished = [](QString const &) {};
+		QVERIFY(all.FindNext());
+		all.replaceEdit()->setText("hello");
+		all.button("replaceAll")->click();
+		QCOMPARE(LineText(third.document(), 0), QString("hello hello"));
+
+		// words the person adds are remembered in their own dictionary file
+		MainWindow fourth;
+		QVERIFY(fourth.OpenFile(WriteAssWithTags(dir, "zzqq")));
+		fourth.document().SetSelection({0}, 0);
+		{
+			subbl_qt::SpellcheckDialog add(fourth.document());
+			add.on_finished = [](QString const &) {};
+			QVERIFY(add.FindNext());
+			QCOMPARE(add.wordEdit()->text(), QString("zzqq"));
+			QVERIFY(add.button("add")->isEnabled());
+			add.button("add")->click();
+		}
+		QVERIFY(QFile::exists(dicts.filePath("user_en_US.dic")));
+		{
+			subbl_qt::SpellcheckDialog again(fourth.document());
+			QStringList done;
+			again.on_finished = [&](QString const &text) { done << text; };
+			QVERIFY(!again.FindNext());   // the word is in the dictionary now
+			QCOMPARE(done.size(), 1);
+			QVERIFY(done[0].contains("no spelling mistakes"));
+			// and it can be taken out again
+			again.replaceEdit()->setText("zzqq");
+			QVERIFY(again.button("remove")->isEnabled());
+			again.button("remove")->click();
+		}
+		{
+			subbl_qt::SpellcheckDialog removed(fourth.document());
+			removed.on_finished = [](QString const &) {};
+			QVERIFY(removed.FindNext());
+			QCOMPARE(removed.wordEdit()->text(), QString("zzqq"));
+		}
+
+		// UPPERCASE words are skipped while the box is ticked
+		MainWindow fifth;
+		QVERIFY(fifth.OpenFile(WriteAssWithTags(dir, "HELO")));
+		fifth.document().SetSelection({0}, 0);
+		subbl_qt::SpellcheckDialog upper(fifth.document());
+		upper.on_finished = [](QString const &) {};
+		QVERIFY(!upper.FindNext());
+		upper.skipUppercaseBox()->setChecked(false);
+		fifth.document().SetSelection({0}, 0);
+		QVERIFY(upper.FindNext());
+		QCOMPARE(upper.wordEdit()->text(), QString("HELO"));
+		subbl_qt::SpellcheckDialog::SetDictionaryFolder(QString());
+		QSettings().remove("spellcheck");
+	}
+#endif
 
 	void scriptPropertiesDialog() {
 		QTemporaryDir dir;

@@ -379,6 +379,9 @@ foreach dep: check_deps
 
         if d.found()
             deps += d
+            if optname == 'hunspell'
+                hunspell_dep = d   # the Qt app's spell checker uses it too
+            endif
             conf.set('WITH_@0@'.format(dep[0].split('-')[0].to_upper()), 1)
             dep_avail += dep[2]
         elif get_option(optname).enabled()
@@ -616,6 +619,11 @@ subbl_core_deps = [libass_dep, boost_dep, zlib_dep,
                    dependency('iconv', fallback: ['iconv', 'libiconv_dep']),
                    cc.find_library('m', required: false), cc.find_library('dl', required: false)]
 subbl_core_inc = [libaegisub_inc, version_inc, include_directories('src')]
+if conf.has('WITH_HUNSPELL')
+    subbl_core_src += files('src/subbl/spellcheck.cpp')
+    subbl_core_deps += hunspell_dep
+endif
+
 if host_machine.system() == 'windows'
     subbl_core_src += files('src/font_file_lister_gdi.cpp')
     subbl_core_deps += [cc.find_library('gdi32'), cc.find_library('dwrite')]
@@ -660,6 +668,12 @@ subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_
 qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
                      required: get_option('subbl_qt'), version: '>=6.4')
 if qt6_dep.found()
+    if conf.has('WITH_HUNSPELL')
+        subbl_qt_extra = files('src/subbl_qt/spellcheck_dialog.cpp')
+    else
+        subbl_qt_extra = []
+    endif
+
     subbl_qt_src = files(
         'src/subbl_qt/about_dialog.cpp',
         'src/subbl_qt/attachments_dialog.cpp',
@@ -683,8 +697,12 @@ if qt6_dep.found()
     )
     subbl_qt_deps = subbl_core_deps + [qt6_dep]
     subbl_qt_args = aegisub_defines + ['-DQT_NO_KEYWORDS']
+    if conf.has('WITH_HUNSPELL')
+        subbl_qt_args += '-DSUBBL_HUNSPELL'   # the spell checker is built in
+    endif
     # A Windows GUI app starts at WinMain; keep main() as the entry point so Qt needs no qtmain helper.
     subbl_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
+    subbl_qt_src += subbl_qt_extra
     subbl_qt_lib = static_library('subbl_qt', subbl_qt_src,
                                   version_h, aegisub_order_dep,
                                   c_args: aegisub_defines,
@@ -701,8 +719,12 @@ if qt6_dep.found()
                build_by_default: false, gui_app: true)
     qt6 = import('qt6')
     subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'])
+    subbl_qt_test_args = aegisub_defines
+    if conf.has('WITH_HUNSPELL')
+        subbl_qt_test_args += '-DSUBBL_HUNSPELL'
+    endif
     executable('subbl-qt-test', files('tests/subbl/qt_shell_test.cpp'), subbl_qt_test_moc,
-               cpp_args: aegisub_defines,
+               cpp_args: subbl_qt_test_args,
                link_with: [subbl_qt_lib, subbl_core, libaegisub],
                include_directories: subbl_core_inc,
                dependencies: subbl_qt_deps, build_by_default: false)

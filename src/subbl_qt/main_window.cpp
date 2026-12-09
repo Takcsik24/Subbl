@@ -18,6 +18,9 @@
 #include "styling_assistant_dialog.h"
 #include "translation_assistant_dialog.h"
 #include "screen_widget.h"
+#ifdef SUBBL_HUNSPELL
+#include "spellcheck_dialog.h"
+#endif
 #include "subbl/charset.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
@@ -587,6 +590,7 @@ void MainWindow::WireActions() {
 	on("subtitle/attachment", [this] { AttachmentsDialog(doc_, this).exec(); });
 	on("subtitle/open/charset", [this] { OpenWithCharset(); });
 	on("subtitle/open/autosave", [this] { OpenAutosaved(); });
+	on("subtitle/spellcheck", [this] { SpellCheck(); });
 	on("tool/font_collector", [this] {
 		FontsCollectorDialog(doc_, path_.isEmpty() ? QString() : QFileInfo(path_).absolutePath(), this).exec();
 	});
@@ -1080,6 +1084,35 @@ bool MainWindow::NewDocument() {
 	RefreshPages();
 	UpdateUi();
 	return true;
+}
+
+QDialog *MainWindow::SpellCheck() {
+#ifdef SUBBL_HUNSPELL
+	if (spellcheck_ && spellcheck_->isVisible()) {
+		spellcheck_->raise();
+		spellcheck_->activateWindow();
+		return spellcheck_;
+	}
+	auto *dialog = new SpellcheckDialog(doc_, this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	if (!dialog->HasDictionary()) {
+		// Aegisub says so and shows nothing
+		QMessageBox::warning(this, T("Error"), T("No spellchecker dictionaries available."));
+		delete dialog;
+		return nullptr;
+	}
+	// Aegisub only shows the dialog once it has found a misspelled word
+	if (!dialog->FindNext()) {
+		delete dialog;
+		return nullptr;
+	}
+	spellcheck_ = dialog;
+	dialog->show();
+	return dialog;
+#else
+	QMessageBox::warning(this, T("Error"), T("No spellchecker available."));
+	return nullptr;
+#endif
 }
 
 void MainWindow::StartAutosave() {

@@ -3,7 +3,7 @@ name: Subbl headless spike
 # Subbl checks: baseline build and tests, headless Lua host, core tests. Runs on master, the Subbl branches and by hand. Separate from Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents, claude/qt-pages, claude/qt-export, claude/qt-fit-width, claude/qt-placeholders, claude/qt-script-dialogs, claude/qt-tags ]
+    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents, claude/qt-pages, claude/qt-export, claude/qt-fit-width, claude/qt-placeholders, claude/qt-script-dialogs, claude/qt-tags, claude/qt-spell ]
   workflow_dispatch:
 
 permissions:
