@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include <libaegisub/fs_fwd.h>
+#include <libaegisub/fs.h>
 
 class AssFile;
 
