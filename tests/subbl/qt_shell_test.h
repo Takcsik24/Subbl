@@ -8,8 +8,10 @@
 #include "../../src/subbl_qt/fonts_collector_dialog.h"
 #ifdef SUBBL_HUNSPELL
 #include "../../src/subbl_qt/spellcheck_dialog.h"
+#include "../../src/subbl_qt/spellcheck_service.h"
 #endif
 #include "../../src/subbl_qt/document_model.h"
+#include "../../src/subbl_qt/edit_box.h"
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
 #include "../../src/subbl_qt/translation_assistant_dialog.h"
@@ -2207,7 +2209,7 @@ private Q_SLOTS:
 		};
 		write("en_US.aff", "SET UTF-8\n");
 		write("en_US.dic", "3\nhello\nworld\nbubble\n");
-		subbl_qt::SpellcheckDialog::SetDictionaryFolder(dicts.path());
+		subbl_qt::spell::SetFolder(dicts.path());
 
 		QTemporaryDir dir;
 		MainWindow w;
@@ -2215,6 +2217,7 @@ private Q_SLOTS:
 		subbl::Document &doc = w.document();
 		doc.SetSelection({0}, 0);
 
+		subbl_qt::spell::Reload();
 		subbl_qt::SpellcheckDialog d(doc);
 		QCOMPARE(d.windowTitle(), QString("Spell Checker"));
 		QVERIFY(d.HasDictionary());
@@ -2309,7 +2312,89 @@ private Q_SLOTS:
 		fifth.document().SetSelection({0}, 0);
 		QVERIFY(upper.FindNext());
 		QCOMPARE(upper.wordEdit()->text(), QString("HELO"));
-		subbl_qt::SpellcheckDialog::SetDictionaryFolder(QString());
+		subbl_qt::spell::SetFolder(QString());
+		QSettings().remove("spellcheck");
+	}
+#endif
+
+#ifdef SUBBL_HUNSPELL
+	void editBoxSpellMenuFollowsAegisub() {
+		QSettings().remove("spellcheck");
+		QTemporaryDir dicts;
+		auto write = [&](QString const &name, QString const &text) {
+			QFile f(dicts.filePath(name));
+			f.open(QIODevice::WriteOnly);
+			f.write(text.toUtf8());
+		};
+		write("en_US.aff", "SET UTF-8\n");
+		write("en_US.dic", "3\nhello\nworld\nbubble\n");
+		subbl_qt::spell::SetFolder(dicts.path());
+
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "helo {\\b1}world")));
+		w.document().SetSelection({0}, 0);
+		auto *box = dynamic_cast<subbl_qt::EditBox *>(w.editBox());
+		QVERIFY(box != nullptr);
+		QApplication::processEvents();
+		QCOMPARE(box->toPlainText(), QString("helo {\\b1}world"));
+
+		auto names = [](QMenu *menu) {
+			QStringList out;
+			for (QAction *a : menu->actions()) out << a->objectName();
+			return out;
+		};
+		auto find = [](QMenu *menu, QString const &name) -> QAction * {
+			for (QAction *a : menu->actions()) if (a->objectName() == name) return a;
+			return nullptr;
+		};
+		auto point_at = [&](int character) {
+			QTextCursor cursor(box->document());
+			cursor.setPosition(character);
+			return box->cursorRect(cursor).center();
+		};
+
+		// on a misspelled word: the suggestions, then "Add to dictionary"
+		std::unique_ptr<QMenu> menu(box->BuildContextMenu(point_at(2)));
+		QVERIFY(names(menu.get()).contains("spell/add"));
+		QVERIFY(names(menu.get()).contains("spell/language"));
+		QCOMPARE(find(menu.get(), "spell/add")->text(), QString("Add \"helo\" to dictionary"));
+		QVERIFY(!names(menu.get()).contains("spell/suggestions"));   // a wrong word lists them directly
+		// the standard entries are still there, below the spell checker ones
+		QVERIFY(menu->actions().size() > 4);
+
+		// picking a suggestion puts it in the text
+		QAction *suggestion = find(menu.get(), "spell/suggestion");
+		QVERIFY(suggestion != nullptr);
+		const QString picked = suggestion->text();
+		suggestion->trigger();
+		QCOMPARE(box->toPlainText(), picked + " {\\b1}world");
+
+		// on a word the dictionary knows: a submenu of suggestions, no "Add"
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "hello world")));
+		w.document().SetSelection({0}, 0);
+		QApplication::processEvents();
+		menu.reset(box->BuildContextMenu(point_at(2)));
+		QVERIFY(!names(menu.get()).contains("spell/add"));
+		QVERIFY(names(menu.get()).contains("spell/suggestions") || names(menu.get()).contains("spell/none"));
+
+		// the language submenu: Disable plus the languages, with the one in use ticked
+		QAction *language = find(menu.get(), "spell/language");
+		QVERIFY(language != nullptr && language->menu() != nullptr);
+		QCOMPARE(language->menu()->actions().size(), 2);
+		QCOMPARE(language->menu()->actions().at(0)->text(), QString("Disable"));
+		QVERIFY(language->menu()->actions().at(1)->text().contains("en_US"));
+		QVERIFY(language->menu()->actions().at(1)->isChecked());
+		// Disable turns the spell checker off, and then only the language submenu is added
+		language->menu()->actions().at(0)->trigger();
+		QVERIFY(subbl_qt::spell::Language().isEmpty());
+		QVERIFY(subbl_qt::spell::Checker() == nullptr);
+		menu.reset(box->BuildContextMenu(point_at(2)));
+		QVERIFY(!names(menu.get()).contains("spell/add"));
+		QVERIFY(names(menu.get()).contains("spell/language"));
+		QVERIFY(find(menu.get(), "spell/language")->menu()->actions().at(0)->isChecked());
+
+		subbl_qt::spell::SetFolder(QString());
 		QSettings().remove("spellcheck");
 	}
 #endif

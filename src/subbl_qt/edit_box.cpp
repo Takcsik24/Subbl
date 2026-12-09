@@ -1,5 +1,16 @@
 #include "edit_box.h"
 
+#include "i18n.h"
+#ifdef SUBBL_HUNSPELL
+#include "spellcheck_service.h"
+#endif
+
+#include <QActionGroup>
+#include <QContextMenuEvent>
+#include <QLocale>
+#include <QMenu>
+#include <QTextCursor>
+
 #include <QKeyEvent>
 #include <QMimeData>
 
@@ -36,6 +47,147 @@ void EditBox::insertFromMimeData(const QMimeData *source) {
 	text.replace('\n', QStringLiteral("\\N"));
 	text.replace('\r', QStringLiteral("\\N"));
 	insertPlainText(text);
+}
+
+QString EditBox::wordAtCursor() const {
+	if (word_length_ <= 0) return {};
+	return QString::fromStdString(toPlainText().toStdString().substr(word_start_, word_length_));
+}
+
+void EditBox::ReplaceWordAtCursor(QString const &replacement) {
+	if (word_length_ <= 0) return;
+	std::string text = toPlainText().toStdString();
+	if (static_cast<size_t>(word_start_ + word_length_) > text.size()) return;
+	text.replace(word_start_, word_length_, replacement.toStdString());
+	setPlainText(QString::fromStdString(text));
+	// leave the replacement selected, as Aegisub does
+	QTextCursor cursor = textCursor();
+	cursor.setPosition(QString::fromStdString(text.substr(0, word_start_)).size());
+	cursor.setPosition(cursor.position() + replacement.size(), QTextCursor::KeepAnchor);
+	setTextCursor(cursor);
+	setFocus();
+}
+
+QMenu *EditBox::BuildContextMenu(QPoint const &pos) {
+	QMenu *menu = createStandardContextMenu(pos);
+#ifdef SUBBL_HUNSPELL
+	// Aegisub puts the spell checker above the usual entries
+	const std::string text = toPlainText().toStdString();
+	const int at = static_cast<int>(QString::fromStdString(text)
+		.left(cursorForPosition(pos).position()).toUtf8().size());
+	word_start_ = word_length_ = 0;
+	for (auto const &word : subbl::WordsOfLine(text)) {
+		if (at >= static_cast<int>(word.start) && at <= static_cast<int>(word.start + word.length)) {
+			word_start_ = static_cast<int>(word.start);
+			word_length_ = static_cast<int>(word.length);
+			break;
+		}
+	}
+	const QString word = wordAtCursor();
+	subbl::SpellChecker *checker = spell::Checker();
+	QAction *first = menu->actions().isEmpty() ? nullptr : menu->actions().first();
+
+	QList<QAction *> added;
+	auto add = [&](QAction *action) { added << action; };
+
+	if (checker && !word.isEmpty()) {
+		const std::string plain = word.toStdString();
+		if (checker->CanRemoveWord(plain)) {
+			auto *remove = new QAction(T("Remove \"%1\" from dictionary").arg(word), menu);
+			remove->setObjectName("spell/remove");
+			connect(remove, &QAction::triggered, menu, [this, plain] {
+				if (auto *c = spell::Checker()) c->RemoveWord(plain);
+			});
+			add(remove);
+		}
+		QStringList suggestions;
+		for (auto const &suggestion : checker->Suggestions(plain))
+			suggestions << QString::fromStdString(suggestion);
+
+		if (checker->CheckWord(plain)) {
+			// a word the dictionary knows: the suggestions go in a submenu, as in Aegisub
+			if (suggestions.isEmpty()) {
+				auto *none = new QAction(T("No spell checker suggestions"), menu);
+				none->setObjectName("spell/none");
+				none->setEnabled(false);
+				add(none);
+			}
+			else {
+				auto *sub = new QMenu(T("Spell checker suggestions for \"%1\"").arg(word), menu);
+				sub->setObjectName("spell/suggestions");
+				for (QString const &suggestion : suggestions) {
+					QAction *action = sub->addAction(suggestion);
+					connect(action, &QAction::triggered, menu,
+					        [this, suggestion] { ReplaceWordAtCursor(suggestion); });
+				}
+				add(sub->menuAction());
+			}
+		}
+		else {
+			if (suggestions.isEmpty()) {
+				auto *none = new QAction(T("No correction suggestions"), menu);
+				none->setObjectName("spell/none");
+				none->setEnabled(false);
+				add(none);
+			}
+			for (QString const &suggestion : suggestions) {
+				auto *action = new QAction(suggestion, menu);
+				action->setObjectName("spell/suggestion");
+				connect(action, &QAction::triggered, menu,
+				        [this, suggestion] { ReplaceWordAtCursor(suggestion); });
+				add(action);
+			}
+			auto *add_word = new QAction(T("Add \"%1\" to dictionary").arg(word), menu);
+			add_word->setObjectName("spell/add");
+			add_word->setEnabled(checker->CanAddWord(plain));
+			connect(add_word, &QAction::triggered, menu, [plain] {
+				if (auto *c = spell::Checker()) c->AddWord(plain);
+			});
+			add(add_word);
+		}
+	}
+
+	// the language list, with Disable at the top, as in Aegisub
+	QStringList languages = spell::Languages();
+	if (!languages.isEmpty()) {
+		auto *sub = new QMenu(T("Spell checker language"), menu);
+		sub->setObjectName("spell/language");
+		auto *group = new QActionGroup(sub);
+		const QString current = spell::Language();
+		QAction *disable = sub->addAction(T("Disable"));
+		disable->setObjectName("spell/language/disable");
+		disable->setCheckable(true);
+		disable->setChecked(current.isEmpty());
+		group->addAction(disable);
+		connect(disable, &QAction::triggered, menu, [] { spell::SetLanguage(QString()); });
+		for (QString const &language : languages) {
+			const QString name = QLocale(language).nativeLanguageName();
+			QAction *action = sub->addAction(name.isEmpty() ? language
+			                                                : QString("%1 (%2)").arg(name, language));
+			action->setCheckable(true);
+			action->setChecked(language == current);
+			group->addAction(action);
+			connect(action, &QAction::triggered, menu, [language] { spell::SetLanguage(language); });
+		}
+		add(sub->menuAction());
+	}
+
+	if (!added.isEmpty()) {
+		auto *separator = new QAction(menu);
+		separator->setSeparator(true);
+		added << separator;
+		menu->insertActions(first, added);
+	}
+#else
+	(void)pos;
+#endif
+	return menu;
+}
+
+void EditBox::contextMenuEvent(QContextMenuEvent *event) {
+	QMenu *menu = BuildContextMenu(event->pos());
+	menu->setAttribute(Qt::WA_DeleteOnClose);
+	menu->popup(event->globalPos());
 }
 
 }

@@ -41,12 +41,6 @@ public:
 	/// Shown when the walk is over; the default is a message box.
 	std::function<void(QString const& text)> on_finished;
 
-	/// The folders dictionaries are looked for in: beside the application and in its data folder.
-	static std::vector<agi::fs::path> DictionaryFolders();
-	static agi::fs::path UserDictionaryFolder();
-	/// The tests point these somewhere of their own.
-	static void SetDictionaryFolder(QString const& folder);
-
 private:
 	bool CheckLine(int row, int start, bool first);
 	void SetWord(std::string const& word);
@@ -54,7 +48,7 @@ private:
 	QPushButton *Add(QString const& name, QString const& label, std::function<void()> action);
 
 	subbl::Document &doc_;
-	std::unique_ptr<subbl::SpellChecker> checker_;
+	subbl::SpellChecker *checker_ = nullptr;   ///< the window's shared checker
 	std::map<std::string, std::string> auto_replace_;
 	std::set<std::string> auto_ignore_;
 	QStringList codes_;

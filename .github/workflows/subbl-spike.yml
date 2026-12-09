@@ -178,6 +178,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force subbl-win | Out-Null
           Copy-Item build/subbl.exe subbl-win/
+          # the English dictionary ships with the app; more can be dropped in beside it
+          Copy-Item -Recurse dictionaries subbl-win/dictionaries
           windeployqt --release --no-translations subbl-win/subbl.exe
           # Start and close check: the app must stay up for 3 seconds.
           $p = Start-Process subbl-win/subbl.exe -PassThru

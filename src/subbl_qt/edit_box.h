@@ -2,8 +2,13 @@
 // (or \n with the Soft Line Break option, as in Aegisub). The text is the raw ASS text of one line; real line breaks never enter it.
 #pragma once
 #include <QPlainTextEdit>
+#include <QPoint>
+#include <QString>
 
 #include <functional>
+
+class QContextMenuEvent;
+class QMenu;
 
 namespace subbl_qt {
 
@@ -22,9 +27,20 @@ public:
 	/// Aegisub option "Soft Line Break": Shift+Enter inserts \n instead of \N.
 	bool soft_line_break = false;
 
+	/// The word the menu was opened on, and where it sits in the text.
+	QString wordAtCursor() const;
+	/// Build the menu that a right-click shows (the tests use it without showing it).
+	QMenu *BuildContextMenu(QPoint const &pos);
+
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
 	void insertFromMimeData(const QMimeData *source) override;
+	void contextMenuEvent(QContextMenuEvent *event) override;
+
+private:
+	void ReplaceWordAtCursor(QString const &replacement);
+
+	int word_start_ = 0, word_length_ = 0;
 };
 
 }

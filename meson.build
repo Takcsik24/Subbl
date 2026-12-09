@@ -669,7 +669,7 @@ qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
                      required: get_option('subbl_qt'), version: '>=6.4')
 if qt6_dep.found()
     if conf.has('WITH_HUNSPELL')
-        subbl_qt_extra = files('src/subbl_qt/spellcheck_dialog.cpp')
+        subbl_qt_extra = files('src/subbl_qt/spellcheck_dialog.cpp', 'src/subbl_qt/spellcheck_service.cpp')
     else
         subbl_qt_extra = []
     endif

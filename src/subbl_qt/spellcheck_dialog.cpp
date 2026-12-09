@@ -1,6 +1,7 @@
 #include "spellcheck_dialog.h"
 
 #include "i18n.h"
+#include "spellcheck_service.h"
 #include "subbl/document.h"
 
 #include "ass_dialogue.h"
@@ -8,9 +9,6 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -20,42 +18,15 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QVBoxLayout>
 
 namespace subbl_qt {
 
 namespace {
 
-QString &FolderOverride() {
-	static QString folder;
-	return folder;
-}
-
 QString Q(std::string const& s) { return QString::fromStdString(s); }
 
 }
-
-std::vector<agi::fs::path> SpellcheckDialog::DictionaryFolders() {
-	std::vector<agi::fs::path> folders;
-	if (!FolderOverride().isEmpty()) {
-		folders.emplace_back(FolderOverride().toStdString());
-		return folders;
-	}
-	// what the person put in their own folder comes first, then what ships beside the application
-	const QString user = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/dictionaries";
-	folders.emplace_back(user.toStdString());
-	folders.emplace_back((QCoreApplication::applicationDirPath() + "/dictionaries").toStdString());
-	return folders;
-}
-
-agi::fs::path SpellcheckDialog::UserDictionaryFolder() {
-	if (!FolderOverride().isEmpty()) return agi::fs::path(FolderOverride().toStdString());
-	return agi::fs::path((QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-	                      "/dictionaries").toStdString());
-}
-
-void SpellcheckDialog::SetDictionaryFolder(QString const& folder) { FolderOverride() = folder; }
 
 QPushButton *SpellcheckDialog::Add(QString const& name, QString const& label, std::function<void()> action) {
 	auto *b = new QPushButton(label, this);
@@ -154,20 +125,18 @@ SpellcheckDialog::SpellcheckDialog(subbl::Document &doc, QWidget *parent) : QDia
 	});
 	connect(language_, QOverload<int>::of(&QComboBox::activated), this, [this](int) { ChangeLanguage(); });
 
-	// the languages with a dictionary; Aegisub falls back to English and then to the first one
-	for (auto const& code : subbl::SpellChecker::Languages(DictionaryFolders())) codes_ << Q(code);
+	// the languages with a dictionary; the one in use is picked by the shared checker
+	codes_ = spell::Languages();
 	for (QString const& code : codes_) {
 		const QString name = QLocale(code).nativeLanguageName();
 		language_->addItem(name.isEmpty() ? code : QString("%1 (%2)").arg(name, code));
 	}
 	if (!codes_.isEmpty()) {
-		int current = codes_.indexOf(QSettings().value("spellcheck/language").toString());
-		if (current < 0) current = codes_.indexOf("en");
-		if (current < 0) current = codes_.indexOf("en_US");
+		int current = codes_.indexOf(spell::Language());
 		if (current < 0) current = 0;
 		language_->setCurrentIndex(current);
-		checker_ = subbl::SpellChecker::Open(codes_[current].toStdString(), DictionaryFolders(),
-		                                     UserDictionaryFolder());
+		if (spell::Language().isEmpty()) spell::SetLanguage(codes_[current]);
+		checker_ = spell::Checker();
 	}
 	row_ = start_row_ = std::max(0, doc_.ActiveRow());
 	resize(520, 300);
@@ -176,8 +145,8 @@ SpellcheckDialog::SpellcheckDialog(subbl::Document &doc, QWidget *parent) : QDia
 void SpellcheckDialog::ChangeLanguage() {
 	const int index = language_->currentIndex();
 	if (index < 0 || index >= codes_.size()) return;
-	QSettings().setValue("spellcheck/language", codes_[index]);
-	checker_ = subbl::SpellChecker::Open(codes_[index].toStdString(), DictionaryFolders(), UserDictionaryFolder());
+	spell::SetLanguage(codes_[index]);
+	checker_ = spell::Checker();
 	FindNext();
 }
 
