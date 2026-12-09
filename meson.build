@@ -665,11 +665,13 @@ subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_
                                 build_by_default: false)
 
 # Qt 6 Subbl application (phase 3). Optional: wx builds do not need Qt.
-qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
+qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Network', 'Test'],
                      required: get_option('subbl_qt'), version: '>=6.4')
 if qt6_dep.found()
     if conf.has('WITH_HUNSPELL')
-        subbl_qt_extra = files('src/subbl_qt/spellcheck_dialog.cpp', 'src/subbl_qt/spellcheck_service.cpp')
+        subbl_qt_extra = files('src/subbl_qt/dictionary_dialog.cpp',
+                               'src/subbl_qt/spellcheck_dialog.cpp',
+                               'src/subbl_qt/spellcheck_service.cpp')
     else
         subbl_qt_extra = []
     endif

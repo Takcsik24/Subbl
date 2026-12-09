@@ -1,0 +1,501 @@
+{
+ "source": "https://github.com/LibreOffice/dictionaries",
+ "raw": "https://raw.githubusercontent.com/LibreOffice/dictionaries/master/",
+ "dictionaries": [
+  {
+   "code": "af_ZA",
+   "aff": "af_ZA/af_ZA.aff",
+   "dic": "af_ZA/af_ZA.dic"
+  },
+  {
+   "code": "an_ES",
+   "aff": "an_ES/an_ES.aff",
+   "dic": "an_ES/an_ES.dic"
+  },
+  {
+   "code": "ar",
+   "aff": "ar/ar.aff",
+   "dic": "ar/ar.dic"
+  },
+  {
+   "code": "as_IN",
+   "aff": "as_IN/as_IN.aff",
+   "dic": "as_IN/as_IN.dic"
+  },
+  {
+   "code": "be-official",
+   "aff": "be_BY/be-official.aff",
+   "dic": "be_BY/be-official.dic"
+  },
+  {
+   "code": "bg_BG",
+   "aff": "bg_BG/bg_BG.aff",
+   "dic": "bg_BG/bg_BG.dic"
+  },
+  {
+   "code": "bn_BD",
+   "aff": "bn_BD/bn_BD.aff",
+   "dic": "bn_BD/bn_BD.dic"
+  },
+  {
+   "code": "bo",
+   "aff": "bo/bo.aff",
+   "dic": "bo/bo.dic"
+  },
+  {
+   "code": "br_FR",
+   "aff": "br_FR/br_FR.aff",
+   "dic": "br_FR/br_FR.dic"
+  },
+  {
+   "code": "bs_BA",
+   "aff": "bs_BA/bs_BA.aff",
+   "dic": "bs_BA/bs_BA.dic"
+  },
+  {
+   "code": "ca",
+   "aff": "ca/dictionaries/ca.aff",
+   "dic": "ca/dictionaries/ca.dic"
+  },
+  {
+   "code": "ca-valencia",
+   "aff": "ca/dictionaries/ca-valencia.aff",
+   "dic": "ca/dictionaries/ca-valencia.dic"
+  },
+  {
+   "code": "ckb",
+   "aff": "ckb/dictionaries/ckb.aff",
+   "dic": "ckb/dictionaries/ckb.dic"
+  },
+  {
+   "code": "cs_CZ",
+   "aff": "cs_CZ/cs_CZ.aff",
+   "dic": "cs_CZ/cs_CZ.dic"
+  },
+  {
+   "code": "da_DK",
+   "aff": "da_DK/da_DK.aff",
+   "dic": "da_DK/da_DK.dic"
+  },
+  {
+   "code": "de_AT_frami",
+   "aff": "de/de_AT_frami.aff",
+   "dic": "de/de_AT_frami.dic"
+  },
+  {
+   "code": "de_CH_frami",
+   "aff": "de/de_CH_frami.aff",
+   "dic": "de/de_CH_frami.dic"
+  },
+  {
+   "code": "de_DE_frami",
+   "aff": "de/de_DE_frami.aff",
+   "dic": "de/de_DE_frami.dic"
+  },
+  {
+   "code": "el_GR",
+   "aff": "el_GR/el_GR.aff",
+   "dic": "el_GR/el_GR.dic"
+  },
+  {
+   "code": "en_AU",
+   "aff": "en/en_AU.aff",
+   "dic": "en/en_AU.dic"
+  },
+  {
+   "code": "en_CA",
+   "aff": "en/en_CA.aff",
+   "dic": "en/en_CA.dic"
+  },
+  {
+   "code": "en_GB",
+   "aff": "en/en_GB.aff",
+   "dic": "en/en_GB.dic"
+  },
+  {
+   "code": "en_US",
+   "aff": "en/en_US.aff",
+   "dic": "en/en_US.dic"
+  },
+  {
+   "code": "en_ZA",
+   "aff": "en/en_ZA.aff",
+   "dic": "en/en_ZA.dic"
+  },
+  {
+   "code": "eo",
+   "aff": "eo/eo.aff",
+   "dic": "eo/eo.dic"
+  },
+  {
+   "code": "es_AR",
+   "aff": "es/es_AR.aff",
+   "dic": "es/es_AR.dic"
+  },
+  {
+   "code": "es_BO",
+   "aff": "es/es_BO.aff",
+   "dic": "es/es_BO.dic"
+  },
+  {
+   "code": "es_CL",
+   "aff": "es/es_CL.aff",
+   "dic": "es/es_CL.dic"
+  },
+  {
+   "code": "es_CO",
+   "aff": "es/es_CO.aff",
+   "dic": "es/es_CO.dic"
+  },
+  {
+   "code": "es_CR",
+   "aff": "es/es_CR.aff",
+   "dic": "es/es_CR.dic"
+  },
+  {
+   "code": "es_CU",
+   "aff": "es/es_CU.aff",
+   "dic": "es/es_CU.dic"
+  },
+  {
+   "code": "es_DO",
+   "aff": "es/es_DO.aff",
+   "dic": "es/es_DO.dic"
+  },
+  {
+   "code": "es_EC",
+   "aff": "es/es_EC.aff",
+   "dic": "es/es_EC.dic"
+  },
+  {
+   "code": "es_ES",
+   "aff": "es/es_ES.aff",
+   "dic": "es/es_ES.dic"
+  },
+  {
+   "code": "es_GQ",
+   "aff": "es/es_GQ.aff",
+   "dic": "es/es_GQ.dic"
+  },
+  {
+   "code": "es_GT",
+   "aff": "es/es_GT.aff",
+   "dic": "es/es_GT.dic"
+  },
+  {
+   "code": "es_HN",
+   "aff": "es/es_HN.aff",
+   "dic": "es/es_HN.dic"
+  },
+  {
+   "code": "es_MX",
+   "aff": "es/es_MX.aff",
+   "dic": "es/es_MX.dic"
+  },
+  {
+   "code": "es_NI",
+   "aff": "es/es_NI.aff",
+   "dic": "es/es_NI.dic"
+  },
+  {
+   "code": "es_PA",
+   "aff": "es/es_PA.aff",
+   "dic": "es/es_PA.dic"
+  },
+  {
+   "code": "es_PE",
+   "aff": "es/es_PE.aff",
+   "dic": "es/es_PE.dic"
+  },
+  {
+   "code": "es_PH",
+   "aff": "es/es_PH.aff",
+   "dic": "es/es_PH.dic"
+  },
+  {
+   "code": "es_PR",
+   "aff": "es/es_PR.aff",
+   "dic": "es/es_PR.dic"
+  },
+  {
+   "code": "es_PY",
+   "aff": "es/es_PY.aff",
+   "dic": "es/es_PY.dic"
+  },
+  {
+   "code": "es_SV",
+   "aff": "es/es_SV.aff",
+   "dic": "es/es_SV.dic"
+  },
+  {
+   "code": "es_US",
+   "aff": "es/es_US.aff",
+   "dic": "es/es_US.dic"
+  },
+  {
+   "code": "es_UY",
+   "aff": "es/es_UY.aff",
+   "dic": "es/es_UY.dic"
+  },
+  {
+   "code": "es_VE",
+   "aff": "es/es_VE.aff",
+   "dic": "es/es_VE.dic"
+  },
+  {
+   "code": "et_EE",
+   "aff": "et_EE/et_EE.aff",
+   "dic": "et_EE/et_EE.dic"
+  },
+  {
+   "code": "fa-IR",
+   "aff": "fa_IR/fa-IR.aff",
+   "dic": "fa_IR/fa-IR.dic"
+  },
+  {
+   "code": "fr",
+   "aff": "fr_FR/dictionaries/fr.aff",
+   "dic": "fr_FR/dictionaries/fr.dic"
+  },
+  {
+   "code": "gd_GB",
+   "aff": "gd_GB/gd_GB.aff",
+   "dic": "gd_GB/gd_GB.dic"
+  },
+  {
+   "code": "gl_ES",
+   "aff": "gl/gl_ES.aff",
+   "dic": "gl/gl_ES.dic"
+  },
+  {
+   "code": "gu_IN",
+   "aff": "gu_IN/gu_IN.aff",
+   "dic": "gu_IN/gu_IN.dic"
+  },
+  {
+   "code": "gug",
+   "aff": "gug/gug.aff",
+   "dic": "gug/gug.dic"
+  },
+  {
+   "code": "he_IL",
+   "aff": "he_IL/he_IL.aff",
+   "dic": "he_IL/he_IL.dic"
+  },
+  {
+   "code": "hi_IN",
+   "aff": "hi_IN/hi_IN.aff",
+   "dic": "hi_IN/hi_IN.dic"
+  },
+  {
+   "code": "hr_HR",
+   "aff": "hr_HR/hr_HR.aff",
+   "dic": "hr_HR/hr_HR.dic"
+  },
+  {
+   "code": "hu_HU",
+   "aff": "hu_HU/hu_HU.aff",
+   "dic": "hu_HU/hu_HU.dic"
+  },
+  {
+   "code": "id_ID",
+   "aff": "id/id_ID.aff",
+   "dic": "id/id_ID.dic"
+  },
+  {
+   "code": "is",
+   "aff": "is/is.aff",
+   "dic": "is/is.dic"
+  },
+  {
+   "code": "it_IT",
+   "aff": "it_IT/it_IT.aff",
+   "dic": "it_IT/it_IT.dic"
+  },
+  {
+   "code": "kmr_Latn",
+   "aff": "kmr_Latn/kmr_Latn.aff",
+   "dic": "kmr_Latn/kmr_Latn.dic"
+  },
+  {
+   "code": "kn_IN",
+   "aff": "kn_IN/kn_IN.aff",
+   "dic": "kn_IN/kn_IN.dic"
+  },
+  {
+   "code": "ko_KR",
+   "aff": "ko_KR/ko_KR.aff",
+   "dic": "ko_KR/ko_KR.dic"
+  },
+  {
+   "code": "lij_IT",
+   "aff": "lij_IT/lij_IT.aff",
+   "dic": "lij_IT/lij_IT.dic"
+  },
+  {
+   "code": "lo_LA",
+   "aff": "lo_LA/lo_LA.aff",
+   "dic": "lo_LA/lo_LA.dic"
+  },
+  {
+   "code": "lt",
+   "aff": "lt_LT/lt.aff",
+   "dic": "lt_LT/lt.dic"
+  },
+  {
+   "code": "lv_LV",
+   "aff": "lv_LV/lv_LV.aff",
+   "dic": "lv_LV/lv_LV.dic"
+  },
+  {
+   "code": "mn_MN",
+   "aff": "mn_MN/mn_MN.aff",
+   "dic": "mn_MN/mn_MN.dic"
+  },
+  {
+   "code": "mr_IN",
+   "aff": "mr_IN/mr_IN.aff",
+   "dic": "mr_IN/mr_IN.dic"
+  },
+  {
+   "code": "nb_NO",
+   "aff": "no/nb_NO.aff",
+   "dic": "no/nb_NO.dic"
+  },
+  {
+   "code": "ne_NP",
+   "aff": "ne_NP/ne_NP.aff",
+   "dic": "ne_NP/ne_NP.dic"
+  },
+  {
+   "code": "nl_NL",
+   "aff": "nl_NL/nl_NL.aff",
+   "dic": "nl_NL/nl_NL.dic"
+  },
+  {
+   "code": "nn_NO",
+   "aff": "no/nn_NO.aff",
+   "dic": "no/nn_NO.dic"
+  },
+  {
+   "code": "oc_FR",
+   "aff": "oc_FR/oc_FR.aff",
+   "dic": "oc_FR/oc_FR.dic"
+  },
+  {
+   "code": "or_IN",
+   "aff": "or_IN/or_IN.aff",
+   "dic": "or_IN/or_IN.dic"
+  },
+  {
+   "code": "pa_IN",
+   "aff": "pa_IN/pa_IN.aff",
+   "dic": "pa_IN/pa_IN.dic"
+  },
+  {
+   "code": "pl_PL",
+   "aff": "pl_PL/pl_PL.aff",
+   "dic": "pl_PL/pl_PL.dic"
+  },
+  {
+   "code": "pt_BR",
+   "aff": "pt_BR/pt_BR.aff",
+   "dic": "pt_BR/pt_BR.dic"
+  },
+  {
+   "code": "pt_PT",
+   "aff": "pt_PT/pt_PT.aff",
+   "dic": "pt_PT/pt_PT.dic"
+  },
+  {
+   "code": "ro_RO",
+   "aff": "ro/ro_RO.aff",
+   "dic": "ro/ro_RO.dic"
+  },
+  {
+   "code": "ru_RU",
+   "aff": "ru_RU/ru_RU.aff",
+   "dic": "ru_RU/ru_RU.dic"
+  },
+  {
+   "code": "sa_IN",
+   "aff": "sa_IN/sa_IN.aff",
+   "dic": "sa_IN/sa_IN.dic"
+  },
+  {
+   "code": "si_LK",
+   "aff": "si_LK/si_LK.aff",
+   "dic": "si_LK/si_LK.dic"
+  },
+  {
+   "code": "sk_SK",
+   "aff": "sk_SK/sk_SK.aff",
+   "dic": "sk_SK/sk_SK.dic"
+  },
+  {
+   "code": "sl_SI",
+   "aff": "sl_SI/sl_SI.aff",
+   "dic": "sl_SI/sl_SI.dic"
+  },
+  {
+   "code": "sq_AL",
+   "aff": "sq_AL/sq_AL.aff",
+   "dic": "sq_AL/sq_AL.dic"
+  },
+  {
+   "code": "sr",
+   "aff": "sr/sr.aff",
+   "dic": "sr/sr.dic"
+  },
+  {
+   "code": "sr-Latn",
+   "aff": "sr/sr-Latn.aff",
+   "dic": "sr/sr-Latn.dic"
+  },
+  {
+   "code": "sv_FI",
+   "aff": "sv_SE/dictionaries/sv_FI.aff",
+   "dic": "sv_SE/dictionaries/sv_FI.dic"
+  },
+  {
+   "code": "sv_SE",
+   "aff": "sv_SE/dictionaries/sv_SE.aff",
+   "dic": "sv_SE/dictionaries/sv_SE.dic"
+  },
+  {
+   "code": "sw_TZ",
+   "aff": "sw_TZ/sw_TZ.aff",
+   "dic": "sw_TZ/sw_TZ.dic"
+  },
+  {
+   "code": "ta_IN",
+   "aff": "ta_IN/ta_IN.aff",
+   "dic": "ta_IN/ta_IN.dic"
+  },
+  {
+   "code": "te_IN",
+   "aff": "te_IN/te_IN.aff",
+   "dic": "te_IN/te_IN.dic"
+  },
+  {
+   "code": "th_TH",
+   "aff": "th_TH/th_TH.aff",
+   "dic": "th_TH/th_TH.dic"
+  },
+  {
+   "code": "tr_TR",
+   "aff": "tr_TR/tr_TR.aff",
+   "dic": "tr_TR/tr_TR.dic"
+  },
+  {
+   "code": "uk_UA",
+   "aff": "uk_UA/uk_UA.aff",
+   "dic": "uk_UA/uk_UA.dic"
+  },
+  {
+   "code": "vi_VN",
+   "aff": "vi/vi_VN.aff",
+   "dic": "vi/vi_VN.dic"
+  }
+ ]
+}

@@ -1101,11 +1101,8 @@ QDialog *MainWindow::SpellCheck() {
 		delete dialog;
 		return nullptr;
 	}
-	// Aegisub only shows the dialog once it has found a misspelled word
-	if (!dialog->FindNext()) {
-		delete dialog;
-		return nullptr;
-	}
+	// Aegisub closes again when nothing is misspelled; Subbl leaves the dialog open, and it says so
+	dialog->FindNext();
 	spellcheck_ = dialog;
 	dialog->show();
 	return dialog;

@@ -38,6 +38,8 @@ public:
 	QPushButton *button(QString const& name) const;
 
 	void Replace();
+	/// Take the language list from the dictionaries that are there now.
+	void RefreshLanguages();
 	/// Shown when the walk is over; the default is a message box.
 	std::function<void(QString const& text)> on_finished;
 

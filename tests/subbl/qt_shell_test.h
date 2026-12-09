@@ -8,6 +8,7 @@
 #include "../../src/subbl_qt/fonts_collector_dialog.h"
 #ifdef SUBBL_HUNSPELL
 #include "../../src/subbl_qt/spellcheck_dialog.h"
+#include "../../src/subbl_qt/dictionary_dialog.h"
 #include "../../src/subbl_qt/spellcheck_service.h"
 #endif
 #include "../../src/subbl_qt/document_model.h"
@@ -2318,6 +2319,113 @@ private Q_SLOTS:
 #endif
 
 #ifdef SUBBL_HUNSPELL
+	void dictionaryDownloadDialog() {
+		QSettings().remove("spellcheck");
+		QTemporaryDir dicts;
+		// the catalogue that ships with the app
+		{
+			QFile f(dicts.filePath("catalog.json"));
+			f.open(QIODevice::WriteOnly);
+			f.write(R"({"raw":"https://example.invalid/","dictionaries":[
+				{"code":"en_US","aff":"en/en_US.aff","dic":"en/en_US.dic"},
+				{"code":"hu_HU","aff":"hu_HU/hu_HU.aff","dic":"hu_HU/hu_HU.dic"}]})");
+		}
+		// en_US is already there, hu_HU is not
+		auto write = [&](QString const &name, QString const &text) {
+			QFile f(dicts.filePath(name));
+			f.open(QIODevice::WriteOnly);
+			f.write(text.toUtf8());
+		};
+		write("en_US.aff", "SET UTF-8\n");
+		write("en_US.dic", "1\nhello\n");
+		subbl_qt::spell::SetFolder(dicts.path());
+
+		subbl_qt::DictionaryDialog d;
+		QCOMPARE(d.windowTitle(), QString("Dictionaries"));
+		QCOMPARE(d.Entries().size(), 2);
+		QCOMPARE(d.list()->topLevelItemCount(), 2);
+		QCOMPARE(d.list()->topLevelItem(0)->text(1), QString("en_US"));
+		QCOMPARE(d.list()->topLevelItem(0)->text(2), QString("yes"));   // installed
+		QCOMPARE(d.list()->topLevelItem(1)->text(2), QString());
+		QVERIFY(!d.downloadButton()->isEnabled());
+
+		// the search box narrows the list
+		d.filterEdit()->setText("hu");
+		QCOMPARE(d.list()->topLevelItemCount(), 1);
+		QCOMPARE(d.list()->topLevelItem(0)->text(1), QString("hu_HU"));
+
+		// downloading writes the two files and the language becomes available
+        QStringList asked;
+		d.fetch = [&](QString const &url, QString *) {
+			asked << url;
+			return url.endsWith(".aff") ? QByteArray("SET UTF-8\n") : QByteArray("1\nszia\n");
+		};
+		d.list()->topLevelItem(0)->setSelected(true);
+		QVERIFY(d.downloadButton()->isEnabled());
+		QCOMPARE(d.DownloadSelected(), 1);
+		QCOMPARE(asked, QStringList({"https://example.invalid/hu_HU/hu_HU.aff",
+		                             "https://example.invalid/hu_HU/hu_HU.dic"}));
+		QVERIFY(QFile::exists(dicts.filePath("hu_HU.dic")));
+		QVERIFY(subbl_qt::spell::Languages().contains("hu_HU"));
+		QVERIFY(d.statusLabel()->text().contains("ready to use"));
+
+		// a download that fails says so and writes nothing
+		d.filterEdit()->clear();
+		d.fetch = [](QString const &, QString *error) {
+			if (error) *error = "host not found";
+			return QByteArray();
+		};
+		d.list()->clearSelection();
+		for (int i = 0; i < d.list()->topLevelItemCount(); ++i)
+			if (d.list()->topLevelItem(i)->text(1) == "en_US") d.list()->topLevelItem(i)->setSelected(true);
+		QCOMPARE(d.DownloadSelected(), 0);
+		QVERIFY(d.statusLabel()->text().contains("host not found"));
+
+		subbl_qt::spell::SetFolder(QString());
+		QSettings().remove("spellcheck");
+	}
+
+	void spellCheckerStaysOpenWithNoMistakes() {
+		QSettings().remove("spellcheck");
+		QTemporaryDir dicts;
+		auto write = [&](QString const &name, QString const &text) {
+			QFile f(dicts.filePath(name));
+			f.open(QIODevice::WriteOnly);
+			f.write(text.toUtf8());
+		};
+		write("en_US.aff", "SET UTF-8\n");
+		write("en_US.dic", "2\nhello\nworld\n");
+		subbl_qt::spell::SetFolder(dicts.path());
+		subbl_qt::spell::Reload();
+
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "hello world")));
+		w.document().SetSelection({0}, 0);
+		subbl_qt::SpellcheckDialog d(w.document());
+		QStringList said;
+		d.on_finished = [&](QString const &text) { said << text; };
+		d.show();
+		QVERIFY(!d.FindNext());
+		QCOMPARE(said.size(), 1);
+		QVERIFY(said[0].contains("no spelling mistakes"));
+		QVERIFY(d.isVisible());               // the dialog stays open
+		QVERIFY(d.wordEdit()->text().isEmpty());
+		QVERIFY(d.button("dictionaries") != nullptr);
+		// and the same after walking through a script that does have mistakes
+		MainWindow second;
+		QVERIFY(second.OpenFile(WriteAssWithTags(dir, "helo")));
+		second.document().SetSelection({0}, 0);
+		subbl_qt::SpellcheckDialog walk(second.document());
+		walk.on_finished = [&](QString const &) {};
+		walk.show();
+		QVERIFY(walk.FindNext());
+		walk.button("ignore")->click();
+		QVERIFY(walk.isVisible());
+		subbl_qt::spell::SetFolder(QString());
+		QSettings().remove("spellcheck");
+	}
+
 	void editBoxSpellMenuFollowsAegisub() {
 		QSettings().remove("spellcheck");
 		QTemporaryDir dicts;

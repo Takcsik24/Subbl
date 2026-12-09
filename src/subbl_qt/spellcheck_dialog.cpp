@@ -1,6 +1,7 @@
 #include "spellcheck_dialog.h"
 
 #include "i18n.h"
+#include "dictionary_dialog.h"
 #include "spellcheck_service.h"
 #include "subbl/document.h"
 
@@ -97,6 +98,11 @@ SpellcheckDialog::SpellcheckDialog(subbl::Document &doc, QWidget *parent) : QDia
 		if (checker_) checker_->RemoveWord(replace_->text().toStdString());
 		SetWord(word_->text().toStdString());
 	}));
+	actions->addWidget(Add("dictionaries", T("&Dictionaries..."), [this] {
+		DictionaryDialog dialog(this);
+		dialog.exec();
+		RefreshLanguages();
+	}));
 	actions->addWidget(Add("close", T("Close"), [this] { reject(); }));
 	actions->addStretch(1);
 
@@ -125,21 +131,31 @@ SpellcheckDialog::SpellcheckDialog(subbl::Document &doc, QWidget *parent) : QDia
 	});
 	connect(language_, QOverload<int>::of(&QComboBox::activated), this, [this](int) { ChangeLanguage(); });
 
-	// the languages with a dictionary; the one in use is picked by the shared checker
-	codes_ = spell::Languages();
-	for (QString const& code : codes_) {
-		const QString name = QLocale(code).nativeLanguageName();
-		language_->addItem(name.isEmpty() ? code : QString("%1 (%2)").arg(name, code));
-	}
-	if (!codes_.isEmpty()) {
-		int current = codes_.indexOf(spell::Language());
-		if (current < 0) current = 0;
-		language_->setCurrentIndex(current);
-		if (spell::Language().isEmpty()) spell::SetLanguage(codes_[current]);
-		checker_ = spell::Checker();
-	}
+	RefreshLanguages();
 	row_ = start_row_ = std::max(0, doc_.ActiveRow());
 	resize(520, 300);
+}
+
+void SpellcheckDialog::RefreshLanguages() {
+	// the languages with a dictionary; the one in use is picked by the shared checker
+	codes_ = spell::Languages();
+	{
+		QSignalBlocker block(language_);
+		language_->clear();
+		for (QString const& code : codes_) {
+			const QString name = QLocale(code).nativeLanguageName();
+			language_->addItem(name.isEmpty() ? code : QString("%1 (%2)").arg(name, code));
+		}
+	}
+	if (codes_.isEmpty()) {
+		checker_ = nullptr;
+		return;
+	}
+	int current = codes_.indexOf(spell::Language());
+	if (current < 0) current = 0;
+	language_->setCurrentIndex(current);
+	if (spell::Language().isEmpty() || spell::Language() != codes_[current]) spell::SetLanguage(codes_[current]);
+	checker_ = spell::Checker();
 }
 
 void SpellcheckDialog::ChangeLanguage() {
@@ -217,10 +233,15 @@ bool SpellcheckDialog::FindNext() {
 		if (looped_ && row == start_row_) break;
 	}
 
+	// Aegisub closes the dialog here; Subbl leaves it open so the language and the dictionaries
+	// can still be reached, and empties the boxes
+	word_->clear();
+	replace_->clear();
+	suggestions_->clear();
+	word_length_ = 0;
 	if (on_finished)
 		on_finished(walked_ ? T("Subbl has finished checking spelling of this script.")
 		                    : T("Subbl has found no spelling mistakes in this script."));
-	if (isVisible()) accept();
 	return false;
 }
 
