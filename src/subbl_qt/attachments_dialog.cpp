@@ -4,6 +4,7 @@
 #include "subbl/attachments.h"
 #include "subbl/document.h"
 
+#include "ass_attachment.h"
 #include "ass_file.h"
 
 #include <libaegisub/fs.h>
