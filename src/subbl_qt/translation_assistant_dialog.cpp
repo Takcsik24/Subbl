@@ -59,7 +59,7 @@ TranslationAssistantDialog::TranslationAssistantDialog(subbl::Document &doc, QWi
 	auto *keys = new QGridLayout;
 	static const char *const kKeys[][2] = {{"Accept changes", "Enter"}, {"Preview changes", "F8"},
 	                                       {"Previous line", "Up"}, {"Next line", "Down"},
-	                                       {"Insert original", "Insert"}, {"New line in the translation", "Shift+Enter"}};
+	                                       {"Insert original", "Insert"}, {"Insert a line break (\\N)", "Shift+Enter"}};
 	for (int i = 0; i < 6; ++i) {
 		keys->addWidget(new QLabel(T(kKeys[i][0]), keys_box), i, 0);
 		keys->addWidget(new QLabel(T(kKeys[i][1]), keys_box), i, 1);
@@ -193,7 +193,7 @@ void TranslationAssistantDialog::UpdateDisplay() {
 
 void TranslationAssistantDialog::Commit(bool next) {
 	if (block_ >= blocks_.size()) return;
-	// Aegisub keeps the line on one line: every kind of line break becomes \N
+	// Aegisub keeps the line on one line: a line break pasted into the box becomes \N too
 	QString value = translation_->toPlainText();
 	value.replace("\r\n", "\\N").replace('\r', "\\N").replace('\n', "\\N");
 	switching_ = true;
@@ -227,8 +227,11 @@ bool TranslationAssistantDialog::HandleKey(QKeyEvent *event) {
 	switch (event->key()) {
 	case Qt::Key_Return:
 	case Qt::Key_Enter:
-		if (event->modifiers() & Qt::ShiftModifier) return false;
-		Commit(true);
+		// Enter always accepts the changes; Shift+Enter puts a line break into the translation
+		if (event->modifiers() & Qt::ShiftModifier)
+			translation_->insertPlainText("\\N");
+		else
+			Commit(true);
 		return true;
 	case Qt::Key_F8:
 		Commit(false);

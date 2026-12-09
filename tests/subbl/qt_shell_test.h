@@ -37,6 +37,7 @@
 #include <QWheelEvent>
 #include <QFile>
 #include <QLabel>
+#include <QTextCursor>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -1962,11 +1963,14 @@ private Q_SLOTS:
 		t->translation()->setPlainText("a\nb");
 		QTest::keyClick(t, Qt::Key_F8);
 		QCOMPARE(LineText(doc, 0), QString("ketto{\\b1}a\\Nb"));
-		// Shift+Enter makes a new line instead of committing
+		// Shift+Enter puts \N in the box instead of committing; Enter always accepts
 		const QString before = LineText(doc, 0);
 		t->translation()->setPlainText("x");
+		t->translation()->moveCursor(QTextCursor::End);
 		QTest::keyClick(t->translation(), Qt::Key_Return, Qt::ShiftModifier);
 		QCOMPARE(LineText(doc, 0), before);
+		QCOMPARE(t->translation()->toPlainText(), QString("x\\N"));
+		QVERIFY(!t->translation()->toPlainText().contains('\n'));
 		// the up arrow goes back to the first block
 		QTest::keyClick(t, Qt::Key_Up);
 		QCOMPARE(t->BlockText(), QString("ketto"));
