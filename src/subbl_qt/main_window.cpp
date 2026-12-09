@@ -294,6 +294,7 @@ void MainWindow::BuildToolBar() {
 		{"screen/zoom/out", "Zoom -", "Zoom image out"},
 		{"tool/style/manager", "Styles", nullptr},
 		{"subtitle/properties", "Script", nullptr},
+		{"subtitle/attachment", "Attach", "Open the attachment list"},
 		{"tool/font_collector", "Fonts", nullptr},
 		{"am/manager", "Automation", nullptr},
 		{"tool/style/assistant", "Styling", nullptr},

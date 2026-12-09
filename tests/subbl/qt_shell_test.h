@@ -2027,6 +2027,15 @@ private Q_SLOTS:
 		};
 		const QString font = write("face.ttf", 50), picture = write("art.bmp", 120);
 
+		// Aegisub has the button between Script Properties and the Fonts Collector
+		QStringList toolbar;
+		for (QAction *a : w.findChild<QToolBar *>()->actions())
+			if (!a->isSeparator()) toolbar << a->objectName();
+		const int script = toolbar.indexOf("subtitle/properties");
+		QVERIFY2(script >= 0, qPrintable(toolbar.join(",")));
+		QCOMPARE(toolbar.value(script + 1), QString("subtitle/attachment"));
+		QCOMPARE(toolbar.value(script + 2), QString("tool/font_collector"));
+
 		subbl_qt::AttachmentsDialog d(w.document());
 		QCOMPARE(d.windowTitle(), QString("Attachment List"));
 		QCOMPARE(d.list()->topLevelItemCount(), 0);
