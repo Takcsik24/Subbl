@@ -8,10 +8,15 @@
 #include <libaegisub/format.h>
 #include <libaegisub/format_path.h>
 #include <libaegisub/fs.h>
-#include <libaegisub/io.h>
 
 #include <fstream>
 #include <set>
+
+// the font listers pull in windows.h, whose macros take these names
+#ifdef _WIN32
+#undef CreateDirectory
+#undef GetMessage
+#endif
 
 namespace subbl {
 
