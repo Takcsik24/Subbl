@@ -62,6 +62,17 @@ public:
 	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
 	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
 	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
+	/// Aegisub option "App/Show Toolbar", remembered.
+	void SetShowToolbar(bool on);
+	/// Aegisub option "Limits/MRU": how many files a Recent menu holds (0..16).
+	static int MruLimit();
+	/// True while the linked page images of this project are read from disk (Aegisub's
+	/// "App/Auto/Load Linked Files"). Opening a project sets it from the option.
+	bool LoadsLinkedImages() const { return load_linked_images_; }
+	void SetLoadsLinkedImages(bool on);
+	/// Asked when the option is "Ask" and the project being opened links images; true loads them.
+	/// The default shows a message box.
+	std::function<bool(int count)> ask_load_linked;
 	/// Aegisub option "Video/Slider/Show Keyframes": a tick on the page slider for every page. Remembered.
 	void SetShowPagesInSlider(bool on);
 	/// Aegisub option "Tool/Visual/Autohide": the visual tools only show while the mouse is over the screen.
@@ -181,6 +192,11 @@ private:
 	void ApplySliderTicks();             ///< a tick per page on the slider, when the option is on
 	/// Folder the Screenshot save path option points at, with Aegisub's fallbacks.
 	QString ScreenshotFolder() const;
+	/// Aegisub's backup on open (subs_controller.cpp): a copy of the file as it was, named
+	/// <name>.ORIGINAL.subbl, in the Automatic Backup folder. Does nothing when the option is off.
+	void BackupOnOpen(QString const &path);
+	/// Decide from the option whether this project's linked images are read; asks when it says Ask.
+	void DecideLoadLinked();
 	void OpenUrl(QString const &url);
 	void OpenWithCharset();
 	void OpenAutosaved();
@@ -222,6 +238,8 @@ private:
 	QSpinBox *spacing_spin_ = nullptr;
 	QSplitter *top_split_ = nullptr;
 	int missing_images_ = 0;   ///< linked images that could not be read
+	bool load_linked_images_ = true;   ///< false while the project's linked images are left unread
+	bool saving_every_change_ = false; ///< guard: the save of "Autosave after every change" notifies too
 	QStringList last_sources_;   ///< embedded names of the pages shown last time
 	EditBox *edit_box_ = nullptr;
 	double window_scale_ = 1.0;    ///< what the zoom drop-down shows (12.5%..1000%)

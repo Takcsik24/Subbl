@@ -84,6 +84,12 @@ public:
 	void Undo();
 	void Redo();
 	bool IsModified() const { return static_cast<long long>(current_) != saved_index_; }
+	/// How many states the undo stack holds (Aegisub's "Limits/Undo Levels", its default 50; the state a
+	/// file opens in is one of them). The oldest are dropped first and values below 2 are raised to 2,
+	/// exactly as Aegisub's subs_controller does.
+	void SetUndoLevels(size_t levels);
+	size_t UndoLevels() const { return undo_levels_; }
+	static constexpr size_t kDefaultUndoLevels = 50;
 
 	// ---- Editing helpers (each one commits) ----
 	void SetLineText(int row, std::string const& text, std::string const& coalesce_id = {});
@@ -139,6 +145,7 @@ private:
 
 	std::vector<State> states_;
 	size_t current_ = 0;
+	size_t undo_levels_ = kDefaultUndoLevels;
 	long long saved_index_ = 0;   ///< -1 when the saved state can no longer be reached
 
 	mutable std::vector<AssDialogue *> rows_;

@@ -142,6 +142,12 @@ No timecodes exist, so animated tags have no meaning.
 
 All Aegisub preferences kept except audio-related ones.
 
+Page order as in Aegisub, without the audio pages: General, Screen (was Video), Interface, Backup, and later Interface > Colours, Interface > Hotkeys, Automation and Advanced.
+
+General page: Show main toolbar; Save UI state in subtitles files (the four keys Aegisub gates: zoom, scroll position, active line, video position); Automatically load linked files (Never / Always / Ask — for Subbl the linked page images of a project, and the default is Always, not Aegisub's Ask, because the pages are the content); Undo Levels; Recently Used Lists > Files. Not kept: Check for updates on startup (Subbl has no updater); Toolbar Icon Size waits for the toolbar icons and the Find/Replace limit for Find/Replace; the Default styles sub-page waits for new files to take a style catalog.
+
+Backup page: Automatic Save (Enable, Interval in seconds, Path, Autosave after every change — which saves the project itself, as Aegisub's does, not a copy) and Automatic Backup (Enable, Path: a copy of the project as it was, named `<name>.ORIGINAL.subbl`, written when it opens).
+
 Screen page (was Video): Show pages in slider (was Show keyframes in slider); Only show visual tools when mouse is over screen; Scrolling / Ctrl+Scrolling / Shift+Scrolling on the screen (resize box, reversed, zoom, reversed, pan, X/Y swapped, nothing); Default Zoom; Screen width / Screen height (with reset buttons); "Aligning the widest image to the screen automatically" (Subbl option, default on: zooms out so the widest image fits the screen width and keeps that when the screen size changes; a manual Ctrl+wheel zoom pauses it until Reset Screen Pan); Screenshot save path.
 
 Removed: Seek video to line start on selection change, Automatically open audio when opening video, Fast jump step in frames, the Script Resolution section, the Layout Resolution section (the renderer drops LayoutResX/LayoutResY, so the options could not change anything; the two fields stay in Script > Properties) and the YCbCr Matrix section (every option there describes a video's colour space, which page images do not carry; the script's own matrix stays in Script > Properties).

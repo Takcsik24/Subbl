@@ -11,7 +11,6 @@
 namespace subbl {
 
 namespace {
-const size_t kMaxStates = 300;
 
 const char *kEmptyScript =
 	"[Script Info]\n"
@@ -214,7 +213,8 @@ void Document::Commit(std::string description, DocumentChange::Kind kind, std::v
 		state.description = std::move(description);
 		states_.push_back(std::move(state));
 		++current_;
-		if (states_.size() > kMaxStates) {
+		// Aegisub subs_controller.cpp: the stack holds max(Limits/Undo Levels, 2) states, oldest dropped.
+		while (states_.size() > undo_levels_) {
 			states_.erase(states_.begin());
 			--current_;
 			if (saved_index_ >= 0) --saved_index_;
@@ -226,6 +226,15 @@ void Document::Commit(std::string description, DocumentChange::Kind kind, std::v
 }
 
 bool Document::CanRedo() const { return current_ + 1 < states_.size(); }
+
+void Document::SetUndoLevels(size_t levels) {
+	undo_levels_ = std::max<size_t>(2, levels);
+	while (states_.size() > undo_levels_ && current_ > 0) {
+		states_.erase(states_.begin());
+		--current_;
+		if (saved_index_ >= 0) --saved_index_;
+	}
+}
 
 std::string Document::UndoDescription() const { return CanUndo() ? states_[current_].description : std::string(); }
 std::string Document::RedoDescription() const { return CanRedo() ? states_[current_ + 1].description : std::string(); }

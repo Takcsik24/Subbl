@@ -32,6 +32,8 @@ bool ParseScript(std::string const& text, AssFile &ass, Preserved &keep, std::st
 /// Write the script. Order: [Script Info], [Aegisub Project Garbage] (only if it has data), styles,
 /// fonts/graphics, events, [Aegisub Extradata], then the preserved unknown sections.
 /// Writing what ParseScript returned and parsing it again gives the same script.
-std::string WriteScript(AssFile const& ass, Preserved const& keep);
+/// `ui_state` false leaves out the four keys Aegisub's "App/Save UI State" gates: the zoom, the scroll
+/// position, the active line and the video position.
+std::string WriteScript(AssFile const& ass, Preserved const& keep, bool ui_state = true);
 
 }

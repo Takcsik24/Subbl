@@ -1,6 +1,7 @@
 #include "options_dialog.h"
 
 #include "i18n.h"
+#include "paths.h"
 
 #include <algorithm>
 
@@ -8,8 +9,10 @@
 #include <QPushButton>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -19,15 +22,103 @@
 
 namespace subbl_qt {
 
+namespace {
+/// A path box with a Browse button beside it, like Aegisub's OptionBrowse.
+QWidget *PathRow(QLineEdit *edit, QPushButton *browse) {
+	auto *row = new QWidget;
+	auto *layout = new QHBoxLayout(row);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->addWidget(edit, 1);
+	layout->addWidget(browse);
+	return row;
+}
+}
+
 OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *parent) : QDialog(parent) {
 	setWindowTitle(T("Options"));
 	setObjectName("optionsDialog");
 
 	auto *pages = new QListWidget;
 	pages->setObjectName("optionsPages");
-	pages->addItem(T("Interface"));
 	pages->setMaximumWidth(160);
+	auto *stack = new QStackedWidget;
+	// Aegisub's page order, without the audio pages: General, Video (Screen here), Interface, Backup.
+	auto add_page = [&](const char *title, QWidget *page) {
+		pages->addItem(T(title));
+		stack->addWidget(page);
+	};
+	add_page("General", BuildGeneralPage());
+	add_page("Screen", BuildScreenPage());
+	add_page("Interface", BuildInterfacePage(scroll_step, soft_line_break));
+	add_page("Backup", BuildBackupPage());
+	pages->setCurrentRow(0);
+	connect(pages, &QListWidget::currentRowChanged, stack, &QStackedWidget::setCurrentIndex);
 
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+	auto *row = new QHBoxLayout;
+	row->addWidget(pages);
+	row->addWidget(stack, 1);
+	auto *layout = new QVBoxLayout(this);
+	layout->addLayout(row, 1);
+	layout->addWidget(buttons);
+}
+
+QWidget *OptionsDialog::BuildGeneralPage() {
+	auto *page = new QWidget;
+	auto *layout = new QVBoxLayout(page);
+	auto *general = new QGroupBox(T("General"));
+	auto *form = new QFormLayout(general);
+	layout->addWidget(general);
+
+	// Aegisub option "App/Show Toolbar".
+	toolbar_show_ = new QCheckBox(T("Show main toolbar"));
+	toolbar_show_->setObjectName("showToolbar");
+	toolbar_show_->setChecked(kDefaultShowToolbar);
+	form->addRow(toolbar_show_);
+
+	// Aegisub option "App/Save UI State": the [Aegisub Project Garbage] section of an exported script.
+	ui_state_ = new QCheckBox(T("Save UI state in subtitles files"));
+	ui_state_->setObjectName("saveUiState");
+	ui_state_->setChecked(kDefaultSaveUiState);
+	ui_state_->setToolTip(T("Writes the editor's own keys (the active line and the like) into an exported script"));
+	form->addRow(ui_state_);
+
+	// Aegisub option "App/Auto/Load Linked Files". Aegisub asks by default; Subbl loads, because the
+	// linked files are the pages themselves, not something beside the subtitles.
+	load_linked_ = new QComboBox;
+	load_linked_->setObjectName("loadLinkedFiles");
+	for (const char *name : {"Never", "Always", "Ask"}) load_linked_->addItem(T(name));
+	load_linked_->setCurrentIndex(kDefaultLoadLinked);
+	load_linked_->setToolTip(T("Whether the linked page images of a project are read when it is opened"));
+	form->addRow(T("Automatically load linked files"), load_linked_);
+
+	// Aegisub option "Limits/Undo Levels".
+	undo_levels_ = new QSpinBox;
+	undo_levels_->setObjectName("undoLevels");
+	undo_levels_->setRange(2, 10000);
+	undo_levels_->setValue(kDefaultUndoLevels);
+	form->addRow(T("Undo Levels"), undo_levels_);
+
+	auto *recent = new QGroupBox(T("Recently Used Lists"));
+	auto *recent_form = new QFormLayout(recent);
+	layout->addWidget(recent);
+	// Aegisub option "Limits/MRU".
+	mru_files_ = new QSpinBox;
+	mru_files_->setObjectName("mruFiles");
+	mru_files_->setRange(0, 16);
+	mru_files_->setValue(kDefaultMruFiles);
+	recent_form->addRow(T("Files"), mru_files_);
+
+	// Aegisub's "Check for updates on startup" is not here: Subbl has no updater to switch on.
+	// "Toolbar Icon Size" waits for the toolbar icons, and the Find/Replace limit for Find/Replace.
+	layout->addStretch(1);
+	return page;
+}
+
+QWidget *OptionsDialog::BuildInterfacePage(int scroll_step, bool soft_line_break) {
 	scroll_ = new QSpinBox;
 	scroll_->setObjectName("scrollSpeed");
 	scroll_->setRange(20, 2000);
@@ -41,27 +132,24 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	hide_char_->setMaxLength(8);
 	hide_char_->setToolTip(T("What Simplify Tags shows in place of a block of override tags"));
 
-	auto *interface_page = new QWidget;
-	auto *form = new QFormLayout(interface_page);
+	auto *page = new QWidget;
+	auto *form = new QFormLayout(page);
 	form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
 	form->addRow(T("Hide overrides symbol"), hide_char_);
-	autosave_ = new QSpinBox;
-	autosave_->setObjectName("autosaveSeconds");
-	autosave_->setRange(0, 3600);
-	autosave_->setSuffix(" s");
-	autosave_->setSpecialValueText(T("off"));
-	autosave_->setToolTip(T("Seconds between the automatic copies of the project"));
-	form->addRow(T("Save a copy automatically every"), autosave_);
 
 	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
 	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
 	soft_->setObjectName("softLineBreak");
 	soft_->setChecked(soft_line_break);
 	form->addRow(soft_);
+	// The automatic copies moved to the Backup page, where Aegisub keeps them.
+	return page;
+}
 
-	// The Screen page (Aegisub's Video page, in its order and with its group boxes).
-	auto *screen_page = new QWidget;
-	auto *screen_layout = new QVBoxLayout(screen_page);
+QWidget *OptionsDialog::BuildScreenPage() {
+	// Aegisub's Video page, in its order and with its group boxes.
+	auto *page = new QWidget;
+	auto *screen_layout = new QVBoxLayout(page);
 	auto *options_group = new QGroupBox(T("Options"));
 	auto *screen_form = new QFormLayout(options_group);
 	screen_layout->addWidget(options_group);
@@ -132,24 +220,84 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	// and a page image carries no colour matrix, so none of those options could change anything
 	// (requirements section 13). Both script headers stay in Script > Properties.
 	screen_layout->addStretch(1);
+	return page;
+}
 
-	auto *stack = new QStackedWidget;
-	stack->addWidget(interface_page);
-	stack->addWidget(screen_page);
-	pages->addItem(T("Screen"));
-	pages->setCurrentRow(0);
-	connect(pages, &QListWidget::currentRowChanged, stack, &QStackedWidget::setCurrentIndex);
+QWidget *OptionsDialog::BuildBackupPage() {
+	// Aegisub's Backup page: Automatic Save and Automatic Backup.
+	auto *page = new QWidget;
+	auto *layout = new QVBoxLayout(page);
 
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-	connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	auto *save_group = new QGroupBox(T("Automatic Save"));
+	auto *save_form = new QFormLayout(save_group);
+	layout->addWidget(save_group);
 
-	auto *row = new QHBoxLayout;
-	row->addWidget(pages);
-	row->addWidget(stack, 1);
-	auto *layout = new QVBoxLayout(this);
-	layout->addLayout(row, 1);
-	layout->addWidget(buttons);
+	// Aegisub option "App/Auto/Save".
+	autosave_enable_ = new QCheckBox(T("Enable"));
+	autosave_enable_->setObjectName("autosaveEnable");
+	autosave_enable_->setChecked(kDefaultAutosaveOn);
+	save_form->addRow(autosave_enable_);
+
+	// Aegisub option "App/Auto/Save Every Seconds".
+	autosave_ = new QSpinBox;
+	autosave_->setObjectName("autosaveSeconds");
+	autosave_->setRange(1, 3600);
+	autosave_->setSuffix(" s");
+	autosave_->setValue(kDefaultAutosaveSeconds);
+	save_form->addRow(T("Interval in seconds"), autosave_);
+
+	// Aegisub option "Path/Auto/Save".
+	autosave_path_ = new QLineEdit(QString::fromLatin1(kDefaultAutosavePath));
+	autosave_path_->setObjectName("autosavePath");
+	autosave_browse_ = new QPushButton(T("Browse..."));
+	autosave_browse_->setObjectName("autosavePathBrowse");
+	save_form->addRow(T("Path"), PathRow(autosave_path_, autosave_browse_));
+
+	// Aegisub option "App/Auto/Save on Every Change": it saves the project itself after every change,
+	// not a copy (subs_controller.cpp), so it does not follow the Enable box above.
+	autosave_change_ = new QCheckBox(T("Autosave after every change"));
+	autosave_change_->setObjectName("autosaveEveryChange");
+	autosave_change_->setChecked(kDefaultAutosaveEveryChange);
+	autosave_change_->setToolTip(T("Saves the project itself after every change, once it has a file name"));
+	save_form->addRow(autosave_change_);
+
+	auto *backup_group = new QGroupBox(T("Automatic Backup"));
+	auto *backup_form = new QFormLayout(backup_group);
+	layout->addWidget(backup_group);
+
+	// Aegisub option "App/Auto/Backup": the project as it was before this session, copied once on open.
+	backup_enable_ = new QCheckBox(T("Enable"));
+	backup_enable_->setObjectName("backupEnable");
+	backup_enable_->setChecked(kDefaultBackupOn);
+	backup_form->addRow(backup_enable_);
+
+	// Aegisub option "Path/Auto/Backup".
+	backup_path_ = new QLineEdit(QString::fromLatin1(kDefaultBackupPath));
+	backup_path_->setObjectName("backupPath");
+	backup_browse_ = new QPushButton(T("Browse..."));
+	backup_browse_->setObjectName("backupPathBrowse");
+	backup_form->addRow(T("Path"), PathRow(backup_path_, backup_browse_));
+
+	// The interval and the paths follow their Enable box, as in Aegisub.
+	auto follow = [this](QCheckBox *box, QList<QWidget *> const &widgets) {
+		auto apply = [box, widgets] { for (QWidget *w : widgets) w->setEnabled(box->isChecked()); };
+		connect(box, &QCheckBox::toggled, this, apply);
+		apply();
+	};
+	// Aegisub links the interval and the path to the Enable box, but not "after every change".
+	follow(autosave_enable_, {autosave_, autosave_path_, autosave_browse_});
+	follow(backup_enable_, {backup_path_, backup_browse_});
+
+	auto browse_into = [this](QLineEdit *edit) {
+		const QString start = paths::DecodeString(edit->text());
+		const QString chosen = QFileDialog::getExistingDirectory(this, T("Choose a folder"), start);
+		if (!chosen.isEmpty()) edit->setText(chosen);
+	};
+	connect(autosave_browse_, &QPushButton::clicked, this, [browse_into, this] { browse_into(autosave_path_); });
+	connect(backup_browse_, &QPushButton::clicked, this, [browse_into, this] { browse_into(backup_path_); });
+
+	layout->addStretch(1);
+	return page;
 }
 
 int OptionsDialog::ScrollStep() const { return scroll_->value(); }
@@ -188,7 +336,32 @@ bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 void OptionsDialog::SetHideChar(QString const &symbol) { hide_char_->setText(symbol); }
 QString OptionsDialog::HideChar() const { return hide_char_->text(); }
 
-void OptionsDialog::SetAutosaveSeconds(int seconds) { autosave_->setValue(seconds); }
-int OptionsDialog::AutosaveSeconds() const { return autosave_->value(); }
+void OptionsDialog::SetAutosaveSeconds(int seconds) {
+	// 0 turns the automatic copies off, as the one setting on the old Interface page did.
+	autosave_enable_->setChecked(seconds > 0);
+	if (seconds > 0) autosave_->setValue(std::clamp(seconds, autosave_->minimum(), autosave_->maximum()));
+}
+int OptionsDialog::AutosaveSeconds() const { return autosave_enable_->isChecked() ? autosave_->value() : 0; }
+void OptionsDialog::SetAutosavePath(QString const &path) { autosave_path_->setText(path); }
+QString OptionsDialog::AutosavePath() const { return autosave_path_->text().trimmed(); }
+void OptionsDialog::SetAutosaveEveryChange(bool on) { autosave_change_->setChecked(on); }
+bool OptionsDialog::AutosaveEveryChange() const { return autosave_change_->isChecked(); }
+void OptionsDialog::SetBackupOnOpen(bool on) { backup_enable_->setChecked(on); }
+bool OptionsDialog::BackupOnOpen() const { return backup_enable_->isChecked(); }
+void OptionsDialog::SetBackupPath(QString const &path) { backup_path_->setText(path); }
+QString OptionsDialog::BackupPath() const { return backup_path_->text().trimmed(); }
+
+void OptionsDialog::SetShowToolbar(bool on) { toolbar_show_->setChecked(on); }
+bool OptionsDialog::ShowToolbar() const { return toolbar_show_->isChecked(); }
+void OptionsDialog::SetSaveUiState(bool on) { ui_state_->setChecked(on); }
+bool OptionsDialog::SaveUiState() const { return ui_state_->isChecked(); }
+void OptionsDialog::SetLoadLinkedFiles(int mode) {
+	if (mode >= 0 && mode < load_linked_->count()) load_linked_->setCurrentIndex(mode);
+}
+int OptionsDialog::LoadLinkedFiles() const { return load_linked_->currentIndex(); }
+void OptionsDialog::SetUndoLevels(int levels) { undo_levels_->setValue(levels); }
+int OptionsDialog::UndoLevels() const { return undo_levels_->value(); }
+void OptionsDialog::SetMruFiles(int count) { mru_files_->setValue(count); }
+int OptionsDialog::MruFiles() const { return mru_files_->value(); }
 
 }

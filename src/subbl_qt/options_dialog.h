@@ -1,5 +1,6 @@
-// Options window (Aegisub layout: a list of pages on the left). Pages so far: Interface and Screen
-// (Aegisub's Video page, with the audio and script resolution items removed; requirements section 13).
+// Options window (Aegisub layout: a list of pages on the left), in Aegisub's page order without the
+// audio pages: General, Screen (Aegisub's Video page), Interface and Backup. What each page keeps and
+// drops of Aegisub's own is in requirements section 13.
 #pragma once
 #include <QDialog>
 
@@ -54,10 +55,52 @@ public:
 	void SetHideChar(QString const &symbol);
 	QString HideChar() const;
 	QLineEdit *hideCharEdit() const { return hide_char_; }
-	/// Seconds between the automatic copies; 0 turns them off (Aegisub's App/Auto/Save).
+	/// Seconds between the automatic copies; 0 turns them off (Aegisub's "App/Auto/Save" together with
+	/// "App/Auto/Save Every Seconds", which the Backup page shows as an Enable box and an interval).
 	void SetAutosaveSeconds(int seconds);
 	int AutosaveSeconds() const;
 	QSpinBox *autosaveBox() const { return autosave_; }
+	QCheckBox *autosaveEnableBox() const { return autosave_enable_; }
+	/// Aegisub option "Path/Auto/Save" (default "?state/autosave"); path tokens are allowed.
+	void SetAutosavePath(QString const &path);
+	QString AutosavePath() const;
+	QLineEdit *autosavePathEdit() const { return autosave_path_; }
+	QPushButton *autosavePathBrowse() const { return autosave_browse_; }
+	/// Aegisub option "App/Auto/Save on Every Change" (default off).
+	void SetAutosaveEveryChange(bool on);
+	bool AutosaveEveryChange() const;
+	QCheckBox *autosaveEveryChangeBox() const { return autosave_change_; }
+	/// Aegisub option "App/Auto/Backup" (default on): a copy of the project as it was, made when it opens.
+	void SetBackupOnOpen(bool on);
+	bool BackupOnOpen() const;
+	QCheckBox *backupEnableBox() const { return backup_enable_; }
+	/// Aegisub option "Path/Auto/Backup" (default "?state/autoback").
+	void SetBackupPath(QString const &path);
+	QString BackupPath() const;
+	QLineEdit *backupPathEdit() const { return backup_path_; }
+	QPushButton *backupPathBrowse() const { return backup_browse_; }
+	/// Aegisub option "App/Show Toolbar" (default on).
+	void SetShowToolbar(bool on);
+	bool ShowToolbar() const;
+	QCheckBox *showToolbarBox() const { return toolbar_show_; }
+	/// Aegisub option "App/Save UI State" (default on): whether an exported script carries the
+	/// [Aegisub Project Garbage] section with the editor's own keys.
+	void SetSaveUiState(bool on);
+	bool SaveUiState() const;
+	QCheckBox *saveUiStateBox() const { return ui_state_; }
+	/// Aegisub option "App/Auto/Load Linked Files": 0 never, 1 always, 2 ask. For Subbl these are the
+	/// linked page images of a project; the default is Always, because the pages are the content.
+	void SetLoadLinkedFiles(int mode);
+	int LoadLinkedFiles() const;
+	QComboBox *loadLinkedBox() const { return load_linked_; }
+	/// Aegisub option "Limits/Undo Levels" (2..10000, default 50).
+	void SetUndoLevels(int levels);
+	int UndoLevels() const;
+	QSpinBox *undoLevelsSpin() const { return undo_levels_; }
+	/// Aegisub option "Limits/MRU" (0..16, default 16): how many files the Recent menus hold.
+	void SetMruFiles(int count);
+	int MruFiles() const;
+	QSpinBox *mruFilesSpin() const { return mru_files_; }
 	int ScrollStep() const;
 	QSpinBox *scrollSpin() const { return scroll_; }
 
@@ -71,8 +114,24 @@ public:
 	static constexpr bool kDefaultShowPagesInSlider = true;    // Video/Slider/Show Keyframes
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
+	static constexpr bool kDefaultShowToolbar = true;          // App/Show Toolbar
+	static constexpr bool kDefaultSaveUiState = true;          // App/Save UI State
+	static constexpr int kDefaultLoadLinked = 1;               // App/Auto/Load Linked Files; Aegisub asks (2)
+	static constexpr int kDefaultUndoLevels = 50;              // Limits/Undo Levels
+	static constexpr int kDefaultMruFiles = 16;                // Limits/MRU
+	static constexpr bool kDefaultAutosaveOn = true;           // App/Auto/Save
+	static constexpr int kDefaultAutosaveSeconds = 60;         // App/Auto/Save Every Seconds
+	static constexpr const char *kDefaultAutosavePath = "?state/autosave";   // Path/Auto/Save
+	static constexpr bool kDefaultAutosaveEveryChange = false; // App/Auto/Save on Every Change
+	static constexpr bool kDefaultBackupOn = true;             // App/Auto/Backup
+	static constexpr const char *kDefaultBackupPath = "?state/autoback";     // Path/Auto/Backup
 
 private:
+	QWidget *BuildGeneralPage();
+	QWidget *BuildScreenPage();
+	QWidget *BuildInterfacePage(int scroll_step, bool soft_line_break);
+	QWidget *BuildBackupPage();
+
 	QSpinBox *scroll_ = nullptr;
 	QLineEdit *hide_char_ = nullptr;
 	QSpinBox *autosave_ = nullptr;
@@ -89,6 +148,18 @@ private:
 	QComboBox *screenshot_ = nullptr;
 	QString screenshot_custom_;        ///< a screenshot folder set by hand, kept while the drop-down is untouched
 	bool screenshot_touched_ = false;
+	QCheckBox *autosave_enable_ = nullptr;
+	QLineEdit *autosave_path_ = nullptr;
+	QPushButton *autosave_browse_ = nullptr;
+	QCheckBox *autosave_change_ = nullptr;
+	QCheckBox *backup_enable_ = nullptr;
+	QLineEdit *backup_path_ = nullptr;
+	QPushButton *backup_browse_ = nullptr;
+	QCheckBox *toolbar_show_ = nullptr;
+	QCheckBox *ui_state_ = nullptr;
+	QComboBox *load_linked_ = nullptr;
+	QSpinBox *undo_levels_ = nullptr;
+	QSpinBox *mru_files_ = nullptr;
 };
 
 }

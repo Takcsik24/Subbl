@@ -53,7 +53,7 @@ std::string Normalise(std::string const& text, std::string const& newline) {
 }
 
 bool ExportBytes(Document const& doc, ExportFormat format, std::vector<std::string> const& filters,
-                 std::string const& encoding, std::string &out, std::string &error) {
+                 std::string const& encoding, std::string &out, std::string &error, bool ui_state) {
 	std::string text;
 	if (format == ExportFormat::Txt) {
 		text = ExportText(doc.Ass());
@@ -64,7 +64,7 @@ bool ExportBytes(Document const& doc, ExportFormat format, std::vector<std::stri
 			if (name == "Fix Styles") FixStyles(copy);
 			// "Clean Tags" is not available without the Lua host; it is skipped.
 		}
-		text = WriteScript(copy, doc.Keep());
+		text = WriteScript(copy, doc.Keep(), ui_state);
 	}
 
 #ifdef _WIN32

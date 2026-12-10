@@ -532,6 +532,9 @@ void MainWindow::WireActions() {
 		                                    OptionsDialog::kDefaultShowPagesInSlider).toBool());
 		SetVisualToolsAutohide(settings.value("tool/visual_autohide",
 		                                      OptionsDialog::kDefaultVisualToolsAutohide).toBool());
+		SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		doc_.SetUndoLevels(size_t(std::max(2, settings.value("limits/undo_levels",
+		                                                     OptionsDialog::kDefaultUndoLevels).toInt())));
 		model_->SetHideChar(settings.value("grid/hide_overrides_char",
 		                                   QString::fromUtf8(DocumentModel::kDefaultHideChar)).toString());
 		model_->SetTagMode(settings.value("grid/hide_overrides", 1).toInt());
@@ -745,6 +748,15 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
+	// Aegisub option "App/Auto/Save on Every Change" (subs_controller.cpp): it saves the file itself
+	// after every change, once the project has a name.
+	if (change.kind != Kind::Selection && change.kind != Kind::Saved && !path_.isEmpty() &&
+	    doc_.IsModified() && !saving_every_change_ &&
+	    QSettings().value("autosave/every_change", OptionsDialog::kDefaultAutosaveEveryChange).toBool()) {
+		saving_every_change_ = true;
+		SaveFile(path_);
+		saving_every_change_ = false;
+	}
 }
 
 void MainWindow::SyncSelectionToDocument() {
@@ -820,11 +832,12 @@ void MainWindow::RefreshPages() {
 		if (img.isNull()) {
 			if (auto const *file = doc_.FindPageFile(i))
 				img = QImage::fromData(reinterpret_cast<const uchar *>(file->data.data()), int(file->data.size()));
-			else if (!pages[i].embedded)
+			else if (!pages[i].embedded && load_linked_images_)
 				img = QImage(key);
 		}
 		used.insert(key, img);
-		if (img.isNull() && !pages[i].embedded) ++missing;
+		// Images left unread on purpose are not missing (Aegisub "App/Auto/Load Linked Files").
+		if (img.isNull() && !pages[i].embedded && load_linked_images_) ++missing;
 		images.push_back(img);
 		sizes.push_back({pages[i].width, pages[i].height});
 	}
@@ -1314,6 +1327,8 @@ bool MainWindow::OpenFile(QString const &path, QString *error, QString const &ch
 	// An imported ASS script has no project yet, so Save asks for a .subbl name.
 	path_ = project ? path : QString();
 	RecentAdd("Subtitle", path);
+	if (project) BackupOnOpen(path);
+	DecideLoadLinked();
 	doc_.SetSelection(doc_.LineCount() > 0 ? std::vector<int>{0} : std::vector<int>{}, 0);
 	RefreshPages();
 	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
@@ -1337,11 +1352,54 @@ bool MainWindow::SaveFile(QString const &path, QString *error) {
 	return true;
 }
 
+void MainWindow::SetLoadsLinkedImages(bool on) {
+	if (load_linked_images_ == on) return;
+	load_linked_images_ = on;
+	image_cache_.clear();
+	last_sources_.clear();   // the page list is the same; the images behind it are not
+	RefreshPages();
+	UpdateUi();
+}
+
+void MainWindow::DecideLoadLinked() {
+	// Aegisub option "App/Auto/Load Linked Files": 0 never, 1 always, 2 ask.
+	int linked = 0;
+	for (auto const &page : doc_.Proj().pages) if (!page.embedded) ++linked;
+	if (linked == 0) {
+		load_linked_images_ = true;
+		return;
+	}
+	const int mode = QSettings().value("app/load_linked_files", OptionsDialog::kDefaultLoadLinked).toInt();
+	if (mode == 0) { load_linked_images_ = false; return; }
+	if (mode != 2) { load_linked_images_ = true; return; }
+	if (ask_load_linked) { load_linked_images_ = ask_load_linked(linked); return; }
+	load_linked_images_ = QMessageBox::question(this, T("Subbl"),
+		T("This project links %1 image file(s). Read them now?").arg(linked)) == QMessageBox::Yes;
+}
+
+void MainWindow::BackupOnOpen(QString const &path) {
+	// Aegisub subs_controller.cpp: on open, the file as it was is copied to the Automatic Backup folder.
+	if (!QSettings().value("autosave/backup", OptionsDialog::kDefaultBackupOn).toBool()) return;
+	if (path.isEmpty() || !QFileInfo::exists(path)) return;
+	QString option = QSettings().value("path/backup",
+	                                   QString::fromLatin1(OptionsDialog::kDefaultBackupPath)).toString().trimmed();
+	// An empty path means the folder of the file itself, as in Aegisub.
+	QString folder = option.isEmpty() ? QFileInfo(path).absolutePath() : paths::DecodeString(option);
+	if (folder.isEmpty()) return;
+	QDir().mkpath(folder);
+	QFileInfo info(path);
+	const QString copy = QDir(folder).filePath(info.completeBaseName() + ".ORIGINAL." + info.suffix());
+	QFile::remove(copy);
+	QFile::copy(path, copy);
+}
+
 bool MainWindow::ExportFile(QString const &path, subbl::ExportFormat format, std::vector<std::string> const &filters,
                             std::string const &encoding, QString *error) {
 	auto fail = [&](QString const &why) { if (error) *error = why; return false; };
 	std::string bytes, err;
-	if (!subbl::ExportBytes(doc_, format, filters, encoding, bytes, err)) return fail(QString::fromStdString(err));
+	const bool ui_state = QSettings().value("app/save_ui_state", OptionsDialog::kDefaultSaveUiState).toBool();
+	if (!subbl::ExportBytes(doc_, format, filters, encoding, bytes, err, ui_state))
+		return fail(QString::fromStdString(err));
 	QSaveFile file(path);
 	if (!file.open(QIODevice::WriteOnly)) return fail(file.errorString());
 	file.write(bytes.data(), static_cast<qint64>(bytes.size()));
@@ -1449,6 +1507,7 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 		}
 		pages.push_back(info);
 	}
+	load_linked_images_ = true;   // the person just picked these files
 	doc_.AddPages(std::move(pages), std::move(files));
 	for (QString const &path : sorted) RecentAdd("Images", path);
 	return true;
@@ -1721,6 +1780,12 @@ void MainWindow::ApplySliderTicks() {
 	seek_->setTickPosition(on ? QSlider::TicksBelow : QSlider::NoTicks);
 }
 
+void MainWindow::SetShowToolbar(bool on) {
+	// Aegisub option "App/Show Toolbar"
+	QSettings().setValue("app/show_toolbar", on);
+	if (toolbar_) toolbar_->setVisible(on);
+}
+
 void MainWindow::SetVisualToolsAutohide(bool on) {
 	visual_autohide_ = on;
 	QSettings().setValue("tool/visual_autohide", on);
@@ -1764,14 +1829,38 @@ void MainWindow::OpenOptions() {
 		dialog.SetVisualToolsAutohide(visual_autohide_);
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
+		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetSaveUiState(settings.value("app/save_ui_state", OptionsDialog::kDefaultSaveUiState).toBool());
+		dialog.SetLoadLinkedFiles(settings.value("app/load_linked_files",
+		                                        OptionsDialog::kDefaultLoadLinked).toInt());
+		dialog.SetUndoLevels(settings.value("limits/undo_levels", OptionsDialog::kDefaultUndoLevels).toInt());
+		dialog.SetMruFiles(MruLimit());
+		dialog.SetAutosavePath(settings.value("path/autosave",
+		                                      QString::fromLatin1(OptionsDialog::kDefaultAutosavePath)).toString());
+		dialog.SetAutosaveEveryChange(settings.value("autosave/every_change",
+		                                             OptionsDialog::kDefaultAutosaveEveryChange).toBool());
+		dialog.SetBackupOnOpen(settings.value("autosave/backup", OptionsDialog::kDefaultBackupOn).toBool());
+		dialog.SetBackupPath(settings.value("path/backup",
+		                                    QString::fromLatin1(OptionsDialog::kDefaultBackupPath)).toString());
 	}
 	if (dialog.exec() == QDialog::Accepted) {
 		{
 			QSettings settings;
 			settings.setValue("path/screenshot", dialog.ScreenshotPath());
+			settings.setValue("app/save_ui_state", dialog.SaveUiState());
+			settings.setValue("app/load_linked_files", dialog.LoadLinkedFiles());
+			settings.setValue("limits/undo_levels", dialog.UndoLevels());
+			settings.setValue("limits/mru", dialog.MruFiles());
+			settings.setValue("path/autosave", dialog.AutosavePath());
+			settings.setValue("autosave/every_change", dialog.AutosaveEveryChange());
+			settings.setValue("autosave/backup", dialog.BackupOnOpen());
+			settings.setValue("path/backup", dialog.BackupPath());
 		}
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
+		SetShowToolbar(dialog.ShowToolbar());
+		doc_.SetUndoLevels(size_t(dialog.UndoLevels()));
+		// A Recent list that is already longer is cut on the next file, as in Aegisub.
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
 		QSettings().setValue("screen/fit_widest", dialog.FitWidest());
 		QSettings().setValue("screen/width", dialog.ScreenWidth());
@@ -1801,8 +1890,12 @@ void MainWindow::OpenImagesDialog() {
 // ---- Recent files (Aegisub MRUManager: newest first, at most Limits/MRU = 16, a file that fails to open is removed) ----
 
 namespace {
-constexpr int kMruLimit = 16;
 QString MruKey(std::string const &type) { return "mru/" + QString::fromStdString(type).toLower(); }
+}
+
+int MainWindow::MruLimit() {
+	// Aegisub option "Limits/MRU"
+	return std::clamp(QSettings().value("limits/mru", OptionsDialog::kDefaultMruFiles).toInt(), 0, 16);
 }
 
 QStringList MainWindow::RecentFiles(std::string const &type) {
@@ -1814,7 +1907,7 @@ void MainWindow::RecentAdd(std::string const &type, QString const &path) {
 	QStringList list = RecentFiles(type);
 	list.removeAll(full);
 	list.prepend(full);
-	while (list.size() > kMruLimit) list.removeLast();
+	while (list.size() > MruLimit()) list.removeLast();
 	QSettings().setValue(MruKey(type), list);
 }
 

@@ -84,6 +84,8 @@ private Q_SLOTS:
 		QCoreApplication::setOrganizationName("SubblTest");
 		QSettings().clear();
 		QSettings().setValue("screen/fit_widest", false);   // the other tests set their own zoom; one test turns it on
+		// Aegisub copies a file as it was when it opens it; the test that checks that turns it on.
+		QSettings().setValue("autosave/backup", false);
 	}
 
 	void menuBarOrder() {
@@ -528,6 +530,13 @@ private Q_SLOTS:
 		QVERIFY(!w.OpenFile(dir.filePath("missing.ass"), &err));
 	}
 
+	/// The whole file as text.
+	static QString ReadAll(QString const &path) {
+		QFile f(path);
+		if (!f.open(QIODevice::ReadOnly)) return QString();
+		return QString::fromUtf8(f.readAll());
+	}
+
 	static QStringList WriteImages(QTemporaryDir &dir, int count, int w = 800, int h = 1200) {
 		QStringList paths;
 		for (int i = 0; i < count; ++i) {
@@ -950,9 +959,12 @@ private Q_SLOTS:
 		QCOMPARE(d.scrollSpin()->value(), 240);
 		d.scrollSpin()->setValue(500);
 		QCOMPARE(d.ScrollStep(), 500);
-		QVERIFY(d.findChild<QListWidget *>("optionsPages")->item(0)->text() == "Interface");
+		// Aegisub's page order without the audio pages
+		QStringList page_titles;
+		for (int i = 0; i < d.findChild<QListWidget *>("optionsPages")->count(); ++i)
+			page_titles << d.findChild<QListWidget *>("optionsPages")->item(i)->text();
+		QCOMPARE(page_titles, (QStringList{"General", "Screen", "Interface", "Backup"}));
 		QCOMPARE(d.DefaultZoomIndex(), 3);   // 50%
-		QCOMPARE(d.findChild<QListWidget *>("optionsPages")->item(1)->text(), QString("Screen"));
 		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
 		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
 		QCOMPARE(d.WheelAction(2), 8);   // Shift scrolls sideways
@@ -999,6 +1011,218 @@ private Q_SLOTS:
 			QVERIFY2(!text.contains("Layout Resolution"), qPrintable(text));
 			QVERIFY2(!text.contains("YCbCr"), qPrintable(text));
 		}
+	}
+
+	void generalPageOptions() {
+		// Aegisub's General page, as far as requirements section 13 keeps it
+		subbl_qt::OptionsDialog d(240);
+		QCOMPARE(d.showToolbarBox()->text(), QString("Show main toolbar"));
+		QVERIFY(d.ShowToolbar());
+		QCOMPARE(d.saveUiStateBox()->text(), QString("Save UI state in subtitles files"));
+		QVERIFY(d.SaveUiState());
+		QCOMPARE(d.loadLinkedBox()->count(), 3);
+		QCOMPARE(d.loadLinkedBox()->itemText(0), QString("Never"));
+		QCOMPARE(d.LoadLinkedFiles(), 1);   // Always: the linked files are the pages themselves
+		d.SetLoadLinkedFiles(2);
+		QCOMPARE(d.LoadLinkedFiles(), 2);
+		QCOMPARE(d.UndoLevels(), 50);       // Aegisub's Limits/Undo Levels
+		QCOMPARE(d.undoLevelsSpin()->minimum(), 2);
+		QCOMPARE(d.undoLevelsSpin()->maximum(), 10000);
+		QCOMPARE(d.MruFiles(), 16);         // Aegisub's Limits/MRU
+		QCOMPARE(d.mruFilesSpin()->maximum(), 16);
+		d.SetMruFiles(3);
+		QCOMPARE(d.MruFiles(), 3);
+	}
+
+	void backupPageOptions() {
+		subbl_qt::OptionsDialog d(240);
+		// Aegisub's Backup page: Automatic Save and Automatic Backup
+		QVERIFY(d.autosaveEnableBox()->isChecked());
+		QCOMPARE(d.AutosaveSeconds(), 60);              // App/Auto/Save Every Seconds
+		QCOMPARE(d.autosaveBox()->minimum(), 1);
+		QCOMPARE(d.AutosavePath(), QString("?state/autosave"));
+		QVERIFY(!d.AutosaveEveryChange());
+		QVERIFY(d.BackupOnOpen());
+		QCOMPARE(d.BackupPath(), QString("?state/autoback"));
+		// the interval and the path follow the Enable box; "after every change" does not, as in Aegisub
+		QVERIFY(d.autosaveBox()->isEnabled());
+		QVERIFY(d.autosavePathEdit()->isEnabled());
+		d.autosaveEnableBox()->setChecked(false);
+		QVERIFY(!d.autosaveBox()->isEnabled());
+		QVERIFY(!d.autosavePathEdit()->isEnabled());
+		QVERIFY(!d.autosavePathBrowse()->isEnabled());
+		QVERIFY(d.autosaveEveryChangeBox()->isEnabled());
+		QCOMPARE(d.AutosaveSeconds(), 0);               // off, as the old single setting expressed it
+		d.SetAutosaveSeconds(120);
+		QVERIFY(d.autosaveEnableBox()->isChecked());
+		QCOMPARE(d.AutosaveSeconds(), 120);
+		d.SetAutosaveSeconds(0);
+		QVERIFY(!d.autosaveEnableBox()->isChecked());
+		// the backup path follows its own Enable box
+		d.backupEnableBox()->setChecked(false);
+		QVERIFY(!d.backupPathEdit()->isEnabled());
+		d.SetBackupPath("/tmp/backups");
+		QCOMPARE(d.BackupPath(), QString("/tmp/backups"));
+	}
+
+	void showToolbarOption() {
+		MainWindow w;
+		auto restore = qScopeGuard([] { QSettings().remove("app/show_toolbar"); });
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(!w.mainToolBar()->isHidden());
+		w.SetShowToolbar(false);
+		QVERIFY(w.mainToolBar()->isHidden());
+		w.SetShowToolbar(true);
+		QVERIFY(!w.mainToolBar()->isHidden());
+	}
+
+	void undoLevelsOption() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		// Aegisub keeps max(Limits/Undo Levels, 2) states, the state the file opened in among them
+		w.document().SetUndoLevels(3);
+		QCOMPARE(w.document().UndoLevels(), size_t(3));
+		for (int i = 0; i < 8; ++i) {
+			w.document().SetLineText(0, QString("line %1").arg(i).toStdString(), QString("step%1").arg(i).toStdString());
+		}
+		int steps = 0;
+		while (w.document().CanUndo()) {
+			w.document().Undo();
+			++steps;
+		}
+		QCOMPARE(steps, 2);   // three states: two undo steps
+		w.document().SetUndoLevels(1);
+		QCOMPARE(w.document().UndoLevels(), size_t(2));   // never below two
+	}
+
+	void recentListLimitOption() {
+		QTemporaryDir dir;
+		QSettings().remove("mru/subtitle");
+		QSettings().setValue("limits/mru", 2);
+		auto restore = qScopeGuard([] {
+			QSettings().remove("limits/mru");
+			QSettings().remove("mru/subtitle");
+		});
+		QCOMPARE(MainWindow::MruLimit(), 2);
+		for (int i = 0; i < 4; ++i) MainWindow::RecentAdd("Subtitle", dir.filePath(QString("f%1.subbl").arg(i)));
+		QCOMPARE(MainWindow::RecentFiles("Subtitle").size(), 2);
+		// newest first, as in Aegisub's MRU
+		QVERIFY(MainWindow::RecentFiles("Subtitle").first().endsWith("f3.subbl"));
+	}
+
+	void saveUiStateOption() {
+		QTemporaryDir dir;
+		MainWindow w;
+		auto restore = qScopeGuard([] { QSettings().remove("app/save_ui_state"); });
+		// a script with the four keys Aegisub's option gates
+		QString path = dir.filePath("state.ass");
+		{
+			QFile f(path);
+			QVERIFY(f.open(QIODevice::WriteOnly));
+			f.write("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 600\n\n"
+			        "[Aegisub Project Garbage]\nVideo File: movie.mkv\nVideo Zoom Percent: 0.500000\n"
+			        "Scroll Position: 4\nActive Line: 2\n\n"
+			        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+			        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
+			        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+			        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+			        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+			        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n");
+		}
+		QVERIFY(w.OpenFile(path));
+		const QString out = dir.filePath("out.ass");
+		QSettings().setValue("app/save_ui_state", true);
+		QVERIFY(w.ExportFile(out, subbl::ExportFormat::Ass, {}, "Unicode (UTF-8)"));
+		QString written = ReadAll(out);
+		QVERIFY(written.contains("Active Line: 2"));
+		QVERIFY(written.contains("Scroll Position: 4"));
+		QVERIFY(written.contains("Video File: movie.mkv"));
+		// off: the editor's own keys are left out, the rest of the garbage section stays
+		QSettings().setValue("app/save_ui_state", false);
+		QVERIFY(w.ExportFile(out, subbl::ExportFormat::Ass, {}, "Unicode (UTF-8)"));
+		written = ReadAll(out);
+		QVERIFY(!written.contains("Active Line:"));
+		QVERIFY(!written.contains("Scroll Position:"));
+		QVERIFY(!written.contains("Video Zoom Percent:"));
+		QVERIFY(written.contains("Video File: movie.mkv"));
+	}
+
+	void loadLinkedImagesOption() {
+		QTemporaryDir dir;
+		auto restore = qScopeGuard([] { QSettings().remove("app/load_linked_files"); });
+		// a project with linked (not embedded) images
+		QString project;
+		{
+			MainWindow maker;
+			QVERIFY(maker.OpenFile(WriteAss(dir)));
+			QVERIFY(maker.SetImageMode(true, dir.path()));
+			QVERIFY(maker.OpenImages(WriteImages(dir, 2, 100, 140)));
+			project = dir.filePath("linked.subbl");
+			QVERIFY(maker.SaveFile(project));
+		}
+		// Always (the Subbl default): the images are read
+		QSettings().setValue("app/load_linked_files", 1);
+		{
+			MainWindow w;
+			QVERIFY(w.OpenFile(project));
+			QVERIFY(w.LoadsLinkedImages());
+			QCOMPARE(w.screen()->PageCount(), size_t(2));
+			QVERIFY(!w.screen()->RenderPage(0, true).isNull());
+		}
+		// Never: the pages are there, the images are not read
+		QSettings().setValue("app/load_linked_files", 0);
+		{
+			MainWindow w;
+			QVERIFY(w.OpenFile(project));
+			QVERIFY(!w.LoadsLinkedImages());
+			QCOMPARE(w.screen()->PageCount(), size_t(2));
+			// and they are not reported as missing, because nobody looked for them
+			QVERIFY(!w.statusBar()->currentMessage().contains("not found"));
+			w.SetLoadsLinkedImages(true);   // reading them later shows them
+			QVERIFY(w.LoadsLinkedImages());
+		}
+		// Ask: the answer decides
+		QSettings().setValue("app/load_linked_files", 2);
+		{
+			MainWindow w;
+			int asked = 0;
+			w.ask_load_linked = [&](int count) { asked = count; return false; };
+			QVERIFY(w.OpenFile(project));
+			QCOMPARE(asked, 2);
+			QVERIFY(!w.LoadsLinkedImages());
+		}
+	}
+
+	void backupOnOpenOption() {
+		QTemporaryDir dir;
+		QTemporaryDir backups;
+		QString project;
+		{
+			MainWindow maker;
+			QVERIFY(maker.OpenFile(WriteAss(dir)));
+			project = dir.filePath("work.subbl");
+			QVERIFY(maker.SaveFile(project));
+		}
+		QSettings().setValue("autosave/backup", true);
+		QSettings().setValue("path/backup", backups.path());
+		auto restore = qScopeGuard([] {
+			QSettings().setValue("autosave/backup", false);   // off again for the other tests
+			QSettings().remove("path/backup");
+		});
+		MainWindow w;
+		QVERIFY(w.OpenFile(project));
+		// Aegisub copies the file as it was to <name>.ORIGINAL.<ext> in the backup folder
+		const QString copy = QDir(backups.path()).filePath("work.ORIGINAL.subbl");
+		QVERIFY2(QFileInfo::exists(copy), qPrintable(copy));
+		QCOMPARE(QFileInfo(copy).size(), QFileInfo(project).size());
+		// off: nothing is copied
+		QFile::remove(copy);
+		QSettings().setValue("autosave/backup", false);
+		MainWindow other;
+		QVERIFY(other.OpenFile(project));
+		QVERIFY(!QFileInfo::exists(copy));
 	}
 
 	void pageSliderTicksOption() {
