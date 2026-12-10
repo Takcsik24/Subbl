@@ -1633,6 +1633,7 @@ private Q_SLOTS:
 	void stylesManagerFollowsAegisub() {
 		QTemporaryDir dir, store;
 		subbl_qt::StyleManagerDialog::SetUserDir(store.path());
+		auto restore_user_dir = qScopeGuard([] { subbl_qt::StyleManagerDialog::SetUserDir(QString()); });
 		MainWindow w;
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.actionByName("tool/style/manager")->isEnabled());
@@ -1927,6 +1928,7 @@ private Q_SLOTS:
 	void styleEditorIsModeless() {
 		QTemporaryDir dir, store;
 		subbl_qt::StyleManagerDialog::SetUserDir(store.path());
+		auto restore_user_dir = qScopeGuard([] { subbl_qt::StyleManagerDialog::SetUserDir(QString()); });
 		MainWindow w;
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		subbl::Document &doc = w.document();
@@ -2871,6 +2873,7 @@ private Q_SLOTS:
 	void pathsFollowAegisub() {
 		// ?data is the program's folder and ?user is the person's; dictionaries, autosave and the style
 		// catalogue live under them, as in Aegisub
+		subbl_qt::paths::Init();   // this test wants the real tokens, whatever an earlier test pointed away
 		auto plain = [](QString const &path) { return QDir::fromNativeSeparators(path); };
 		auto decoded = [&](const char *token) { return plain(subbl_qt::paths::DecodeString(token)); };
 		auto of = [&](agi::fs::path const &path) { return plain(QString::fromStdString(path.string())); };

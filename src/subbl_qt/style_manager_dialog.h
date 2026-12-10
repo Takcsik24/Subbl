@@ -33,6 +33,7 @@ public:
 	~StyleManagerDialog() override;
 
 	/// Folder holding the catalogs (`catalog/*.sty` below it). Default: the application data folder.
+	/// The tests point the whole user folder at one of their own; an empty name puts it back.
 	static void SetUserDir(QString const& dir);
 
 	// Hooks the tests replace; the defaults ask the user.
