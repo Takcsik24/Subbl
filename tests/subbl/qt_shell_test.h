@@ -2585,29 +2585,29 @@ private Q_SLOTS:
 	void pathsFollowAegisub() {
 		// ?data is the program's folder and ?user is the person's; dictionaries, autosave and the style
 		// catalogue live under them, as in Aegisub
-		QString user = subbl_qt::paths::DecodeString("?user");
+		auto plain = [](QString const &path) { return QDir::fromNativeSeparators(path); };
+		auto decoded = [&](const char *token) { return plain(subbl_qt::paths::DecodeString(token)); };
+		auto of = [&](agi::fs::path const &path) { return plain(QString::fromStdString(path.string())); };
+		const QString user = decoded("?user");
+		const QString program = plain(QCoreApplication::applicationDirPath());
 		QVERIFY(!user.isEmpty());
-		QCOMPARE(subbl_qt::paths::DecodeString("?data"), QCoreApplication::applicationDirPath());
-		QCOMPARE(subbl_qt::paths::DecodeString("?dictionary"),
-		         QCoreApplication::applicationDirPath() + "/dictionaries");
-		QCOMPARE(subbl_qt::paths::AutosaveFolder(), user + "/autosave");
+		QCOMPARE(decoded("?data"), program);
+		QCOMPARE(decoded("?dictionary"), program + "/dictionaries");
+		QCOMPARE(plain(subbl_qt::paths::AutosaveFolder()), user + "/autosave");
 		auto folders = subbl_qt::paths::DictionaryFolders();
 		QCOMPARE(int(folders.size()), 2);
-		QCOMPARE(QString::fromStdString(folders[0].string()), user + "/dictionaries");
-		QCOMPARE(QString::fromStdString(folders[1].string()),
-		         QCoreApplication::applicationDirPath() + "/dictionaries");
-		QCOMPARE(QString::fromStdString(subbl_qt::paths::UserDictionaryFolder().string()),
-		         user + "/dictionaries");
+		QCOMPARE(of(folders[0]), user + "/dictionaries");
+		QCOMPARE(of(folders[1]), program + "/dictionaries");
+		QCOMPARE(of(subbl_qt::paths::UserDictionaryFolder()), user + "/dictionaries");
 
 		// a folder of its own puts everything there, which is what portable mode does
 		QTemporaryDir own;
 		subbl_qt::paths::SetUserFolderOverride(own.path());
-		QCOMPARE(subbl_qt::paths::DecodeString("?user"), own.path());
-		QCOMPARE(subbl_qt::paths::AutosaveFolder(), own.path() + "/autosave");
-		QCOMPARE(QString::fromStdString(subbl_qt::paths::UserDictionaryFolder().string()),
-		         own.path() + "/dictionaries");
+		QCOMPARE(decoded("?user"), plain(own.path()));
+		QCOMPARE(plain(subbl_qt::paths::AutosaveFolder()), plain(own.path()) + "/autosave");
+		QCOMPARE(of(subbl_qt::paths::UserDictionaryFolder()), plain(own.path()) + "/dictionaries");
 		subbl_qt::paths::SetUserFolderOverride(QString());
-		QCOMPARE(subbl_qt::paths::DecodeString("?user"), user);
+		QCOMPARE(decoded("?user"), user);
 	}
 
 	void scriptPropertiesDialog() {
