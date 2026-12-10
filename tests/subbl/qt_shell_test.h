@@ -27,6 +27,7 @@
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
 #include "../../src/subbl_qt/paths.h"
+#include "../../src/subbl_qt/i18n.h"
 #include "../../src/subbl_qt/translations.h"
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
