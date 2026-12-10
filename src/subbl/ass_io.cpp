@@ -122,7 +122,7 @@ bool ParseScript(std::string const& text, AssFile &ass, Preserved &keep, std::st
 	return true;
 }
 
-std::string WriteScript(AssFile const& ass, Preserved const& keep, bool ui_state) {
+std::string WriteScript(AssFile const& ass, Preserved const& keep) {
 	std::string out;
 	const std::string &nl = keep.line_ending;
 	auto line = [&](std::string const& s) { out += s; out += nl; };
@@ -149,13 +149,10 @@ std::string WriteScript(AssFile const& ass, Preserved const& keep, bool ui_state
 		text("Keyframes File: ", p.keyframes_file);
 		number("Video AR Mode: ", p.ar_mode);
 		number("Video AR Value: ", p.ar_value);
-		// Aegisub's "App/Save UI State" gates these four keys and nothing else (subtitle_format_ass.cpp).
-		if (ui_state) {
-			number("Video Zoom Percent: ", p.video_zoom);
-			number("Scroll Position: ", p.scroll_position);
-			number("Active Line: ", p.active_row);
-			number("Video Position: ", p.video_position);
-		}
+		number("Video Zoom Percent: ", p.video_zoom);
+		number("Scroll Position: ", p.scroll_position);
+		number("Active Line: ", p.active_row);
+		number("Video Position: ", p.video_position);
 		if (!rows.empty()) {
 			blank_then("[Aegisub Project Garbage]");
 			for (auto const& row : rows) line(row);

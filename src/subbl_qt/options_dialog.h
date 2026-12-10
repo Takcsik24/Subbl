@@ -83,11 +83,6 @@ public:
 	void SetShowToolbar(bool on);
 	bool ShowToolbar() const;
 	QCheckBox *showToolbarBox() const { return toolbar_show_; }
-	/// Aegisub option "App/Save UI State" (default on): whether an exported script carries the
-	/// [Aegisub Project Garbage] section with the editor's own keys.
-	void SetSaveUiState(bool on);
-	bool SaveUiState() const;
-	QCheckBox *saveUiStateBox() const { return ui_state_; }
 	/// Aegisub option "App/Auto/Load Linked Files": 0 never, 1 always, 2 ask. For Subbl these are the
 	/// linked page images of a project; the default is Always, because the pages are the content.
 	void SetLoadLinkedFiles(int mode);
@@ -115,7 +110,6 @@ public:
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
 	static constexpr bool kDefaultShowToolbar = true;          // App/Show Toolbar
-	static constexpr bool kDefaultSaveUiState = true;          // App/Save UI State
 	static constexpr int kDefaultLoadLinked = 1;               // App/Auto/Load Linked Files; Aegisub asks (2)
 	static constexpr int kDefaultUndoLevels = 50;              // Limits/Undo Levels
 	static constexpr int kDefaultMruFiles = 16;                // Limits/MRU
@@ -156,7 +150,6 @@ private:
 	QLineEdit *backup_path_ = nullptr;
 	QPushButton *backup_browse_ = nullptr;
 	QCheckBox *toolbar_show_ = nullptr;
-	QCheckBox *ui_state_ = nullptr;
 	QComboBox *load_linked_ = nullptr;
 	QSpinBox *undo_levels_ = nullptr;
 	QSpinBox *mru_files_ = nullptr;

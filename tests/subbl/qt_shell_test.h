@@ -530,13 +530,6 @@ private Q_SLOTS:
 		QVERIFY(!w.OpenFile(dir.filePath("missing.ass"), &err));
 	}
 
-	/// The whole file as text.
-	static QString ReadAll(QString const &path) {
-		QFile f(path);
-		if (!f.open(QIODevice::ReadOnly)) return QString();
-		return QString::fromUtf8(f.readAll());
-	}
-
 	static QStringList WriteImages(QTemporaryDir &dir, int count, int w = 800, int h = 1200) {
 		QStringList paths;
 		for (int i = 0; i < count; ++i) {
@@ -1018,8 +1011,6 @@ private Q_SLOTS:
 		subbl_qt::OptionsDialog d(240);
 		QCOMPARE(d.showToolbarBox()->text(), QString("Show main toolbar"));
 		QVERIFY(d.ShowToolbar());
-		QCOMPARE(d.saveUiStateBox()->text(), QString("Save UI state in subtitles files"));
-		QVERIFY(d.SaveUiState());
 		QCOMPARE(d.loadLinkedBox()->count(), 3);
 		QCOMPARE(d.loadLinkedBox()->itemText(0), QString("Never"));
 		QCOMPARE(d.LoadLinkedFiles(), 1);   // Always: the linked files are the pages themselves
@@ -1110,43 +1101,6 @@ private Q_SLOTS:
 		QCOMPARE(MainWindow::RecentFiles("Subtitle").size(), 2);
 		// newest first, as in Aegisub's MRU
 		QVERIFY(MainWindow::RecentFiles("Subtitle").first().endsWith("f3.subbl"));
-	}
-
-	void saveUiStateOption() {
-		QTemporaryDir dir;
-		MainWindow w;
-		auto restore = qScopeGuard([] { QSettings().remove("app/save_ui_state"); });
-		// a script with the four keys Aegisub's option gates
-		QString path = dir.filePath("state.ass");
-		{
-			QFile f(path);
-			QVERIFY(f.open(QIODevice::WriteOnly));
-			f.write("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 600\n\n"
-			        "[Aegisub Project Garbage]\nVideo File: movie.mkv\nVideo Zoom Percent: 0.500000\n"
-			        "Scroll Position: 4\nActive Line: 2\n\n"
-			        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
-			        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
-			        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-			        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
-			        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-			        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n");
-		}
-		QVERIFY(w.OpenFile(path));
-		const QString out = dir.filePath("out.ass");
-		QSettings().setValue("app/save_ui_state", true);
-		QVERIFY(w.ExportFile(out, subbl::ExportFormat::Ass, {}, "Unicode (UTF-8)"));
-		QString written = ReadAll(out);
-		QVERIFY(written.contains("Active Line: 2"));
-		QVERIFY(written.contains("Scroll Position: 4"));
-		QVERIFY(written.contains("Video File: movie.mkv"));
-		// off: the editor's own keys are left out, the rest of the garbage section stays
-		QSettings().setValue("app/save_ui_state", false);
-		QVERIFY(w.ExportFile(out, subbl::ExportFormat::Ass, {}, "Unicode (UTF-8)"));
-		written = ReadAll(out);
-		QVERIFY(!written.contains("Active Line:"));
-		QVERIFY(!written.contains("Scroll Position:"));
-		QVERIFY(!written.contains("Video Zoom Percent:"));
-		QVERIFY(written.contains("Video File: movie.mkv"));
 	}
 
 	void loadLinkedImagesOption() {

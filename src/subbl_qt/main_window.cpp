@@ -1397,9 +1397,7 @@ bool MainWindow::ExportFile(QString const &path, subbl::ExportFormat format, std
                             std::string const &encoding, QString *error) {
 	auto fail = [&](QString const &why) { if (error) *error = why; return false; };
 	std::string bytes, err;
-	const bool ui_state = QSettings().value("app/save_ui_state", OptionsDialog::kDefaultSaveUiState).toBool();
-	if (!subbl::ExportBytes(doc_, format, filters, encoding, bytes, err, ui_state))
-		return fail(QString::fromStdString(err));
+	if (!subbl::ExportBytes(doc_, format, filters, encoding, bytes, err)) return fail(QString::fromStdString(err));
 	QSaveFile file(path);
 	if (!file.open(QIODevice::WriteOnly)) return fail(file.errorString());
 	file.write(bytes.data(), static_cast<qint64>(bytes.size()));
@@ -1830,7 +1828,6 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
-		dialog.SetSaveUiState(settings.value("app/save_ui_state", OptionsDialog::kDefaultSaveUiState).toBool());
 		dialog.SetLoadLinkedFiles(settings.value("app/load_linked_files",
 		                                        OptionsDialog::kDefaultLoadLinked).toInt());
 		dialog.SetUndoLevels(settings.value("limits/undo_levels", OptionsDialog::kDefaultUndoLevels).toInt());
@@ -1847,7 +1844,6 @@ void MainWindow::OpenOptions() {
 		{
 			QSettings settings;
 			settings.setValue("path/screenshot", dialog.ScreenshotPath());
-			settings.setValue("app/save_ui_state", dialog.SaveUiState());
 			settings.setValue("app/load_linked_files", dialog.LoadLinkedFiles());
 			settings.setValue("limits/undo_levels", dialog.UndoLevels());
 			settings.setValue("limits/mru", dialog.MruFiles());

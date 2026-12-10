@@ -75,7 +75,8 @@ void StyleList::keyPressEvent(QKeyEvent *event) {
 
 void StyleManagerDialog::SetUserDir(QString const& dir) {
 	if (!config::path) config::path = new agi::Path;
-	config::path->SetToken("?user", agi::fs::path(S(dir)));
+	// the whole user folder, so ?user, ?cache and ?state stay in step (libaegisub Path::SetUserDir)
+	config::path->SetUserDir(agi::fs::path(S(dir)));
 	user_dir_set = true;
 }
 

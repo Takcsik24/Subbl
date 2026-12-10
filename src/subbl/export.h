@@ -30,8 +30,9 @@ constexpr const char *kDefaultExportEncoding = "Unicode (UTF-8)";
 /// applied, written as ASS. TXT: the bubble text; filters are skipped. Newlines are the platform's
 /// (TextFileWriter), the text is converted to `encoding`, and a BOM is written unless the encoding
 /// cannot hold one. Returns false and sets `error` if the encoding is unknown.
-/// `ui_state` false leaves the editor's own keys out of an exported script (Aegisub "App/Save UI State").
+/// Note: like Aegisub's AssExporter the script is copied first, and AssFile's copy constructor does not
+/// carry ProjectProperties, so an exported script has no [Aegisub Project Garbage] section.
 bool ExportBytes(Document const& doc, ExportFormat format, std::vector<std::string> const& filters,
-                 std::string const& encoding, std::string &out, std::string &error, bool ui_state = true);
+                 std::string const& encoding, std::string &out, std::string &error);
 
 }

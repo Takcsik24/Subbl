@@ -79,13 +79,6 @@ QWidget *OptionsDialog::BuildGeneralPage() {
 	toolbar_show_->setChecked(kDefaultShowToolbar);
 	form->addRow(toolbar_show_);
 
-	// Aegisub option "App/Save UI State": the [Aegisub Project Garbage] section of an exported script.
-	ui_state_ = new QCheckBox(T("Save UI state in subtitles files"));
-	ui_state_->setObjectName("saveUiState");
-	ui_state_->setChecked(kDefaultSaveUiState);
-	ui_state_->setToolTip(T("Writes the editor's own keys (the active line and the like) into an exported script"));
-	form->addRow(ui_state_);
-
 	// Aegisub option "App/Auto/Load Linked Files". Aegisub asks by default; Subbl loads, because the
 	// linked files are the pages themselves, not something beside the subtitles.
 	load_linked_ = new QComboBox;
@@ -112,8 +105,11 @@ QWidget *OptionsDialog::BuildGeneralPage() {
 	mru_files_->setValue(kDefaultMruFiles);
 	recent_form->addRow(T("Files"), mru_files_);
 
-	// Aegisub's "Check for updates on startup" is not here: Subbl has no updater to switch on.
-	// "Toolbar Icon Size" waits for the toolbar icons, and the Find/Replace limit for Find/Replace.
+	// Not here, and why (requirements section 13): "Check for updates on startup" (Subbl has no updater),
+	// "Save UI state in subtitles files" (Subbl saves .subbl projects, which carry the editor's state in
+	// the project itself, and its only ASS output is Export, which copies the script without the
+	// [Aegisub Project Garbage] section, exactly as Aegisub's own exporter does), "Toolbar Icon Size"
+	// (no toolbar icons yet) and the Find/Replace limit (no Find/Replace yet).
 	layout->addStretch(1);
 	return page;
 }
@@ -353,8 +349,6 @@ QString OptionsDialog::BackupPath() const { return backup_path_->text().trimmed(
 
 void OptionsDialog::SetShowToolbar(bool on) { toolbar_show_->setChecked(on); }
 bool OptionsDialog::ShowToolbar() const { return toolbar_show_->isChecked(); }
-void OptionsDialog::SetSaveUiState(bool on) { ui_state_->setChecked(on); }
-bool OptionsDialog::SaveUiState() const { return ui_state_->isChecked(); }
 void OptionsDialog::SetLoadLinkedFiles(int mode) {
 	if (mode >= 0 && mode < load_linked_->count()) load_linked_->setCurrentIndex(mode);
 }
