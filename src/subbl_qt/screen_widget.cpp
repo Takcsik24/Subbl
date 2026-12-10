@@ -198,6 +198,27 @@ void ScreenWidget::paintEvent(QPaintEvent *) {
 	}
 }
 
+bool ScreenWidget::viewportEvent(QEvent *event) {
+	// Aegisub video_display: the visual tools can hide while the mouse is away from the video.
+	if (event->type() == QEvent::Enter && on_hover) on_hover(true);
+	else if (event->type() == QEvent::Leave && on_hover) on_hover(false);
+	return QAbstractScrollArea::viewportEvent(event);
+}
+
+QImage ScreenWidget::RenderPage(size_t index, bool raw, bool subs_only) {
+	if (index >= sizes_.size()) return {};
+	const subbl::Page page = sizes_[index];
+	if (page.width <= 0 || page.height <= 0) return {};
+	QImage out(page.width, page.height, QImage::Format_ARGB32_Premultiplied);
+	out.fill(subs_only ? Qt::transparent : Qt::black);
+	QPainter p(&out);
+	if (!subs_only && index < images_.size() && !images_[index].isNull())
+		p.drawImage(QRect(0, 0, page.width, page.height), images_[index]);
+	if (!raw)
+		for (auto const &o : OverlayOf(index)) p.drawImage(o.pos, o.image);
+	return out;
+}
+
 void ScreenWidget::resizeEvent(QResizeEvent *event) {
 	QAbstractScrollArea::resizeEvent(event);
 	const size_t page = current_page_;

@@ -66,6 +66,7 @@
 #include <QDir>
 #include <QFile>
 #include <QDesktopServices>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QFontDatabase>
@@ -252,6 +253,14 @@ void MainWindow::BuildMenus() {
 		zoom_group_->addAction(a);
 	}
 	AddAction(screen, "screen/reset_pan", T("&Reset Screen Pan"));
+
+	// Right-click menu of the screen (Aegisub's video_context, without Copy coordinates to Clipboard).
+	AddAction(nullptr, "screen/frame/save", T("Save PNG snapshot"));
+	AddAction(nullptr, "screen/frame/copy", T("&Copy image to Clipboard"));
+	AddAction(nullptr, "screen/frame/save/raw", T("Save PNG snapshot (no subtitles)"));
+	AddAction(nullptr, "screen/frame/copy/raw", T("Copy image to Clipboard (no subtitles)"));
+	AddAction(nullptr, "screen/frame/save/subs", T("Save PNG snapshot (only subtitles)"));
+	AddAction(nullptr, "screen/frame/copy/subs", T("Copy image to Clipboard (only subtitles)"));
 
 	auto *automation = AddMenu(T("A&utomation"));
 	AddAction(automation, "am/manager", T("&Automation Manager..."));
@@ -519,6 +528,10 @@ void MainWindow::WireActions() {
 		                settings.value("screen/ctrl_scroll_action", OptionsDialog::kDefaultWheel[1]).toInt(),
 		                settings.value("screen/shift_scroll_action", OptionsDialog::kDefaultWheel[2]).toInt());
 		SetScrollStep(settings.value("interface/scroll_step", OptionsDialog::kDefaultScrollStep).toInt());
+		SetShowPagesInSlider(settings.value("screen/slider_show_pages",
+		                                    OptionsDialog::kDefaultShowPagesInSlider).toBool());
+		SetVisualToolsAutohide(settings.value("tool/visual_autohide",
+		                                      OptionsDialog::kDefaultVisualToolsAutohide).toBool());
 		model_->SetHideChar(settings.value("grid/hide_overrides_char",
 		                                   QString::fromUtf8(DocumentModel::kDefaultHideChar)).toString());
 		model_->SetTagMode(settings.value("grid/hide_overrides", 1).toInt());
@@ -532,6 +545,18 @@ void MainWindow::WireActions() {
 	on("screen/zoom/100", [this] { ApplyScale(1.0, true); });
 	on("screen/zoom/200", [this] { ApplyScale(2.0, true); });
 	on("screen/reset_pan", [this] { ResetContentZoom(); });
+	// The snapshots of the screen (Aegisub video/frame/save and video/frame/copy).
+	auto snapshot = [this](bool raw, bool subs_only) {
+		const QString path = SaveSnapshot(raw, subs_only);
+		if (path.isEmpty()) statusBar()->showMessage(T("Could not save the snapshot"), 5000);
+		else statusBar()->showMessage(T("Snapshot saved: %1").arg(QDir::toNativeSeparators(path)), 5000);
+	};
+	on("screen/frame/save", [snapshot] { snapshot(false, false); });
+	on("screen/frame/save/raw", [snapshot] { snapshot(true, false); });
+	on("screen/frame/save/subs", [snapshot] { snapshot(false, true); });
+	on("screen/frame/copy", [this] { CopyImageToClipboard(false, false); });
+	on("screen/frame/copy/raw", [this] { CopyImageToClipboard(true, false); });
+	on("screen/frame/copy/subs", [this] { CopyImageToClipboard(false, true); });
 	// Aegisub default hotkeys: video/zoom/in and video/zoom/out.
 	actionByName("screen/zoom/in")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Plus));
 	actionByName("screen/zoom/out")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Minus));
@@ -650,6 +675,10 @@ void MainWindow::WireActions() {
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
 	screen_->on_resized = [this] { FitWidest(); };
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
+	screen_->on_hover = [this](bool over) {
+		screen_hovered_ = over;
+		ApplyVisualToolsVisibility();
+	};
 	connect(zoom_box_, QOverload<int>::of(&QComboBox::activated), this, [this](int i) { ApplyScale((i + 1) * 0.125, true); });
 	connect(zoom_box_->lineEdit(), &QLineEdit::returnPressed, this, [this] {
 		QString text = zoom_box_->currentText();
@@ -664,6 +693,12 @@ void MainWindow::WireActions() {
 	connect(pages_, &QListWidget::customContextMenuRequested, this, [this](QPoint pos) {
 		QMenu *menu = BuildPagesMenu();
 		menu->exec(pages_->viewport()->mapToGlobal(pos));
+		delete menu;
+	});
+	screen_->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(screen_, &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
+		QMenu *menu = BuildScreenMenu();
+		menu->exec(screen_->mapToGlobal(pos));
 		delete menu;
 	});
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
@@ -809,6 +844,7 @@ void MainWindow::RefreshPages() {
 	}
 	seek_->setEnabled(images.size() > 1);
 	seek_->setRange(0, images.empty() ? 0 : int(images.size()) - 1);
+	ApplySliderTicks();
 	const bool first_pages = screen_->PageCount() == 0;
 	screen_->SetPageSpacing(doc_.PageSpacing());
 	screen_->SetPages(std::move(images), std::move(sizes));
@@ -820,6 +856,10 @@ void MainWindow::RefreshPages() {
 	}
 	syncing_ = guard;
 	actionByName("screen/close")->setEnabled(!pages.empty());
+	// Aegisub's snapshot commands need a video; here they need a page.
+	for (const char *name : {"screen/frame/save", "screen/frame/copy", "screen/frame/save/raw",
+	                         "screen/frame/copy/raw", "screen/frame/save/subs", "screen/frame/copy/subs"})
+		actionByName(name)->setEnabled(!pages.empty());
 	renderer_.SetScript(doc_.ScriptText());
 	screen_->InvalidateOverlays();
 	UpdateLineControls();
@@ -1012,6 +1052,83 @@ bool MainWindow::RemoveSelectedPages() {
 	return true;
 }
 
+QString MainWindow::ScreenshotFolder() const {
+	// Aegisub save_snapshot: the option is a path token or a path. "?pages" is the folder of the page image
+	// (Aegisub's "?video"); with embedded images there is no such folder, so it falls back to "?script",
+	// as Aegisub does for dummy video. An undecidable folder becomes the home folder.
+	QString option = QSettings().value("path/screenshot",
+	                                   QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString();
+	if (option.isEmpty()) option = QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath);
+	auto page_folder = [this]() -> QString {
+		auto const &pages = doc_.Proj().pages;
+		const size_t index = screen_->CurrentPage();
+		if (index >= pages.size() || pages[index].embedded) return QString();
+		return QFileInfo(QString::fromStdString(pages[index].source)).absolutePath();
+	};
+	QString folder;
+	if (option.startsWith('?')) {
+		if (option.startsWith("?pages")) folder = page_folder();
+		if (folder.isEmpty() && (option.startsWith("?pages") || option.startsWith("?script")))
+			folder = path_.isEmpty() ? QString() : QFileInfo(path_).absolutePath();
+		if (folder.isEmpty())
+			folder = paths::DecodeString(option.startsWith("?pages") || option.startsWith("?script")
+			                             ? QStringLiteral("?user") : option);
+		if (folder.isEmpty() || folder == "/" || folder == "\\")
+			folder = QDir::homePath();
+	}
+	else if (option == ".") folder = QDir::currentPath();
+	else {
+		QDir dir(option);
+		folder = dir.isAbsolute() ? option : QDir(paths::DecodeString(QStringLiteral("?user"))).filePath(option);
+	}
+	return folder;
+}
+
+QString MainWindow::SaveSnapshot(bool raw, bool subs_only) {
+	const size_t index = screen_->CurrentPage();
+	QImage image = screen_->RenderPage(index, raw, subs_only);
+	if (image.isNull()) return QString();
+	QString folder = ScreenshotFolder();
+	if (folder.isEmpty()) folder = QDir::homePath();
+	QDir().mkpath(folder);
+	// Aegisub names the file after the video: <stem>_<counter>_<frame>.png, counting from 1 in each run.
+	auto const &pages = doc_.Proj().pages;
+	QString stem;
+	if (index < pages.size()) stem = QFileInfo(QString::fromStdString(pages[index].source)).completeBaseName();
+	if (stem.isEmpty() && !path_.isEmpty()) stem = QFileInfo(path_).completeBaseName();
+	if (stem.isEmpty()) stem = "subbl";
+	QString path;
+	do {
+		path = QDir(folder).filePath(QString("%1_%2_%3.png").arg(stem)
+		                             .arg(snapshot_count_++, 3, 10, QChar('0')).arg(index));
+	} while (QFileInfo::exists(path));
+	if (!image.save(path, "PNG")) return QString();
+	return path;
+}
+
+bool MainWindow::CopyImageToClipboard(bool raw, bool subs_only) {
+	QImage image = screen_->RenderPage(screen_->CurrentPage(), raw, subs_only);
+	if (image.isNull()) return false;
+	QGuiApplication::clipboard()->setImage(image);
+	return true;
+}
+
+QMenu *MainWindow::BuildScreenMenu() {
+	// Aegisub's video_context menu, without Copy coordinates to Clipboard (requirements section 6).
+	auto *menu = new QMenu(this);
+	menu->addAction(actionByName("screen/frame/save"));
+	menu->addAction(actionByName("screen/frame/copy"));
+	menu->addSeparator();
+	menu->addAction(actionByName("screen/frame/save/raw"));
+	menu->addAction(actionByName("screen/frame/copy/raw"));
+	menu->addSeparator();
+	menu->addAction(actionByName("screen/frame/save/subs"));
+	menu->addAction(actionByName("screen/frame/copy/subs"));
+	menu->addSeparator();
+	menu->addAction(actionByName("screen/reset_pan"));
+	return menu;
+}
+
 QMenu *MainWindow::BuildPagesMenu() {
 	auto *menu = new QMenu(this);
 	menu->addAction(actionByName("screen/open"));
@@ -1202,6 +1319,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error, QString const &ch
 	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
 	FollowSelection();
 	UpdateUi();
+	UpdateLayoutResolution();   // as Aegisub does when the script's video opens with it
 	return true;
 }
 
@@ -1332,8 +1450,11 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 		}
 		pages.push_back(info);
 	}
+	const bool first_pages = doc_.Proj().pages.empty();
 	doc_.AddPages(std::move(pages), std::move(files));
 	for (QString const &path : sorted) RecentAdd("Images", path);
+	// Aegisub asks about the layout resolution when a video is opened; here, when a project gets its pages.
+	if (first_pages) UpdateLayoutResolution();
 	return true;
 }
 
@@ -1589,6 +1710,31 @@ void MainWindow::ShowTagMode() {
 	for (int i = 0; i < 3; ++i) actionByName(kNames[i])->setChecked(model_->TagMode() == i);
 }
 
+void MainWindow::SetShowPagesInSlider(bool on) {
+	QSettings().setValue("screen/slider_show_pages", on);
+	ApplySliderTicks();
+}
+
+void MainWindow::ApplySliderTicks() {
+	const bool on = QSettings().value("screen/slider_show_pages",
+	                                  OptionsDialog::kDefaultShowPagesInSlider).toBool();
+	// Aegisub marks the keyframes on the video slider; the slider is the page slider here, so every page
+	// gets a tick. Too many pages would be a grey band, so the ticks thin out like Aegisub's do not.
+	const int pages = seek_->maximum() - seek_->minimum() + 1;
+	seek_->setTickInterval(pages > 60 ? (pages + 59) / 60 : 1);
+	seek_->setTickPosition(on ? QSlider::TicksBelow : QSlider::NoTicks);
+}
+
+void MainWindow::SetVisualToolsAutohide(bool on) {
+	visual_autohide_ = on;
+	QSettings().setValue("tool/visual_autohide", on);
+	ApplyVisualToolsVisibility();
+}
+
+void MainWindow::ApplyVisualToolsVisibility() {
+	if (visual_tools_) visual_tools_->setVisible(!visual_autohide_ || screen_hovered_);
+}
+
 void MainWindow::SetWheelActions(int plain, int ctrl, int shift) {
 	screen_->SetWheelActions(plain, ctrl, shift);
 	QSettings settings;
@@ -1615,7 +1761,37 @@ void MainWindow::OpenOptions() {
 	dialog.SetDefaultZoomIndex(QSettings().value("interface/default_zoom", OptionsDialog::kDefaultZoomIndex).toInt());
 	dialog.SetHideChar(model_->HideChar());
 	dialog.SetAutosaveSeconds(subbl_qt::Autosave::Seconds());
+	{
+		QSettings settings;
+		dialog.SetShowPagesInSlider(settings.value("screen/slider_show_pages",
+		                                           OptionsDialog::kDefaultShowPagesInSlider).toBool());
+		dialog.SetVisualToolsAutohide(visual_autohide_);
+		dialog.SetScreenshotPath(settings.value("path/screenshot",
+		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
+		dialog.SetMissingLayoutRes(settings.value("screen/no_layoutres",
+		                                          OptionsDialog::kDefaultMissingLayoutRes).toInt());
+		dialog.SetLayoutResMismatch(settings.value("screen/layoutres_mismatch",
+		                                           OptionsDialog::kDefaultLayoutResMismatch).toInt());
+		dialog.SetUntaggedMatrixWarning(settings.value("screen/untagged_matrix_warning",
+		                                               OptionsDialog::kDefaultUntaggedMatrixWarning).toBool());
+		dialog.SetHdrWarning(settings.value("screen/hdr_warning", OptionsDialog::kDefaultHdrWarning).toBool());
+		dialog.SetMissingYCbCr(settings.value("screen/no_ycbcr", OptionsDialog::kDefaultMissingYCbCr).toInt());
+		dialog.SetYCbCrMismatch(settings.value("screen/ycbcr_mismatch",
+		                                       OptionsDialog::kDefaultYCbCrMismatch).toInt());
+	}
 	if (dialog.exec() == QDialog::Accepted) {
+		{
+			QSettings settings;
+			settings.setValue("path/screenshot", dialog.ScreenshotPath());
+			settings.setValue("screen/no_layoutres", dialog.MissingLayoutRes());
+			settings.setValue("screen/layoutres_mismatch", dialog.LayoutResMismatch());
+			settings.setValue("screen/untagged_matrix_warning", dialog.UntaggedMatrixWarning());
+			settings.setValue("screen/hdr_warning", dialog.HdrWarning());
+			settings.setValue("screen/no_ycbcr", dialog.MissingYCbCr());
+			settings.setValue("screen/ycbcr_mismatch", dialog.YCbCrMismatch());
+		}
+		SetShowPagesInSlider(dialog.ShowPagesInSlider());
+		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());
 		QSettings().setValue("screen/fit_widest", dialog.FitWidest());
 		QSettings().setValue("screen/width", dialog.ScreenWidth());
@@ -1721,6 +1897,114 @@ bool MainWindow::ApplyScriptProperties(std::vector<std::pair<std::string, std::s
 	}
 	if (count) doc_.Commit("property changes", subbl::DocumentChange::Kind::Everything);
 	return count > 0;
+}
+
+namespace {
+/// Aegisub dialog_video_properties.cpp check_ar_changed.
+bool ArChanged(int sx, int sy, int vx, int vy) {
+	if (sy == 0 || vy == 0) return true;
+	const double sar = double(sx) / double(sy), var = double(vx) / double(vy);
+	return std::abs(sar - var) / var > .01;
+}
+
+/// Aegisub prompt_choice_dialog: the message with a list of the choices under it. -1 when cancelled.
+int PromptChoice(QWidget *parent, QString const &message, QString const &title,
+                 QStringList const &choices, int initial) {
+	QDialog d(parent);
+	d.setWindowTitle(title);
+	d.setObjectName("promptChoiceDialog");
+	auto *list = new QListWidget;
+	list->setObjectName("promptChoices");
+	list->addItems(choices);
+	list->setCurrentRow(initial >= 0 && initial < int(choices.size()) ? initial : 0);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	auto *layout = new QVBoxLayout(&d);
+	auto *label = new QLabel(message);
+	label->setTextFormat(Qt::PlainText);
+	layout->addWidget(label);
+	layout->addWidget(list, 1);
+	layout->addWidget(buttons);
+	QObject::connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+	QObject::connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+	QObject::connect(list, &QListWidget::itemDoubleClicked, &d, &QDialog::accept);
+	return d.exec() == QDialog::Accepted ? list->currentRow() : -1;
+}
+}
+
+void MainWindow::UpdateLayoutResolution() {
+	// Aegisub update_layout_res (dialog_video_properties.cpp), with the pages in place of the video: the
+	// first page's size is the resolution the subtitles will be laid out on.
+	auto const &pages = doc_.Proj().pages;
+	if (pages.empty()) return;
+	const int vx = pages[0].width, vy = pages[0].height;
+	if (vx <= 0 || vy <= 0) return;
+	const int spx = doc_.Ass().GetScriptInfoAsInt("PlayResX");
+	const int spy = doc_.Ass().GetScriptInfoAsInt("PlayResY");
+	const int sx = doc_.Ass().GetScriptInfoAsInt("LayoutResX");
+	const int sy = doc_.Ass().GetScriptInfoAsInt("LayoutResY");
+	QSettings settings;
+	auto ask = [&](QString const &message, QString const &title, QStringList const &choices, int initial) {
+		if (ask_layout_res) return ask_layout_res(message, title, choices, initial);
+		return PromptChoice(this, message, title, choices, initial);
+	};
+	auto set_layout = [this](int x, int y) {
+		doc_.Edit().SetScriptInfo("LayoutResX", std::to_string(x));
+		doc_.Edit().SetScriptInfo("LayoutResY", std::to_string(y));
+		doc_.Commit("change layout resolution", subbl::DocumentChange::Kind::Everything);
+	};
+	const QString size_of_pages = QString("%1 \xC3\x97 %2").arg(vx).arg(vy);   // U+00D7 multiplication sign
+
+	if (sx == 0 || sy == 0) {
+		// 0 never, 1 ask, 2 always from the pages, 3 always from the script resolution.
+		int action = settings.value("screen/no_layoutres", OptionsDialog::kDefaultMissingLayoutRes).toInt();
+		if (action == 1) {
+			const QStringList choices{
+				T("Leave layout resolution unset"),
+				T("Set script's layout resolution to the pages' (%1)").arg(size_of_pages),
+				T("Set script's layout resolution to its script resolution (%1 \xC3\x97 %2)").arg(spx).arg(spy)};
+			int choice = ask(T("The current subtitle file has no layout resolution set.\n\n"
+			                   "If you plan to use this subtitle file on these newly loaded pages,\n"
+			                   "you should set the subtitle file's layout resolution to the pages' resolution.\n\n"
+			                   "If you plan to use different pages, you may want to leave\n"
+			                   "the layout resolution unset until you load the right pages.\n\n"
+			                   "This prompt can be configured in the preferences."),
+			                 T("Set script's layout resolution?"), choices,
+			                 settings.value("screen/last_no_layoutres_choice", 1).toInt());
+			if (choice < 0) choice = 0;   // cancel: leave it unset
+			else settings.setValue("screen/last_no_layoutres_choice", choice);
+			action = choice == 1 ? 2 : choice == 2 ? 3 : 0;
+		}
+		if (action == 2) set_layout(vx, vy);
+		else if (action == 3 && spx > 0 && spy > 0) set_layout(spx, spy);
+		return;
+	}
+
+	if (sx == vx && sy == vy) return;
+	// 0 never, 1 only when the aspect ratio changes, 2 always.
+	const int condition = settings.value("screen/layoutres_mismatch",
+	                                     OptionsDialog::kDefaultLayoutResMismatch).toInt();
+	if (condition == 0) return;
+	const bool ar_changed = ArChanged(sx, sy, vx, vy);
+	if (!ar_changed && condition == 1) return;
+	const QString message = ar_changed
+		? T("The resolution of the loaded pages and the layout resolution specified for the subtitles "
+		    "differ in aspect ratios.\n\n"
+		    "Page resolution:    %1\n"
+		    "Subtitle layout resolution:    %2 \xC3\x97 %3\n\n"
+		    "Change layout resolution of subtitles to match the pages?").arg(size_of_pages).arg(sx).arg(sy)
+		: T("The resolution of the loaded pages and the layout resolution specified for the subtitles "
+		    "don't match.\n\n"
+		    "Page resolution:    %1\n"
+		    "Subtitle layout resolution:    %2 \xC3\x97 %3\n\n"
+		    "Usually, this is not an issue, and you may leave the subtitle file's layout resolution as it is.")
+		    .arg(size_of_pages).arg(sx).arg(sy);
+	const QStringList choices{T("Leave layout resolution as it is (%1 \xC3\x97 %2)").arg(sx).arg(sy),
+	                          T("Set script's layout resolution to the pages' (%1)").arg(size_of_pages)};
+	int choice = ask(message, T("Layout resolution mismatch"), choices,
+	                 settings.value("screen/last_layoutres_mismatch_choice", 0).toInt());
+	if (choice < 0) return;
+	settings.setValue("screen/last_layoutres_mismatch_choice", choice);
+	if (choice == 1) set_layout(vx, vy);
 }
 
 void MainWindow::ScriptPropertiesDialog() {

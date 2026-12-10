@@ -41,6 +41,8 @@
 #include <QGuiApplication>
 #include "subbl/export.h"
 #include <QCheckBox>
+#include <QEnterEvent>
+#include <QGroupBox>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSplitter>
@@ -82,6 +84,16 @@ private Q_SLOTS:
 		QCoreApplication::setOrganizationName("SubblTest");
 		QSettings().clear();
 		QSettings().setValue("screen/fit_widest", false);   // the other tests set their own zoom; one test turns it on
+		// Aegisub asks about the layout resolution when a video opens; the tests that check it turn it on.
+		QSettings().setValue("screen/no_layoutres", 0);
+		QSettings().setValue("screen/layoutres_mismatch", 0);
+	}
+
+	/// The value of a [Script Info] key as the saved script has it.
+	static QString ScriptInfo(subbl::Document const &doc, QString const &key) {
+		for (QString const &line : QString::fromStdString(doc.ScriptText()).split('\n'))
+			if (line.startsWith(key + ":")) return line.mid(key.size() + 1).trimmed();
+		return QString();
 	}
 
 	void menuBarOrder() {
@@ -968,6 +980,168 @@ private Q_SLOTS:
 		d.SetWheelAction(0, 0);
 		QCOMPARE(d.WheelAction(0), 0);
 		QCOMPARE(d.defaultZoomBox()->itemText(7), QString("100%"));
+	}
+
+	void screenPageOptions() {
+		// Aegisub's Video page, kept on the Screen page (requirements section 13)
+		subbl_qt::OptionsDialog d(240);
+		QCOMPARE(d.showPagesBox()->text(), QString("Show pages in slider"));
+		QVERIFY(d.ShowPagesInSlider());        // Aegisub's "Show keyframes in slider" is on by default
+		QCOMPARE(d.autohideBox()->text(), QString("Only show visual tools when mouse is over screen"));
+		QVERIFY(!d.VisualToolsAutohide());     // Aegisub Tool/Visual/Autohide: off
+		QCOMPARE(d.ScreenshotPath(), QString("?pages"));
+		QCOMPARE(d.screenshotBox()->count(), 3);
+		QCOMPARE(d.screenshotBox()->itemText(1), QString("?script"));
+		QCOMPARE(d.screenshotBox()->itemText(2), QString("."));
+		d.SetScreenshotPath(".");
+		QCOMPARE(d.ScreenshotPath(), QString("."));
+		QCOMPARE(d.MissingLayoutRes(), 1);     // ask
+		QCOMPARE(d.missingLayoutResBox()->count(), 4);
+		QCOMPARE(d.missingLayoutResBox()->itemText(0), QString("Never"));
+		QCOMPARE(d.missingLayoutResBox()->itemText(3), QString("Always set from script resolution"));
+		d.SetMissingLayoutRes(2);
+		QCOMPARE(d.MissingLayoutRes(), 2);
+		QCOMPARE(d.LayoutResMismatch(), 1);    // only when the aspect ratio changes
+		QCOMPARE(d.layoutResMismatchBox()->itemText(1), QString("When aspect ratio changes"));
+		QVERIFY(d.UntaggedMatrixWarning());
+		QVERIFY(d.HdrWarning());
+		QCOMPARE(d.MissingYCbCr(), 1);
+		QCOMPARE(d.YCbCrMismatch(), 1);
+		d.SetYCbCrMismatch(0);
+		QCOMPARE(d.YCbCrMismatch(), 0);
+
+		// the options requirements section 13 removes are not on the page
+		QStringList texts;
+		for (auto *box : d.findChildren<QCheckBox *>()) texts << box->text();
+		for (auto *label : d.findChildren<QLabel *>()) texts << label->text();
+		for (auto *group : d.findChildren<QGroupBox *>()) texts << group->title();
+		for (QString const &text : texts) {
+			QVERIFY2(!text.contains("audio", Qt::CaseInsensitive), qPrintable(text));
+			QVERIFY2(!text.contains("Fast jump"), qPrintable(text));
+			QVERIFY2(!text.contains("Script Resolution"), qPrintable(text));
+			QVERIFY2(!text.contains("Seek video"), qPrintable(text));
+		}
+		QVERIFY(texts.contains("Layout Resolution"));
+		QVERIFY(texts.contains("YCbCr Matrix"));
+	}
+
+	void pageSliderTicksOption() {
+		QTemporaryDir dir;
+		MainWindow w;
+		auto restore = qScopeGuard([] { QSettings().remove("screen/slider_show_pages"); });
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 200, 300)));
+		// Aegisub marks the keyframes on the video slider; here every page gets a tick
+		QCOMPARE(w.seekBar()->tickPosition(), QSlider::TicksBelow);
+		QCOMPARE(w.seekBar()->tickInterval(), 1);
+		w.SetShowPagesInSlider(false);
+		QCOMPARE(w.seekBar()->tickPosition(), QSlider::NoTicks);
+		w.SetShowPagesInSlider(true);
+		QCOMPARE(w.seekBar()->tickPosition(), QSlider::TicksBelow);
+	}
+
+	void visualToolsAutohideOption() {
+		MainWindow w;
+		auto restore = qScopeGuard([] { QSettings().remove("tool/visual_autohide"); });
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(!w.visualToolsBar()->isHidden());
+		w.SetVisualToolsAutohide(true);
+		QVERIFY(w.VisualToolsAutohide());
+		QVERIFY(w.visualToolsBar()->isHidden());
+		// they come back while the mouse is over the screen, and go away again when it leaves
+		QEnterEvent enter(QPointF(1, 1), QPointF(1, 1), QPointF(1, 1));
+		QApplication::sendEvent(w.screen()->viewport(), &enter);
+		QVERIFY(!w.visualToolsBar()->isHidden());
+		QEvent leave(QEvent::Leave);
+		QApplication::sendEvent(w.screen()->viewport(), &leave);
+		QVERIFY(w.visualToolsBar()->isHidden());
+		w.SetVisualToolsAutohide(false);
+		QVERIFY(!w.visualToolsBar()->isHidden());
+	}
+
+	void layoutResolutionOnOpeningPages() {
+		QTemporaryDir dir;
+		MainWindow w;
+		// Aegisub's default: ask when the script has no layout resolution (Video/No LayoutRes in Script)
+		QSettings().setValue("screen/no_layoutres", 1);
+		auto restore = qScopeGuard([] {
+			QSettings().setValue("screen/no_layoutres", 0);
+			QSettings().setValue("screen/layoutres_mismatch", 0);
+		});
+		QStringList asked;
+		QString asked_title;
+		w.ask_layout_res = [&](QString const &, QString const &title, QStringList const &choices, int) {
+			asked = choices;
+			asked_title = title;
+			return 1;   // set it from the pages
+		};
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(ScriptInfo(w.document(), "LayoutResX").isEmpty());
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 500, 700)));
+		QCOMPARE(asked_title, QString("Set script's layout resolution?"));
+		QCOMPARE(asked.size(), 3);
+		QCOMPARE(asked.at(0), QString("Leave layout resolution unset"));
+		QVERIFY(asked.at(1).contains("500"));
+		QVERIFY(asked.at(2).contains("800"));   // the script resolution of the test script
+		QCOMPARE(ScriptInfo(w.document(), "LayoutResX"), QString("500"));
+		QCOMPARE(ScriptInfo(w.document(), "LayoutResY"), QString("700"));
+
+		// a layout resolution that differs in aspect ratio is asked about too (Video/LayoutRes Mismatch)
+		QVERIFY(w.ApplyScriptProperties({{"LayoutResX", "1920"}, {"LayoutResY", "1080"}}));
+		QSettings().setValue("screen/layoutres_mismatch", 1);
+		asked.clear();
+		w.UpdateLayoutResolution();
+		QCOMPARE(asked.size(), 2);
+		QCOMPARE(ScriptInfo(w.document(), "LayoutResX"), QString("500"));
+
+		// "Never" asks nothing and changes nothing
+		QSettings().setValue("screen/layoutres_mismatch", 0);
+		QVERIFY(w.ApplyScriptProperties({{"LayoutResX", "1920"}, {"LayoutResY", "1080"}}));
+		asked.clear();
+		w.UpdateLayoutResolution();
+		QVERIFY(asked.isEmpty());
+		QCOMPARE(ScriptInfo(w.document(), "LayoutResX"), QString("1920"));
+	}
+
+	void screenSnapshots() {
+		QTemporaryDir dir;
+		QTemporaryDir shots;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 120, 160)));
+
+		// Aegisub's video_context menu, without Copy coordinates to Clipboard (requirements section 6)
+		QMenu *menu = w.BuildScreenMenu();
+		QStringList items;
+		for (QAction *a : menu->actions()) if (!a->isSeparator()) items << Plain(a->text());
+		QCOMPARE(items, (QStringList{"Save PNG snapshot", "Copy image to Clipboard",
+		                             "Save PNG snapshot (no subtitles)", "Copy image to Clipboard (no subtitles)",
+		                             "Save PNG snapshot (only subtitles)", "Copy image to Clipboard (only subtitles)",
+		                             "Reset Screen Pan"}));
+		delete menu;
+		QVERIFY(w.actionByName("screen/frame/save")->isEnabled());
+
+		QSettings().setValue("path/screenshot", shots.path());
+		auto restore = qScopeGuard([] { QSettings().remove("path/screenshot"); });
+		const QString saved = w.SaveSnapshot();
+		QVERIFY(!saved.isEmpty());
+		QVERIFY(QFileInfo::exists(saved));
+		// Aegisub names it <page>_<counter>_<number>.png, counting from 1 in each run
+		QVERIFY2(QFileInfo(saved).fileName().contains("_001_0."), qPrintable(saved));
+		QCOMPARE(QImage(saved).size(), QSize(120, 160));
+		const QString second = w.SaveSnapshot(true);
+		QVERIFY2(QFileInfo(second).fileName().contains("_002_0."), qPrintable(second));
+
+		// only the subtitles: a transparent picture of the page's size
+		const QString subs = w.SaveSnapshot(false, true);
+		QImage only(subs);
+		QCOMPARE(only.size(), QSize(120, 160));
+		QVERIFY(only.hasAlphaChannel());
+		QCOMPARE(qAlpha(only.pixel(0, 0)), 0);
+
+		QVERIFY(w.CopyImageToClipboard());
+		QCOMPARE(QGuiApplication::clipboard()->image().size(), QSize(120, 160));
 	}
 
 	void softLineBreakOption() {

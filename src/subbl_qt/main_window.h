@@ -62,6 +62,24 @@ public:
 	/// are written into `folder` and removed from the project; to embedded, the files are read into the project.
 	bool SetImageMode(bool link, QString const &folder = QString(), QString *error = nullptr);
 	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
+	/// Aegisub option "Video/Slider/Show Keyframes": a tick on the page slider for every page. Remembered.
+	void SetShowPagesInSlider(bool on);
+	/// Aegisub option "Tool/Visual/Autohide": the visual tools only show while the mouse is over the screen.
+	void SetVisualToolsAutohide(bool on);
+	bool VisualToolsAutohide() const { return visual_autohide_; }
+	/// Right-click menu of the screen (the caller owns it).
+	QMenu *BuildScreenMenu();
+	/// Aegisub's Save PNG snapshot: writes the current page to the folder from the Screenshot save path
+	/// option, named <page>_<counter>_<page number>.png. Gives the path it wrote, or an empty string.
+	QString SaveSnapshot(bool raw = false, bool subs_only = false);
+	/// Aegisub's Copy image to Clipboard; true when there was a page to copy.
+	bool CopyImageToClipboard(bool raw = false, bool subs_only = false);
+	/// Aegisub's update_layout_res for pages: offers to set the script's LayoutResX/Y from the pages, or
+	/// warns when they differ, as the Layout Resolution options say. Called when pages are opened.
+	void UpdateLayoutResolution();
+	/// Hook for the two layout resolution prompts: the message, the choices and the one selected first;
+	/// gives the chosen index, or -1 for cancel. The default shows a list dialog, as Aegisub does.
+	std::function<int(QString const &message, QString const &title, QStringList const &choices, int initial)> ask_layout_res;
 	/// Put the screen into a window of its own, or bring it back (Aegisub video/detach).
 	void DetachScreen(bool detach);
 	bool ScreenIsDetached() const { return detached_; }
@@ -165,6 +183,10 @@ private:
 	int ApplyPaneSizePx(double w, double h, bool squeeze);
 	void KeepAspectRatio(bool from_width);
 	void ShowTagMode();   ///< tick the entry of the current tag mode
+	void ApplyVisualToolsVisibility();   ///< hides the visual tools when the autohide option asks for it
+	void ApplySliderTicks();             ///< a tick per page on the slider, when the option is on
+	/// Folder the Screenshot save path option points at, with Aegisub's fallbacks.
+	QString ScreenshotFolder() const;
 	void OpenUrl(QString const &url);
 	void OpenWithCharset();
 	void OpenAutosaved();
@@ -215,6 +237,9 @@ private:
 	bool pin_pane_ = true;   ///< until the person drags a splitter: the empty screen keeps the configured size
 	bool fit_active_ = true;       ///< false after a manual Ctrl+wheel zoom, until Reset Screen Pan
 	bool fitting_ = false;
+	bool visual_autohide_ = false;   ///< Aegisub "Tool/Visual/Autohide"
+	bool screen_hovered_ = false;
+	int snapshot_count_ = 1;         ///< Aegisub counts the snapshots of one run from 1
 	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;

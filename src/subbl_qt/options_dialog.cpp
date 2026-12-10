@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QLineEdit>
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -58,9 +59,25 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	soft_->setChecked(soft_line_break);
 	form->addRow(soft_);
 
-	// The Screen page (Aegisub's Video page).
+	// The Screen page (Aegisub's Video page, in its order and with its group boxes).
 	auto *screen_page = new QWidget;
-	auto *screen_form = new QFormLayout(screen_page);
+	auto *screen_layout = new QVBoxLayout(screen_page);
+	auto *options_group = new QGroupBox(T("Options"));
+	auto *screen_form = new QFormLayout(options_group);
+	screen_layout->addWidget(options_group);
+
+	// Aegisub option "Video/Slider/Show Keyframes": the slider is the page slider here.
+	slider_pages_ = new QCheckBox(T("Show pages in slider"));
+	slider_pages_->setObjectName("showPagesInSlider");
+	slider_pages_->setChecked(kDefaultShowPagesInSlider);
+	screen_form->addRow(slider_pages_);
+
+	// Aegisub option "Tool/Visual/Autohide".
+	autohide_ = new QCheckBox(T("Only show visual tools when mouse is over screen"));
+	autohide_->setObjectName("visualToolsAutohide");
+	autohide_->setChecked(kDefaultVisualToolsAutohide);
+	screen_form->addRow(autohide_);
+
 	static const char *const kWheelLabels[3] = {"Scrolling on the screen", "Ctrl+Scrolling on the screen", "Shift+Scrolling on the screen"};
 	static const char *const kWheelNames[] = {"Resizes the screen", "Resizes the screen (reversed)", "Zooms the screen", "Zooms the screen (reversed)",
 	                                         "Pans the screen", "Pans the screen (X/Y swapped)", "Does nothing", "Scrolls the pages", "Scrolls the pages horizontally"};
@@ -102,6 +119,57 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	make_size(width_, width_reset_, "screenWidth", kDefaultScreenWidth, kDefaultScreenWidth, T("Screen width"));
 	make_size(height_, height_reset_, "screenHeight", kDefaultScreenHeight, kDefaultScreenHeight, T("Screen height"));
 
+	// Aegisub option "Path/Screenshot" (a read-only drop-down of the path tokens, as in Aegisub).
+	screenshot_ = new QComboBox;
+	screenshot_->setObjectName("screenshotPath");
+	for (const char *token : {"?pages", "?script", "."}) screenshot_->addItem(QString::fromLatin1(token));
+	screenshot_->setCurrentIndex(0);
+	screenshot_->setToolTip(T("Where Save PNG snapshot writes: the folder of the page image, the folder of the project, or the current folder"));
+	connect(screenshot_, QOverload<int>::of(&QComboBox::activated), this, [this](int) { screenshot_touched_ = true; });
+	screen_form->addRow(T("Screenshot save path"), screenshot_);
+
+	// Layout Resolution (Aegisub's section; the pages take the place of the video).
+	auto *layoutres_group = new QGroupBox(T("Layout Resolution"));
+	auto *layoutres_form = new QFormLayout(layoutres_group);
+	screen_layout->addWidget(layoutres_group);
+	no_layoutres_ = new QComboBox;
+	no_layoutres_->setObjectName("noLayoutRes");
+	for (const char *name : {"Never", "Ask", "Always set", "Always set from script resolution"})
+		no_layoutres_->addItem(T(name));
+	no_layoutres_->setCurrentIndex(kDefaultMissingLayoutRes);
+	layoutres_form->addRow(T("Set layout resolution from the pages on open"), no_layoutres_);
+	layoutres_mismatch_ = new QComboBox;
+	layoutres_mismatch_->setObjectName("layoutResMismatch");
+	for (const char *name : {"Never", "When aspect ratio changes", "Always"})
+		layoutres_mismatch_->addItem(T(name));
+	layoutres_mismatch_->setCurrentIndex(kDefaultLayoutResMismatch);
+	layoutres_form->addRow(T("Prompt on layout resolution mismatch"), layoutres_mismatch_);
+
+	// YCbCr Matrix (Aegisub's section, kept by requirements section 13). Images carry no colour matrix,
+	// so nothing asks these yet; the script's own matrix is in Script > Properties.
+	auto *ycbcr_group = new QGroupBox(T("YCbCr Matrix"));
+	auto *ycbcr_form = new QFormLayout(ycbcr_group);
+	screen_layout->addWidget(ycbcr_group);
+	untagged_matrix_ = new QCheckBox(T("Warn on untagged color matrix"));
+	untagged_matrix_->setObjectName("untaggedMatrixWarning");
+	untagged_matrix_->setChecked(kDefaultUntaggedMatrixWarning);
+	ycbcr_form->addRow(untagged_matrix_);
+	hdr_warning_ = new QCheckBox(T("Warn on HDR/WCG images"));
+	hdr_warning_->setObjectName("hdrWarning");
+	hdr_warning_->setChecked(kDefaultHdrWarning);
+	ycbcr_form->addRow(hdr_warning_);
+	no_ycbcr_ = new QComboBox;
+	no_ycbcr_->setObjectName("noYCbCr");
+	for (const char *name : {"Never", "Ask", "Always set"}) no_ycbcr_->addItem(T(name));
+	no_ycbcr_->setCurrentIndex(kDefaultMissingYCbCr);
+	ycbcr_form->addRow(T("Use the pages' YCbCr Matrix when script has no matrix set"), no_ycbcr_);
+	ycbcr_mismatch_ = new QComboBox;
+	ycbcr_mismatch_->setObjectName("ycbcrMismatch");
+	for (const char *name : {"Never", "Ask", "Always set"}) ycbcr_mismatch_->addItem(T(name));
+	ycbcr_mismatch_->setCurrentIndex(kDefaultYCbCrMismatch);
+	ycbcr_form->addRow(T("Match the pages' YCbCr Matrix on open"), ycbcr_mismatch_);
+	screen_layout->addStretch(1);
+
 	auto *stack = new QStackedWidget;
 	stack->addWidget(interface_page);
 	stack->addWidget(screen_page);
@@ -137,6 +205,36 @@ void OptionsDialog::SetDefaultZoomIndex(int index) { zoom_->setCurrentIndex(std:
 int OptionsDialog::DefaultZoomIndex() const { return zoom_->currentIndex(); }
 void OptionsDialog::SetFitWidest(bool on) { fit_->setChecked(on); }
 bool OptionsDialog::FitWidest() const { return fit_->isChecked(); }
+void OptionsDialog::SetShowPagesInSlider(bool on) { slider_pages_->setChecked(on); }
+bool OptionsDialog::ShowPagesInSlider() const { return slider_pages_->isChecked(); }
+void OptionsDialog::SetVisualToolsAutohide(bool on) { autohide_->setChecked(on); }
+bool OptionsDialog::VisualToolsAutohide() const { return autohide_->isChecked(); }
+void OptionsDialog::SetScreenshotPath(QString const &path) {
+	const int i = screenshot_->findText(path);
+	screenshot_->setCurrentIndex(i >= 0 ? i : 0);
+	// A folder set by hand is not one of the three tokens: it is kept unless the person picks another one.
+	screenshot_custom_ = i >= 0 ? QString() : path;
+	screenshot_touched_ = false;
+}
+QString OptionsDialog::ScreenshotPath() const {
+	if (!screenshot_touched_ && !screenshot_custom_.isEmpty()) return screenshot_custom_;
+	return screenshot_->currentText();
+}
+namespace {
+void SetChoice(QComboBox *box, int value) { if (value >= 0 && value < box->count()) box->setCurrentIndex(value); }
+}
+void OptionsDialog::SetMissingLayoutRes(int action) { SetChoice(no_layoutres_, action); }
+int OptionsDialog::MissingLayoutRes() const { return no_layoutres_->currentIndex(); }
+void OptionsDialog::SetLayoutResMismatch(int condition) { SetChoice(layoutres_mismatch_, condition); }
+int OptionsDialog::LayoutResMismatch() const { return layoutres_mismatch_->currentIndex(); }
+void OptionsDialog::SetUntaggedMatrixWarning(bool on) { untagged_matrix_->setChecked(on); }
+bool OptionsDialog::UntaggedMatrixWarning() const { return untagged_matrix_->isChecked(); }
+void OptionsDialog::SetHdrWarning(bool on) { hdr_warning_->setChecked(on); }
+bool OptionsDialog::HdrWarning() const { return hdr_warning_->isChecked(); }
+void OptionsDialog::SetMissingYCbCr(int action) { SetChoice(no_ycbcr_, action); }
+int OptionsDialog::MissingYCbCr() const { return no_ycbcr_->currentIndex(); }
+void OptionsDialog::SetYCbCrMismatch(int action) { SetChoice(ycbcr_mismatch_, action); }
+int OptionsDialog::YCbCrMismatch() const { return ycbcr_mismatch_->currentIndex(); }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
 void OptionsDialog::SetHideChar(QString const &symbol) { hide_char_->setText(symbol); }

@@ -62,6 +62,12 @@ public:
 	/// Ctrl+wheel: the number of wheel notches (positive = zoom in) and where the pointer is. The main window
 	/// steps the zoom and resizes the pane, as Aegisub's window zoom does.
 	std::function<void(int, QPoint)> on_zoom_wheel;
+	/// True when the mouse comes over the screen, false when it leaves it (Aegisub's visual tools autohide).
+	std::function<void(bool)> on_hover;
+
+	/// One page drawn at its real size: the image with the subtitles on top, the image alone (`raw`),
+	/// or the subtitles alone on a transparent background (`subs_only`) — Aegisub's three PNG snapshots.
+	QImage RenderPage(size_t index, bool raw = false, bool subs_only = false);
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
@@ -70,6 +76,7 @@ protected:
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
+	bool viewportEvent(QEvent *event) override;
 
 private:
 	struct OverlayImage { QPoint pos; QImage image; };
