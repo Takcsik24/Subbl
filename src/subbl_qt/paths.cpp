@@ -19,6 +19,11 @@ QString &Override() {
 	return folder;
 }
 
+bool &Started() {
+	static bool started = false;
+	return started;
+}
+
 bool &PortableFlag() {
 	static bool portable = false;
 	return portable;
@@ -31,6 +36,7 @@ QString ProgramFolder() { return QCoreApplication::applicationDirPath(); }
 bool Portable() { return PortableFlag(); }
 
 void Init() {
+	Started() = true;
 	if (!config::path) config::path = new agi::Path;
 
 	const QString data = ProgramFolder();
@@ -58,7 +64,8 @@ void SetUserFolderOverride(QString const& folder) {
 }
 
 agi::fs::path Decode(QString const& path) {
-	if (!config::path) Init();
+	// the tokens are set up on the first use, in case the program has not done it yet
+	if (!Started() || !config::path) Init();
 	return config::path->Decode(path.toStdString());
 }
 
