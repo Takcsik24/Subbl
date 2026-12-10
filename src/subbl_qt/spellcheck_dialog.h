@@ -12,6 +12,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
@@ -33,6 +34,8 @@ public:
 	QLineEdit *replaceEdit() const { return replace_; }
 	QListWidget *suggestions() const { return suggestions_; }
 	QComboBox *languageBox() const { return language_; }
+	/// What the dialog says when there is nothing (or nothing more) to correct.
+	QLabel *statusLabel() const { return status_; }
 	QCheckBox *skipCommentsBox() const { return skip_comments_; }
 	QCheckBox *skipUppercaseBox() const { return skip_uppercase_; }
 	QPushButton *button(QString const& name) const;
@@ -40,7 +43,7 @@ public:
 	void Replace();
 	/// Take the language list from the dictionaries that are there now.
 	void RefreshLanguages();
-	/// Shown when the walk is over; the default is a message box.
+	/// Called when the walk is over; the dialog shows the same text itself.
 	std::function<void(QString const& text)> on_finished;
 
 private:
@@ -60,6 +63,7 @@ private:
 	QLineEdit *word_ = nullptr, *replace_ = nullptr;
 	QListWidget *suggestions_ = nullptr;
 	QComboBox *language_ = nullptr;
+	QLabel *status_ = nullptr;
 	QCheckBox *skip_comments_ = nullptr, *skip_uppercase_ = nullptr;
 	QList<QPushButton *> buttons_;
 };

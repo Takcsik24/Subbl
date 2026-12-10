@@ -1,5 +1,6 @@
 #include "core_init.h"
 #include "log_window.h"
+#include "paths.h"
 #include "main_window.h"
 
 #include <QApplication>
@@ -10,6 +11,7 @@ int main(int argc, char **argv) {
 	QApplication app(argc, argv);
 	QApplication::setOrganizationName("Subbl");
 	QApplication::setApplicationName("Subbl");
+	subbl_qt::paths::Init();   // ?data, ?user and the portable folder
 	subbl_qt::MainWindow window;
 	window.showMaximized();   // Aegisub starts maximized when it was left maximized; Subbl always does
 	return app.exec();

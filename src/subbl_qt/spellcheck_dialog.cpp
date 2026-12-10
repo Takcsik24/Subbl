@@ -17,7 +17,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QVBoxLayout>
@@ -117,13 +116,14 @@ SpellcheckDialog::SpellcheckDialog(subbl::Document &doc, QWidget *parent) : QDia
 	auto *bottom = new QHBoxLayout;
 	bottom->addLayout(left, 1);
 	bottom->addLayout(actions);
+	status_ = new QLabel(this);
+	status_->setObjectName("spellStatus");
+	status_->setWordWrap(true);
+
 	auto *main = new QVBoxLayout(this);
 	main->addLayout(words);
 	main->addLayout(bottom, 1);
-
-	on_finished = [this](QString const& text) {
-		QMessageBox::information(this, T("Spell checking complete."), text);
-	};
+	main->addWidget(status_);
 
 	connect(suggestions_, &QListWidget::currentTextChanged, this,
 	        [this](QString const& text) { if (!text.isEmpty()) replace_->setText(text); });
@@ -244,14 +244,17 @@ bool SpellcheckDialog::FindNext() {
 	replace_->clear();
 	suggestions_->clear();
 	word_length_ = 0;
-	if (on_finished)
-		on_finished(walked_ ? T("Subbl has finished checking spelling of this script.")
-		                    : T("Subbl has found no spelling mistakes in this script."));
+	// no message box: the dialog says it itself
+	const QString text = walked_ ? T("Subbl has finished checking spelling of this script.")
+	                             : T("Subbl has found no spelling mistakes in this script.");
+	status_->setText(text);
+	if (on_finished) on_finished(text);
 	return false;
 }
 
 void SpellcheckDialog::SetWord(std::string const& word) {
 	walked_ = true;
+	status_->clear();
 	word_->setText(Q(word));
 	auto suggestions = checker_ ? checker_->Suggestions(word) : std::vector<std::string>();
 	{

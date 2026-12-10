@@ -27,6 +27,7 @@ public:
 
 	QTreeWidget *list() const { return list_; }
 	QPushButton *downloadButton() const { return download_; }
+	QPushButton *removeButton() const { return remove_; }
 	QLineEdit *filterEdit() const { return filter_; }
 	QLabel *statusLabel() const { return status_; }
 	QVector<Entry> const& Entries() const { return entries_; }
@@ -35,6 +36,12 @@ public:
 	std::function<QByteArray(QString const& url, QString *error)> fetch;
 	/// Download (or update) the picked dictionaries; gives how many were written.
 	int DownloadSelected();
+	/// Delete the picked dictionaries from the person's own folder; gives how many went.
+	/// The ones that ship with Subbl stay.
+	int RemoveSelected();
+
+	/// Asked before deleting; the default asks the person.
+	std::function<bool(QString const& text)> confirm;
 
 	/// The catalogue that ships with the app: where each dictionary lives in the collection.
 	static QVector<Entry> ReadCatalog();
@@ -49,7 +56,7 @@ private:
 	QTreeWidget *list_ = nullptr;
 	QLineEdit *filter_ = nullptr;
 	QLabel *status_ = nullptr;
-	QPushButton *download_ = nullptr;
+	QPushButton *download_ = nullptr, *remove_ = nullptr;
 };
 
 }

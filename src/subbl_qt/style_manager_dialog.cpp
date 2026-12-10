@@ -2,6 +2,7 @@
 
 #include "i18n.h"
 #include "options.h"
+#include "paths.h"
 #include "style_editor_dialog.h"
 #include "subbl/document.h"
 #include "subbl/styles.h"
@@ -45,7 +46,8 @@ bool user_dir_set = false;
 
 void EnsureUserDir() {
 	if (user_dir_set) return;
-	StyleManagerDialog::SetUserDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+	paths::Init();   // ?user holds catalog/, dictionaries/ and autosave/
+	user_dir_set = true;
 }
 
 template <class Func>

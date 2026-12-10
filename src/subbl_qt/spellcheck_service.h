@@ -7,8 +7,8 @@
 
 namespace subbl_qt::spell {
 
-/// The folders dictionaries are looked for in: the application data folder, beside the application and
-/// the folder above it (so a build run from its build folder finds the ones in the source tree).
+/// The folders dictionaries are looked for in: the person's own one first, then the ones that ship with
+/// Subbl (Aegisub's ?user/dictionaries and ?data/dictionaries).
 std::vector<agi::fs::path> DictionaryFolders();
 agi::fs::path UserDictionaryFolder();
 /// The tests point both of these at a folder of their own; an empty name puts them back.

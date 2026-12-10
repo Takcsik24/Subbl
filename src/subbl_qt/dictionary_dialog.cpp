@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -91,12 +92,17 @@ DictionaryDialog::DictionaryDialog(QWidget *parent) : QDialog(parent) {
 	download_->setObjectName("download");
 	download_->setAutoDefault(false);
 	download_->setEnabled(false);
+	remove_ = new QPushButton(T("&Remove"), this);
+	remove_->setObjectName("removeDictionary");
+	remove_->setAutoDefault(false);
+	remove_->setEnabled(false);
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
 	buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
 	auto *row = new QHBoxLayout;
 	row->addWidget(download_);
+	row->addWidget(remove_);
 	row->addStretch(1);
 	row->addWidget(buttons);
 	auto *main = new QVBoxLayout(this);
@@ -134,6 +140,11 @@ DictionaryDialog::DictionaryDialog(QWidget *parent) : QDialog(parent) {
 	connect(list_, &QTreeWidget::itemSelectionChanged, this, [this] { UpdateButtons(); });
 	connect(filter_, &QLineEdit::textChanged, this, [this](QString const&) { Fill(); });
 	connect(download_, &QPushButton::clicked, this, [this] { DownloadSelected(); });
+	connect(remove_, &QPushButton::clicked, this, [this] { RemoveSelected(); });
+	confirm = [this](QString const& text) {
+		return QMessageBox::question(this, T("Dictionaries"), text,
+		                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+	};
 
 	entries_ = ReadCatalog();
 	Fill();
@@ -157,7 +168,46 @@ void DictionaryDialog::Fill() {
 }
 
 void DictionaryDialog::UpdateButtons() {
-	download_->setEnabled(!list_->selectedItems().isEmpty());
+	const auto picked = list_->selectedItems();
+	download_->setEnabled(!picked.isEmpty());
+	// only what is in the person's own folder can be removed
+	const QString user = QString::fromStdString(spell::UserDictionaryFolder().string());
+	bool removable = false;
+	for (QTreeWidgetItem *item : picked) {
+		const QString code = item->data(0, Qt::UserRole).toString();
+		if (QFileInfo::exists(user + "/" + code + ".dic")) { removable = true; break; }
+	}
+	remove_->setEnabled(removable);
+}
+
+int DictionaryDialog::RemoveSelected() {
+	const QString user = QString::fromStdString(spell::UserDictionaryFolder().string());
+	QStringList codes, kept;
+	for (QTreeWidgetItem *item : list_->selectedItems()) {
+		const QString code = item->data(0, Qt::UserRole).toString();
+		if (QFileInfo::exists(user + "/" + code + ".dic")) codes << code;
+		else kept << code;
+	}
+	if (codes.isEmpty()) {
+		status_->setText(T("Those dictionaries ship with Subbl, so they cannot be removed."));
+		return 0;
+	}
+	if (!confirm(T("Remove %1 from your folder?").arg(codes.join(", ")))) return 0;
+
+	int removed = 0;
+	for (QString const& code : codes) {
+		bool gone = QFile::remove(user + "/" + code + ".aff");
+		gone = QFile::remove(user + "/" + code + ".dic") || gone;
+		if (gone) ++removed;
+	}
+	spell::Reload();
+	entries_ = ReadCatalog();
+	Fill();
+	QString text = removed == 1 ? T("One dictionary was removed.")
+	                            : T("%1 dictionaries were removed.").arg(removed);
+	if (!kept.isEmpty()) text += " " + T("%1 ships with Subbl and stays.").arg(kept.join(", "));
+	status_->setText(text);
+	return removed;
 }
 
 int DictionaryDialog::DownloadSelected() {

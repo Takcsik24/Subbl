@@ -1,6 +1,7 @@
 #include "autosave_dialog.h"
 
 #include "i18n.h"
+#include "paths.h"
 
 #include <QDialogButtonBox>
 #include <QDir>
@@ -30,9 +31,9 @@ constexpr const char *kDateFormat = "yyyy-MM-dd-HH-mm-ss";
 
 QString Autosave::Directory() {
 	if (!DirectoryOverride().isEmpty()) return DirectoryOverride();
+	// Aegisub's "Path/Auto/Save", which is ?state/autosave
 	const QString saved = QSettings().value("path/autosave").toString();
-	if (!saved.isEmpty()) return saved;
-	return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/autosave";
+	return saved.isEmpty() ? paths::AutosaveFolder() : saved;
 }
 
 void Autosave::SetDirectory(QString const& directory) { DirectoryOverride() = directory; }

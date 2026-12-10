@@ -26,6 +26,7 @@
 #include <QSettings>
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
+#include "../../src/subbl_qt/paths.h"
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
 #include "../../src/subbl_qt/properties_dialog.h"
@@ -2429,6 +2430,18 @@ private Q_SLOTS:
 		QVERIFY(subbl_qt::spell::Languages().contains("hu_HU"));
 		QVERIFY(d.statusLabel()->text().contains("ready to use"));
 
+		// a dictionary in the person's own folder can be removed again
+		d.filterEdit()->setText("hu");
+		d.list()->topLevelItem(0)->setSelected(true);
+		QVERIFY(d.removeButton()->isEnabled());
+		d.confirm = [](QString const &text) { return text.contains("hu_HU"); };
+		QCOMPARE(d.RemoveSelected(), 1);
+		QVERIFY(!QFile::exists(dicts.filePath("hu_HU.dic")));
+		QVERIFY(!QFile::exists(dicts.filePath("hu_HU.aff")));
+		QVERIFY(!subbl_qt::spell::Languages().contains("hu_HU"));
+		QVERIFY(d.statusLabel()->text().contains("removed"));
+		d.filterEdit()->clear();
+
 		// a download that fails says so and writes nothing
 		d.filterEdit()->clear();
 		d.fetch = [](QString const &, QString *error) {
@@ -2471,6 +2484,8 @@ private Q_SLOTS:
 		QVERIFY(said[0].contains("no spelling mistakes"));
 		QVERIFY(d.isVisible());               // the dialog stays open
 		QVERIFY(d.wordEdit()->text().isEmpty());
+		QVERIFY2(d.statusLabel()->text().contains("no spelling mistakes"),
+		         qPrintable(d.statusLabel()->text()));   // said in the dialog, not in a message box
 		QVERIFY(d.button("dictionaries") != nullptr);
 		// and the same after walking through a script that does have mistakes
 		MainWindow second;
@@ -2566,6 +2581,34 @@ private Q_SLOTS:
 		QSettings().remove("spellcheck");
 	}
 #endif
+
+	void pathsFollowAegisub() {
+		// ?data is the program's folder and ?user is the person's; dictionaries, autosave and the style
+		// catalogue live under them, as in Aegisub
+		QString user = subbl_qt::paths::DecodeString("?user");
+		QVERIFY(!user.isEmpty());
+		QCOMPARE(subbl_qt::paths::DecodeString("?data"), QCoreApplication::applicationDirPath());
+		QCOMPARE(subbl_qt::paths::DecodeString("?dictionary"),
+		         QCoreApplication::applicationDirPath() + "/dictionaries");
+		QCOMPARE(subbl_qt::paths::AutosaveFolder(), user + "/autosave");
+		auto folders = subbl_qt::paths::DictionaryFolders();
+		QCOMPARE(int(folders.size()), 2);
+		QCOMPARE(QString::fromStdString(folders[0].string()), user + "/dictionaries");
+		QCOMPARE(QString::fromStdString(folders[1].string()),
+		         QCoreApplication::applicationDirPath() + "/dictionaries");
+		QCOMPARE(QString::fromStdString(subbl_qt::paths::UserDictionaryFolder().string()),
+		         user + "/dictionaries");
+
+		// a folder of its own puts everything there, which is what portable mode does
+		QTemporaryDir own;
+		subbl_qt::paths::SetUserFolderOverride(own.path());
+		QCOMPARE(subbl_qt::paths::DecodeString("?user"), own.path());
+		QCOMPARE(subbl_qt::paths::AutosaveFolder(), own.path() + "/autosave");
+		QCOMPARE(QString::fromStdString(subbl_qt::paths::UserDictionaryFolder().string()),
+		         own.path() + "/dictionaries");
+		subbl_qt::paths::SetUserFolderOverride(QString());
+		QCOMPARE(subbl_qt::paths::DecodeString("?user"), user);
+	}
 
 	void scriptPropertiesDialog() {
 		QTemporaryDir dir;

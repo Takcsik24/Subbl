@@ -1,9 +1,8 @@
 #include "spellcheck_service.h"
 
-#include <QCoreApplication>
-#include <QDir>
+#include "paths.h"
+
 #include <QSettings>
-#include <QStandardPaths>
 
 namespace subbl_qt::spell {
 
@@ -34,29 +33,13 @@ QString PickDefault(QStringList const& languages) {
 }
 
 std::vector<agi::fs::path> DictionaryFolders() {
-	std::vector<agi::fs::path> folders;
-	if (!FolderOverride().isEmpty()) {
-		folders.emplace_back(FolderOverride().toStdString());
-		return folders;
-	}
-	const QString beside = QCoreApplication::applicationDirPath();
-	folders.emplace_back((QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-	                      "/dictionaries").toStdString());
-	folders.emplace_back((beside + "/dictionaries").toStdString());
-	folders.emplace_back((beside + "/../dictionaries").toStdString());
-	return folders;
+	if (!FolderOverride().isEmpty()) return {agi::fs::path(FolderOverride().toStdString())};
+	return paths::DictionaryFolders();
 }
 
 agi::fs::path UserDictionaryFolder() {
 	if (!FolderOverride().isEmpty()) return agi::fs::path(FolderOverride().toStdString());
-	return agi::fs::path((QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-	                      "/dictionaries").toStdString());
-}
-
-void SetFolder(QString const& folder) {
-	FolderOverride() = folder;
-	Current().reset();
-	Opened() = false;
+	return paths::UserDictionaryFolder();
 }
 
 QStringList Languages() {
