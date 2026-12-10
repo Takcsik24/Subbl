@@ -50,30 +50,6 @@ public:
 	void SetScreenshotPath(QString const &path);
 	QString ScreenshotPath() const;
 	QComboBox *screenshotBox() const { return screenshot_; }
-	/// Aegisub option "Video/No LayoutRes in Script": 0 never, 1 ask, 2 always set from the pages,
-	/// 3 always set from the script resolution (Aegisub default 1).
-	void SetMissingLayoutRes(int action);
-	int MissingLayoutRes() const;
-	QComboBox *missingLayoutResBox() const { return no_layoutres_; }
-	/// Aegisub option "Video/LayoutRes Mismatch": 0 never, 1 when the aspect ratio changes, 2 always (default 1).
-	void SetLayoutResMismatch(int condition);
-	int LayoutResMismatch() const;
-	QComboBox *layoutResMismatchBox() const { return layoutres_mismatch_; }
-	/// Aegisub options "Video/Untagged Matrix Warning" and "Video/HDR Video Warning" (both default on).
-	void SetUntaggedMatrixWarning(bool on);
-	bool UntaggedMatrixWarning() const;
-	QCheckBox *untaggedMatrixBox() const { return untagged_matrix_; }
-	void SetHdrWarning(bool on);
-	bool HdrWarning() const;
-	QCheckBox *hdrWarningBox() const { return hdr_warning_; }
-	/// Aegisub options "Video/No YCbCr Matrix in Script" and "Video/YCbCr Matrix Mismatch":
-	/// 0 never, 1 ask, 2 always set (both default 1).
-	void SetMissingYCbCr(int action);
-	int MissingYCbCr() const;
-	QComboBox *missingYCbCrBox() const { return no_ycbcr_; }
-	void SetYCbCrMismatch(int action);
-	int YCbCrMismatch() const;
-	QComboBox *ycbcrMismatchBox() const { return ycbcr_mismatch_; }
 	/// Aegisub option "Subtitle/Grid/Hide Overrides Char": what Simplify Tags puts in place of a tag block.
 	void SetHideChar(QString const &symbol);
 	QString HideChar() const;
@@ -95,12 +71,6 @@ public:
 	static constexpr bool kDefaultShowPagesInSlider = true;    // Video/Slider/Show Keyframes
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
-	static constexpr int kDefaultMissingLayoutRes = 1;         // ask
-	static constexpr int kDefaultLayoutResMismatch = 1;        // when the aspect ratio changes
-	static constexpr bool kDefaultUntaggedMatrixWarning = true;
-	static constexpr bool kDefaultHdrWarning = true;
-	static constexpr int kDefaultMissingYCbCr = 1;             // ask
-	static constexpr int kDefaultYCbCrMismatch = 1;            // ask
 
 private:
 	QSpinBox *scroll_ = nullptr;
@@ -117,12 +87,6 @@ private:
 	QCheckBox *slider_pages_ = nullptr;
 	QCheckBox *autohide_ = nullptr;
 	QComboBox *screenshot_ = nullptr;
-	QComboBox *no_layoutres_ = nullptr;
-	QComboBox *layoutres_mismatch_ = nullptr;
-	QCheckBox *untagged_matrix_ = nullptr;
-	QCheckBox *hdr_warning_ = nullptr;
-	QComboBox *no_ycbcr_ = nullptr;
-	QComboBox *ycbcr_mismatch_ = nullptr;
 	QString screenshot_custom_;        ///< a screenshot folder set by hand, kept while the drop-down is untouched
 	bool screenshot_touched_ = false;
 };

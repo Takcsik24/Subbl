@@ -74,12 +74,6 @@ public:
 	QString SaveSnapshot(bool raw = false, bool subs_only = false);
 	/// Aegisub's Copy image to Clipboard; true when there was a page to copy.
 	bool CopyImageToClipboard(bool raw = false, bool subs_only = false);
-	/// Aegisub's update_layout_res for pages: offers to set the script's LayoutResX/Y from the pages, or
-	/// warns when they differ, as the Layout Resolution options say. Called when pages are opened.
-	void UpdateLayoutResolution();
-	/// Hook for the two layout resolution prompts: the message, the choices and the one selected first;
-	/// gives the chosen index, or -1 for cancel. The default shows a list dialog, as Aegisub does.
-	std::function<int(QString const &message, QString const &title, QStringList const &choices, int initial)> ask_layout_res;
 	/// Put the screen into a window of its own, or bring it back (Aegisub video/detach).
 	void DetachScreen(bool detach);
 	bool ScreenIsDetached() const { return detached_; }

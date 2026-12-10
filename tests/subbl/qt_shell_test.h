@@ -84,16 +84,6 @@ private Q_SLOTS:
 		QCoreApplication::setOrganizationName("SubblTest");
 		QSettings().clear();
 		QSettings().setValue("screen/fit_widest", false);   // the other tests set their own zoom; one test turns it on
-		// Aegisub asks about the layout resolution when a video opens; the tests that check it turn it on.
-		QSettings().setValue("screen/no_layoutres", 0);
-		QSettings().setValue("screen/layoutres_mismatch", 0);
-	}
-
-	/// The value of a [Script Info] key as the saved script has it.
-	static QString ScriptInfo(subbl::Document const &doc, QString const &key) {
-		for (QString const &line : QString::fromStdString(doc.ScriptText()).split('\n'))
-			if (line.startsWith(key + ":")) return line.mid(key.size() + 1).trimmed();
-		return QString();
 	}
 
 	void menuBarOrder() {
@@ -983,7 +973,7 @@ private Q_SLOTS:
 	}
 
 	void screenPageOptions() {
-		// Aegisub's Video page, kept on the Screen page (requirements section 13)
+		// Aegisub's Video page on the Screen page, as far as requirements section 13 keeps it
 		subbl_qt::OptionsDialog d(240);
 		QCOMPARE(d.showPagesBox()->text(), QString("Show pages in slider"));
 		QVERIFY(d.ShowPagesInSlider());        // Aegisub's "Show keyframes in slider" is on by default
@@ -995,21 +985,6 @@ private Q_SLOTS:
 		QCOMPARE(d.screenshotBox()->itemText(2), QString("."));
 		d.SetScreenshotPath(".");
 		QCOMPARE(d.ScreenshotPath(), QString("."));
-		QCOMPARE(d.MissingLayoutRes(), 1);     // ask
-		QCOMPARE(d.missingLayoutResBox()->count(), 4);
-		QCOMPARE(d.missingLayoutResBox()->itemText(0), QString("Never"));
-		QCOMPARE(d.missingLayoutResBox()->itemText(3), QString("Always set from script resolution"));
-		d.SetMissingLayoutRes(2);
-		QCOMPARE(d.MissingLayoutRes(), 2);
-		QCOMPARE(d.LayoutResMismatch(), 1);    // only when the aspect ratio changes
-		QCOMPARE(d.layoutResMismatchBox()->itemText(1), QString("When aspect ratio changes"));
-		QVERIFY(d.UntaggedMatrixWarning());
-		QVERIFY(d.HdrWarning());
-		QCOMPARE(d.MissingYCbCr(), 1);
-		QCOMPARE(d.YCbCrMismatch(), 1);
-		d.SetYCbCrMismatch(0);
-		QCOMPARE(d.YCbCrMismatch(), 0);
-
 		// the options requirements section 13 removes are not on the page
 		QStringList texts;
 		for (auto *box : d.findChildren<QCheckBox *>()) texts << box->text();
@@ -1020,9 +995,10 @@ private Q_SLOTS:
 			QVERIFY2(!text.contains("Fast jump"), qPrintable(text));
 			QVERIFY2(!text.contains("Script Resolution"), qPrintable(text));
 			QVERIFY2(!text.contains("Seek video"), qPrintable(text));
+			// the renderer drops LayoutResX/Y and images carry no colour matrix: both sections are gone
+			QVERIFY2(!text.contains("Layout Resolution"), qPrintable(text));
+			QVERIFY2(!text.contains("YCbCr"), qPrintable(text));
 		}
-		QVERIFY(texts.contains("Layout Resolution"));
-		QVERIFY(texts.contains("YCbCr Matrix"));
 	}
 
 	void pageSliderTicksOption() {
@@ -1058,50 +1034,6 @@ private Q_SLOTS:
 		QVERIFY(w.visualToolsBar()->isHidden());
 		w.SetVisualToolsAutohide(false);
 		QVERIFY(!w.visualToolsBar()->isHidden());
-	}
-
-	void layoutResolutionOnOpeningPages() {
-		QTemporaryDir dir;
-		MainWindow w;
-		// Aegisub's default: ask when the script has no layout resolution (Video/No LayoutRes in Script)
-		QSettings().setValue("screen/no_layoutres", 1);
-		auto restore = qScopeGuard([] {
-			QSettings().setValue("screen/no_layoutres", 0);
-			QSettings().setValue("screen/layoutres_mismatch", 0);
-		});
-		QStringList asked;
-		QString asked_title;
-		w.ask_layout_res = [&](QString const &, QString const &title, QStringList const &choices, int) {
-			asked = choices;
-			asked_title = title;
-			return 1;   // set it from the pages
-		};
-		QVERIFY(w.OpenFile(WriteAss(dir)));
-		QVERIFY(ScriptInfo(w.document(), "LayoutResX").isEmpty());
-		QVERIFY(w.OpenImages(WriteImages(dir, 2, 500, 700)));
-		QCOMPARE(asked_title, QString("Set script's layout resolution?"));
-		QCOMPARE(asked.size(), 3);
-		QCOMPARE(asked.at(0), QString("Leave layout resolution unset"));
-		QVERIFY(asked.at(1).contains("500"));
-		QVERIFY(asked.at(2).contains("800"));   // the script resolution of the test script
-		QCOMPARE(ScriptInfo(w.document(), "LayoutResX"), QString("500"));
-		QCOMPARE(ScriptInfo(w.document(), "LayoutResY"), QString("700"));
-
-		// a layout resolution that differs in aspect ratio is asked about too (Video/LayoutRes Mismatch)
-		QVERIFY(w.ApplyScriptProperties({{"LayoutResX", "1920"}, {"LayoutResY", "1080"}}));
-		QSettings().setValue("screen/layoutres_mismatch", 1);
-		asked.clear();
-		w.UpdateLayoutResolution();
-		QCOMPARE(asked.size(), 2);
-		QCOMPARE(ScriptInfo(w.document(), "LayoutResX"), QString("500"));
-
-		// "Never" asks nothing and changes nothing
-		QSettings().setValue("screen/layoutres_mismatch", 0);
-		QVERIFY(w.ApplyScriptProperties({{"LayoutResX", "1920"}, {"LayoutResY", "1080"}}));
-		asked.clear();
-		w.UpdateLayoutResolution();
-		QVERIFY(asked.isEmpty());
-		QCOMPARE(ScriptInfo(w.document(), "LayoutResX"), QString("1920"));
 	}
 
 	void screenSnapshots() {

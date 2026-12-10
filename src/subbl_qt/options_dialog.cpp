@@ -128,46 +128,9 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	connect(screenshot_, QOverload<int>::of(&QComboBox::activated), this, [this](int) { screenshot_touched_ = true; });
 	screen_form->addRow(T("Screenshot save path"), screenshot_);
 
-	// Layout Resolution (Aegisub's section; the pages take the place of the video).
-	auto *layoutres_group = new QGroupBox(T("Layout Resolution"));
-	auto *layoutres_form = new QFormLayout(layoutres_group);
-	screen_layout->addWidget(layoutres_group);
-	no_layoutres_ = new QComboBox;
-	no_layoutres_->setObjectName("noLayoutRes");
-	for (const char *name : {"Never", "Ask", "Always set", "Always set from script resolution"})
-		no_layoutres_->addItem(T(name));
-	no_layoutres_->setCurrentIndex(kDefaultMissingLayoutRes);
-	layoutres_form->addRow(T("Set layout resolution from the pages on open"), no_layoutres_);
-	layoutres_mismatch_ = new QComboBox;
-	layoutres_mismatch_->setObjectName("layoutResMismatch");
-	for (const char *name : {"Never", "When aspect ratio changes", "Always"})
-		layoutres_mismatch_->addItem(T(name));
-	layoutres_mismatch_->setCurrentIndex(kDefaultLayoutResMismatch);
-	layoutres_form->addRow(T("Prompt on layout resolution mismatch"), layoutres_mismatch_);
-
-	// YCbCr Matrix (Aegisub's section, kept by requirements section 13). Images carry no colour matrix,
-	// so nothing asks these yet; the script's own matrix is in Script > Properties.
-	auto *ycbcr_group = new QGroupBox(T("YCbCr Matrix"));
-	auto *ycbcr_form = new QFormLayout(ycbcr_group);
-	screen_layout->addWidget(ycbcr_group);
-	untagged_matrix_ = new QCheckBox(T("Warn on untagged color matrix"));
-	untagged_matrix_->setObjectName("untaggedMatrixWarning");
-	untagged_matrix_->setChecked(kDefaultUntaggedMatrixWarning);
-	ycbcr_form->addRow(untagged_matrix_);
-	hdr_warning_ = new QCheckBox(T("Warn on HDR/WCG images"));
-	hdr_warning_->setObjectName("hdrWarning");
-	hdr_warning_->setChecked(kDefaultHdrWarning);
-	ycbcr_form->addRow(hdr_warning_);
-	no_ycbcr_ = new QComboBox;
-	no_ycbcr_->setObjectName("noYCbCr");
-	for (const char *name : {"Never", "Ask", "Always set"}) no_ycbcr_->addItem(T(name));
-	no_ycbcr_->setCurrentIndex(kDefaultMissingYCbCr);
-	ycbcr_form->addRow(T("Use the pages' YCbCr Matrix when script has no matrix set"), no_ycbcr_);
-	ycbcr_mismatch_ = new QComboBox;
-	ycbcr_mismatch_->setObjectName("ycbcrMismatch");
-	for (const char *name : {"Never", "Ask", "Always set"}) ycbcr_mismatch_->addItem(T(name));
-	ycbcr_mismatch_->setCurrentIndex(kDefaultYCbCrMismatch);
-	ycbcr_form->addRow(T("Match the pages' YCbCr Matrix on open"), ycbcr_mismatch_);
+	// Aegisub's Layout Resolution and YCbCr Matrix sections are not here: the renderer drops LayoutResX/Y,
+	// and a page image carries no colour matrix, so none of those options could change anything
+	// (requirements section 13). Both script headers stay in Script > Properties.
 	screen_layout->addStretch(1);
 
 	auto *stack = new QStackedWidget;
@@ -220,21 +183,6 @@ QString OptionsDialog::ScreenshotPath() const {
 	if (!screenshot_touched_ && !screenshot_custom_.isEmpty()) return screenshot_custom_;
 	return screenshot_->currentText();
 }
-namespace {
-void SetChoice(QComboBox *box, int value) { if (value >= 0 && value < box->count()) box->setCurrentIndex(value); }
-}
-void OptionsDialog::SetMissingLayoutRes(int action) { SetChoice(no_layoutres_, action); }
-int OptionsDialog::MissingLayoutRes() const { return no_layoutres_->currentIndex(); }
-void OptionsDialog::SetLayoutResMismatch(int condition) { SetChoice(layoutres_mismatch_, condition); }
-int OptionsDialog::LayoutResMismatch() const { return layoutres_mismatch_->currentIndex(); }
-void OptionsDialog::SetUntaggedMatrixWarning(bool on) { untagged_matrix_->setChecked(on); }
-bool OptionsDialog::UntaggedMatrixWarning() const { return untagged_matrix_->isChecked(); }
-void OptionsDialog::SetHdrWarning(bool on) { hdr_warning_->setChecked(on); }
-bool OptionsDialog::HdrWarning() const { return hdr_warning_->isChecked(); }
-void OptionsDialog::SetMissingYCbCr(int action) { SetChoice(no_ycbcr_, action); }
-int OptionsDialog::MissingYCbCr() const { return no_ycbcr_->currentIndex(); }
-void OptionsDialog::SetYCbCrMismatch(int action) { SetChoice(ycbcr_mismatch_, action); }
-int OptionsDialog::YCbCrMismatch() const { return ycbcr_mismatch_->currentIndex(); }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
 void OptionsDialog::SetHideChar(QString const &symbol) { hide_char_->setText(symbol); }

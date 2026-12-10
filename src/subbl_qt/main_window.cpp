@@ -1319,7 +1319,6 @@ bool MainWindow::OpenFile(QString const &path, QString *error, QString const &ch
 	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
 	FollowSelection();
 	UpdateUi();
-	UpdateLayoutResolution();   // as Aegisub does when the script's video opens with it
 	return true;
 }
 
@@ -1450,11 +1449,8 @@ bool MainWindow::OpenImages(QStringList const &paths, QString *error) {
 		}
 		pages.push_back(info);
 	}
-	const bool first_pages = doc_.Proj().pages.empty();
 	doc_.AddPages(std::move(pages), std::move(files));
 	for (QString const &path : sorted) RecentAdd("Images", path);
-	// Aegisub asks about the layout resolution when a video is opened; here, when a project gets its pages.
-	if (first_pages) UpdateLayoutResolution();
 	return true;
 }
 
@@ -1768,27 +1764,11 @@ void MainWindow::OpenOptions() {
 		dialog.SetVisualToolsAutohide(visual_autohide_);
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
-		dialog.SetMissingLayoutRes(settings.value("screen/no_layoutres",
-		                                          OptionsDialog::kDefaultMissingLayoutRes).toInt());
-		dialog.SetLayoutResMismatch(settings.value("screen/layoutres_mismatch",
-		                                           OptionsDialog::kDefaultLayoutResMismatch).toInt());
-		dialog.SetUntaggedMatrixWarning(settings.value("screen/untagged_matrix_warning",
-		                                               OptionsDialog::kDefaultUntaggedMatrixWarning).toBool());
-		dialog.SetHdrWarning(settings.value("screen/hdr_warning", OptionsDialog::kDefaultHdrWarning).toBool());
-		dialog.SetMissingYCbCr(settings.value("screen/no_ycbcr", OptionsDialog::kDefaultMissingYCbCr).toInt());
-		dialog.SetYCbCrMismatch(settings.value("screen/ycbcr_mismatch",
-		                                       OptionsDialog::kDefaultYCbCrMismatch).toInt());
 	}
 	if (dialog.exec() == QDialog::Accepted) {
 		{
 			QSettings settings;
 			settings.setValue("path/screenshot", dialog.ScreenshotPath());
-			settings.setValue("screen/no_layoutres", dialog.MissingLayoutRes());
-			settings.setValue("screen/layoutres_mismatch", dialog.LayoutResMismatch());
-			settings.setValue("screen/untagged_matrix_warning", dialog.UntaggedMatrixWarning());
-			settings.setValue("screen/hdr_warning", dialog.HdrWarning());
-			settings.setValue("screen/no_ycbcr", dialog.MissingYCbCr());
-			settings.setValue("screen/ycbcr_mismatch", dialog.YCbCrMismatch());
 		}
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
@@ -1897,114 +1877,6 @@ bool MainWindow::ApplyScriptProperties(std::vector<std::pair<std::string, std::s
 	}
 	if (count) doc_.Commit("property changes", subbl::DocumentChange::Kind::Everything);
 	return count > 0;
-}
-
-namespace {
-/// Aegisub dialog_video_properties.cpp check_ar_changed.
-bool ArChanged(int sx, int sy, int vx, int vy) {
-	if (sy == 0 || vy == 0) return true;
-	const double sar = double(sx) / double(sy), var = double(vx) / double(vy);
-	return std::abs(sar - var) / var > .01;
-}
-
-/// Aegisub prompt_choice_dialog: the message with a list of the choices under it. -1 when cancelled.
-int PromptChoice(QWidget *parent, QString const &message, QString const &title,
-                 QStringList const &choices, int initial) {
-	QDialog d(parent);
-	d.setWindowTitle(title);
-	d.setObjectName("promptChoiceDialog");
-	auto *list = new QListWidget;
-	list->setObjectName("promptChoices");
-	list->addItems(choices);
-	list->setCurrentRow(initial >= 0 && initial < int(choices.size()) ? initial : 0);
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-	auto *layout = new QVBoxLayout(&d);
-	auto *label = new QLabel(message);
-	label->setTextFormat(Qt::PlainText);
-	layout->addWidget(label);
-	layout->addWidget(list, 1);
-	layout->addWidget(buttons);
-	QObject::connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-	QObject::connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-	QObject::connect(list, &QListWidget::itemDoubleClicked, &d, &QDialog::accept);
-	return d.exec() == QDialog::Accepted ? list->currentRow() : -1;
-}
-}
-
-void MainWindow::UpdateLayoutResolution() {
-	// Aegisub update_layout_res (dialog_video_properties.cpp), with the pages in place of the video: the
-	// first page's size is the resolution the subtitles will be laid out on.
-	auto const &pages = doc_.Proj().pages;
-	if (pages.empty()) return;
-	const int vx = pages[0].width, vy = pages[0].height;
-	if (vx <= 0 || vy <= 0) return;
-	const int spx = doc_.Ass().GetScriptInfoAsInt("PlayResX");
-	const int spy = doc_.Ass().GetScriptInfoAsInt("PlayResY");
-	const int sx = doc_.Ass().GetScriptInfoAsInt("LayoutResX");
-	const int sy = doc_.Ass().GetScriptInfoAsInt("LayoutResY");
-	QSettings settings;
-	auto ask = [&](QString const &message, QString const &title, QStringList const &choices, int initial) {
-		if (ask_layout_res) return ask_layout_res(message, title, choices, initial);
-		return PromptChoice(this, message, title, choices, initial);
-	};
-	auto set_layout = [this](int x, int y) {
-		doc_.Edit().SetScriptInfo("LayoutResX", std::to_string(x));
-		doc_.Edit().SetScriptInfo("LayoutResY", std::to_string(y));
-		doc_.Commit("change layout resolution", subbl::DocumentChange::Kind::Everything);
-	};
-	const QString size_of_pages = QString("%1 \xC3\x97 %2").arg(vx).arg(vy);   // U+00D7 multiplication sign
-
-	if (sx == 0 || sy == 0) {
-		// 0 never, 1 ask, 2 always from the pages, 3 always from the script resolution.
-		int action = settings.value("screen/no_layoutres", OptionsDialog::kDefaultMissingLayoutRes).toInt();
-		if (action == 1) {
-			const QStringList choices{
-				T("Leave layout resolution unset"),
-				T("Set script's layout resolution to the pages' (%1)").arg(size_of_pages),
-				T("Set script's layout resolution to its script resolution (%1 \xC3\x97 %2)").arg(spx).arg(spy)};
-			int choice = ask(T("The current subtitle file has no layout resolution set.\n\n"
-			                   "If you plan to use this subtitle file on these newly loaded pages,\n"
-			                   "you should set the subtitle file's layout resolution to the pages' resolution.\n\n"
-			                   "If you plan to use different pages, you may want to leave\n"
-			                   "the layout resolution unset until you load the right pages.\n\n"
-			                   "This prompt can be configured in the preferences."),
-			                 T("Set script's layout resolution?"), choices,
-			                 settings.value("screen/last_no_layoutres_choice", 1).toInt());
-			if (choice < 0) choice = 0;   // cancel: leave it unset
-			else settings.setValue("screen/last_no_layoutres_choice", choice);
-			action = choice == 1 ? 2 : choice == 2 ? 3 : 0;
-		}
-		if (action == 2) set_layout(vx, vy);
-		else if (action == 3 && spx > 0 && spy > 0) set_layout(spx, spy);
-		return;
-	}
-
-	if (sx == vx && sy == vy) return;
-	// 0 never, 1 only when the aspect ratio changes, 2 always.
-	const int condition = settings.value("screen/layoutres_mismatch",
-	                                     OptionsDialog::kDefaultLayoutResMismatch).toInt();
-	if (condition == 0) return;
-	const bool ar_changed = ArChanged(sx, sy, vx, vy);
-	if (!ar_changed && condition == 1) return;
-	const QString message = ar_changed
-		? T("The resolution of the loaded pages and the layout resolution specified for the subtitles "
-		    "differ in aspect ratios.\n\n"
-		    "Page resolution:    %1\n"
-		    "Subtitle layout resolution:    %2 \xC3\x97 %3\n\n"
-		    "Change layout resolution of subtitles to match the pages?").arg(size_of_pages).arg(sx).arg(sy)
-		: T("The resolution of the loaded pages and the layout resolution specified for the subtitles "
-		    "don't match.\n\n"
-		    "Page resolution:    %1\n"
-		    "Subtitle layout resolution:    %2 \xC3\x97 %3\n\n"
-		    "Usually, this is not an issue, and you may leave the subtitle file's layout resolution as it is.")
-		    .arg(size_of_pages).arg(sx).arg(sy);
-	const QStringList choices{T("Leave layout resolution as it is (%1 \xC3\x97 %2)").arg(sx).arg(sy),
-	                          T("Set script's layout resolution to the pages' (%1)").arg(size_of_pages)};
-	int choice = ask(message, T("Layout resolution mismatch"), choices,
-	                 settings.value("screen/last_layoutres_mismatch_choice", 0).toInt());
-	if (choice < 0) return;
-	settings.setValue("screen/last_layoutres_mismatch_choice", choice);
-	if (choice == 1) set_layout(vx, vy);
 }
 
 void MainWindow::ScriptPropertiesDialog() {
