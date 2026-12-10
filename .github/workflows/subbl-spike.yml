@@ -189,6 +189,19 @@ jobs:
           Start-Sleep -Seconds 3
           if ($p.HasExited) { throw "subbl.exe exited early with code $($p.ExitCode)" }
           Stop-Process $p
+          # The zip is a portable copy, like Aegisub's portable archive: this marker keeps the settings,
+          # the automatic copies and any downloaded dictionary in this folder instead of %APPDATA%\Subbl.
+          # Written after the start check so the check's own settings do not land in the artifact.
+          Set-Content -Path subbl-win/portable.txt -Encoding utf8 -Value @(
+            'Subbl keeps everything in this folder while this file is here:',
+            '',
+            '  <this folder>\Subbl\Subbl.ini   the settings',
+            '  <this folder>\autosave\         the automatic copies',
+            '  <this folder>\dictionaries\     the spell checker dictionaries',
+            '',
+            'Delete this file to make Subbl use %APPDATA%\Subbl instead, the way an installed copy does.'
+          )
+          Remove-Item -Recurse -Force subbl-win/Subbl -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v4
         with:
