@@ -42,6 +42,12 @@ agi::fs::path UserDictionaryFolder() {
 	return paths::UserDictionaryFolder();
 }
 
+void SetFolder(QString const& folder) {
+	FolderOverride() = folder;
+	Current().reset();
+	Opened() = false;
+}
+
 QStringList Languages() {
 	QStringList languages;
 	for (auto const& code : subbl::SpellChecker::Languages(DictionaryFolders()))
