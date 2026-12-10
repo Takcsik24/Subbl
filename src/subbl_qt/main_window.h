@@ -66,6 +66,11 @@ public:
 	void DetachScreen(bool detach);
 	bool ScreenIsDetached() const { return detached_; }
 	QDialog *detachedScreen() const { return detached_screen_.data(); }
+	/// Ask which language the interface should be in, and offer to restart (Aegisub app/language).
+	void ChangeLanguage();
+	/// Hooks the tests replace; the defaults ask the person.
+	std::function<QString(QStringList const &names, int current)> pick_language;
+	std::function<bool(QString const &question)> confirm_restart;
 	/// Spell Checker; nullptr when there is no dictionary or nothing is misspelled.
 	QDialog *SpellCheck();
 	/// The Styling Assistant / Translation Assistant (modeless); the open one is raised.

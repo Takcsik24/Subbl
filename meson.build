@@ -697,6 +697,7 @@ if qt6_dep.found()
         'src/subbl_qt/main_window.cpp',
         'src/subbl_qt/options_dialog.cpp',
         'src/subbl_qt/paths.cpp',
+        'src/subbl_qt/translations.cpp',
         'src/subbl_qt/screen_widget.cpp',
     )
     subbl_qt_deps = subbl_core_deps + [qt6_dep]

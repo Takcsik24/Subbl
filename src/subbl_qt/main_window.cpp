@@ -17,7 +17,9 @@
 #include "style_manager_dialog.h"
 #include "styling_assistant_dialog.h"
 #include "translation_assistant_dialog.h"
+#include "paths.h"
 #include "screen_widget.h"
+#include "translations.h"
 #ifdef SUBBL_HUNSPELL
 #include "spellcheck_dialog.h"
 #endif
@@ -74,6 +76,7 @@
 #include <QTableView>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <QProcess>
 #include <QTimer>
 #include <QUrl>
 #include <QWheelEvent>
@@ -598,6 +601,7 @@ void MainWindow::WireActions() {
 	on("screen/detach", [this] { DetachScreen(!detached_); });
 	on("app/about", [this] { AboutDialog(this).exec(); });
 	on("app/log", [this] { ShowLog(); });
+	on("app/language", [this] { ChangeLanguage(); });
 	// Aegisub opens these in the browser (help/contents opens the manual); Subbl's live in its repository.
 	on("help/contents", [this] { OpenUrl("https://github.com/Takcsik24/Subbl/tree/master/docs"); });
 	on("help/website", [this] { OpenUrl("https://github.com/Takcsik24/Subbl"); });
@@ -1509,6 +1513,34 @@ QDialog *MainWindow::TranslationAssistant() {
 	translation_assistant_ = dialog;
 	dialog->show();
 	return dialog;
+}
+
+void MainWindow::ChangeLanguage() {
+	// Aegisub asks which language, then asks to restart
+	QStringList codes = language::Available();
+	QStringList names;
+	for (QString const &code : codes) names << language::NameOf(code);
+	const int current = std::max(0, codes.indexOf(language::Current()));
+	bool ok = false;
+	const QString picked = pick_language
+		? pick_language(names, current)
+		: QInputDialog::getItem(this, T("Language"), T("Select the language of the interface:"),
+		                        names, current, false, &ok);
+	const int index = names.indexOf(picked);
+	if (index < 0 || (!pick_language && !ok)) return;
+	if (codes[index] == language::Current()) return;
+	language::SetCurrent(codes[index]);
+
+	const QString question = T("Subbl needs to be restarted so that the new language can be applied. "
+	                           "Restart now?");
+	const bool restart = confirm_restart ? confirm_restart(question)
+	                                     : QMessageBox::question(this, T("Restart Subbl?"), question,
+	                                                             QMessageBox::Yes | QMessageBox::No)
+	                                       == QMessageBox::Yes;
+	if (!restart) return;
+	if (!ConfirmDiscard()) return;
+	QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+	QCoreApplication::quit();
 }
 
 MainWindow *MainWindow::NewWindow() {

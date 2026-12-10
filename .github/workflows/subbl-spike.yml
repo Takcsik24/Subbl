@@ -3,7 +3,7 @@ name: Subbl headless spike
 # Subbl checks: baseline build and tests, headless Lua host, core tests. Runs on master, the Subbl branches and by hand. Separate from Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents, claude/qt-pages, claude/qt-export, claude/qt-fit-width, claude/qt-placeholders, claude/qt-script-dialogs, claude/qt-tags, claude/qt-spell ]
+    branches: [ master, claude/headless-spike, claude/subbl-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents, claude/qt-pages, claude/qt-export, claude/qt-fit-width, claude/qt-placeholders, claude/qt-script-dialogs, claude/qt-tags, claude/qt-spell, claude/qt-language ]
   workflow_dispatch:
 
 permissions:
@@ -180,6 +180,9 @@ jobs:
           Copy-Item build/subbl.exe subbl-win/
           # the English dictionary ships with the app; more can be dropped in beside it
           Copy-Item -Recurse dictionaries subbl-win/dictionaries
+          # the interface translations (Aegisub's gettext catalogues)
+          New-Item -ItemType Directory -Path subbl-win/locale | Out-Null
+          Copy-Item po/*.po subbl-win/locale/
           windeployqt --release --no-translations subbl-win/subbl.exe
           # Start and close check: the app must stay up for 3 seconds.
           $p = Start-Process subbl-win/subbl.exe -PassThru

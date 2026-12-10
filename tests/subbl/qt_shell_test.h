@@ -27,6 +27,7 @@
 #include <QStatusBar>
 #include "../../src/subbl_qt/options_dialog.h"
 #include "../../src/subbl_qt/paths.h"
+#include "../../src/subbl_qt/translations.h"
 #include "../../src/subbl_qt/export_dialog.h"
 #include "../../src/subbl_qt/paste_over_dialog.h"
 #include "../../src/subbl_qt/properties_dialog.h"
@@ -2608,6 +2609,105 @@ private Q_SLOTS:
 		QCOMPARE(of(subbl_qt::paths::UserDictionaryFolder()), plain(own.path()) + "/dictionaries");
 		subbl_qt::paths::SetUserFolderOverride(QString());
 		QCOMPARE(decoded("?user"), user);
+	}
+
+	void interfaceLanguageFollowsAegisub() {
+		QSettings().remove("app/language");
+		QTemporaryDir locale;
+		// a small gettext catalogue, in the shape Aegisub's po files have
+		{
+			QFile f(locale.filePath("hu.po"));
+			f.open(QIODevice::WriteOnly);
+			f.write(QString::fromUtf8(
+				"# a comment\n"
+				"msgid \"\"\n"
+				"msgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n"
+				"\n"
+				"msgid \"&Close\"\n"
+				"msgstr \"Be&z\xC3\xA1r\xC3\xA1s\"\n"
+				"\n"
+				"#. a note\n"
+				"msgid \"&Styles Manager...\"\n"
+				"msgstr \"\"\n"
+				"\"St\xC3\xADlusok \"\n"
+				"\"kezel\xC5\x91je\"\n"
+				"\n"
+				"#, fuzzy\n"
+				"msgid \"Spell Checker\"\n"
+				"msgstr \"Nem j\xC3\xB3\"\n"
+				"\n"
+				"msgid \"Log window\"\n"
+				"msgstr \"\"\n"
+				"\n"
+				"msgctxt \"other\"\n"
+				"msgid \"Open\"\n"
+				"msgstr \"M\xC3\xA1s\"\n"
+				"\n"
+				"msgid \"Line\"\n"
+				"msgid_plural \"Lines\"\n"
+				"msgstr[0] \"Sor\"\n"
+				"msgstr[1] \"Sorok\"\n").toUtf8());
+		}
+		subbl_qt::language::SetFolderOverride(locale.path());
+
+		// en_US comes first, then the catalogues that are there
+		QCOMPARE(subbl_qt::language::Available(), QStringList({"en_US", "hu"}));
+		QCOMPARE(subbl_qt::language::Current(), QString("en_US"));
+		QCOMPARE(subbl_qt::T("&Close"), QString("&Close"));   // nothing is translated yet
+		QCOMPARE(subbl_qt::language::NameOf("en_US"), QString("English (United States)"));
+		QVERIFY(subbl_qt::language::NameOf("hu").startsWith("magyar"));
+
+		subbl_qt::language::SetCurrent("hu");
+		QCOMPARE(subbl_qt::language::Current(), QString("hu"));
+		QCOMPARE(QSettings().value("app/language").toString(), QString("hu"));
+		QCOMPARE(subbl_qt::T("&Close"), QString::fromUtf8("Be&z\xC3\xA1r\xC3\xA1s"));
+		// a text written over several lines is put back together
+		QCOMPARE(subbl_qt::T("&Styles Manager..."), QString::fromUtf8("St\xC3\xADlusok kezel\xC5\x91je"));
+		// fuzzy, empty and context entries are left out, as gettext leaves them out
+		QCOMPARE(subbl_qt::T("Spell Checker"), QString("Spell Checker"));
+		QCOMPARE(subbl_qt::T("Log window"), QString("Log window"));
+		QCOMPARE(subbl_qt::T("Open"), QString("Open"));
+		// a plural entry gives its singular
+		QCOMPARE(subbl_qt::T("Line"), QString("Sor"));
+		// a text with no entry stays as it is
+		QCOMPARE(subbl_qt::T("Nothing like this"), QString("Nothing like this"));
+		QVERIFY(subbl_qt::language::Count() >= 3);
+
+		// the menu of a window built now is in the new language
+		{
+			MainWindow translated;
+			QVERIFY(translated.actionByName("tool/style/manager")->text().contains(
+				QString::fromUtf8("St\xC3\xADlusok")));
+		}
+
+		// the picker: Aegisub asks, then offers to restart
+		MainWindow w;
+		QStringList offered;
+		int offered_current = -1;
+		w.pick_language = [&](QStringList const &names, int current) {
+			offered = names;
+			offered_current = current;
+			return names.value(0);   // back to English
+		};
+		QStringList asked;
+		w.confirm_restart = [&](QString const &question) {
+			asked << question;
+			return false;            // not now
+		};
+		w.actionByName("app/language")->trigger();
+		QCOMPARE(offered.size(), 2);
+		QCOMPARE(offered_current, 1);                 // Hungarian was in use
+		QCOMPARE(asked.size(), 1);
+		QVERIFY(asked[0].contains("restarted"));
+		QCOMPARE(subbl_qt::language::Current(), QString("en_US"));
+		QCOMPARE(subbl_qt::T("&Close"), QString("&Close"));
+		// picking the language that is already in use asks nothing
+		asked.clear();
+		w.actionByName("app/language")->trigger();
+		QCOMPARE(asked.size(), 0);
+
+		subbl_qt::language::SetFolderOverride(QString());
+		QSettings().remove("app/language");
 	}
 
 	void scriptPropertiesDialog() {

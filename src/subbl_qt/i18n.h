@@ -1,7 +1,9 @@
-// Translation hook. Gettext comes later; until then this returns the source text.
+// Translation hook: the text in the interface language, from the gettext .po files (see translations.h).
 #pragma once
 #include <QString>
 
+#include "translations.h"
+
 namespace subbl_qt {
-inline QString T(const char *text) { return QString::fromUtf8(text); }
+inline QString T(const char *text) { return Translate(text); }
 }
