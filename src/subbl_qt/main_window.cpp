@@ -1520,13 +1520,13 @@ void MainWindow::ChangeLanguage() {
 	QStringList codes = language::Available();
 	QStringList names;
 	for (QString const &code : codes) names << language::NameOf(code);
-	const int current = std::max(0, codes.indexOf(language::Current()));
+	const int current = std::max<int>(0, static_cast<int>(codes.indexOf(language::Current())));
 	bool ok = false;
 	const QString picked = pick_language
 		? pick_language(names, current)
 		: QInputDialog::getItem(this, T("Language"), T("Select the language of the interface:"),
 		                        names, current, false, &ok);
-	const int index = names.indexOf(picked);
+	const int index = static_cast<int>(names.indexOf(picked));
 	if (index < 0 || (!pick_language && !ok)) return;
 	if (codes[index] == language::Current()) return;
 	language::SetCurrent(codes[index]);
