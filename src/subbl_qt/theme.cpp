@@ -56,10 +56,19 @@ void Apply() {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
 	QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
-	QPalette standard = QApplication::style() ? QApplication::style()->standardPalette() : QPalette();
-	// A style that ignores the scheme would leave a light window behind, so that one gets a palette.
-	const bool followed = standard.color(QPalette::Window).lightness() < 128;
-	QApplication::setPalette(dark && !followed ? DarkPalette() : standard);
+	// Whether a palette of our own is in force. Setting one at all stops Qt from following the system,
+	// and the system's greys are the ones the rest of the desktop uses, so ours goes on only where it
+	// has to: a style that ignores the colour scheme and would leave a light window behind.
+	static bool ours = false;
+	const QPalette standard = QApplication::style() ? QApplication::style()->standardPalette() : QPalette();
+	if (ours) {
+		QApplication::setPalette(standard);
+		ours = false;
+	}
+	if (dark && QApplication::palette().color(QPalette::Window).lightness() >= 128) {
+		QApplication::setPalette(DarkPalette());
+		ours = true;
+	}
 }
 
 }
