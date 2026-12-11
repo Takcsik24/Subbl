@@ -1036,7 +1036,7 @@ private Q_SLOTS:
 		QVERIFY(groups.contains("Edit Box"));
 		QVERIFY(groups.contains("Grid"));
 		QVERIFY(groups.contains("Translation Assistant"));
-		QVERIFY(d.CallTips());                // Aegisub "App/Call Tips": on
+		QVERIFY(!d.CallTips());               // Aegisub "App/Call Tips" is on; Subbl's is off
 		QCOMPARE(d.callTipsBox()->text(), QString("Enable call tips"));
 		QVERIFY(d.SyntaxHighlighting());      // Aegisub: on
 		QCOMPARE(d.syntaxBox()->text(), QString("Enable syntax highlighting"));
@@ -1098,7 +1098,9 @@ private Q_SLOTS:
 
 	void editBoxCallTips() {
 		subbl_qt::EditBox box;
-		auto restore = qScopeGuard([] { subbl_qt::EditBox::SetCallTipsEnabled(true); });
+		QVERIFY(!subbl_qt::EditBox::CallTipsEnabled());   // off until it is asked for
+		subbl_qt::EditBox::SetCallTipsEnabled(true);
+		auto restore = qScopeGuard([] { QSettings().remove("app/call_tips"); });
 		// Aegisub shows the arguments of the tag the caret is in (libaegisub calltip_provider)
 		box.setPlainText("{\\pos(10,");
 		QTextCursor cursor = box.textCursor();

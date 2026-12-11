@@ -43,8 +43,8 @@ EditBox::EditBox(QWidget *parent) : QPlainTextEdit(parent) {
 }
 
 bool EditBox::CallTipsEnabled() {
-	// Aegisub option "App/Call Tips"
-	return QSettings().value("app/call_tips", true).toBool();
+	// Aegisub option "App/Call Tips". Aegisub has it on; in Subbl it is off until it is asked for.
+	return QSettings().value("app/call_tips", false).toBool();
 }
 
 void EditBox::SetCallTipsEnabled(bool on) { QSettings().setValue("app/call_tips", on); }
