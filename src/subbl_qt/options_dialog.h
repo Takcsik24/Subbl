@@ -80,6 +80,12 @@ public:
 	QString BackupPath() const;
 	QLineEdit *backupPathEdit() const { return backup_path_; }
 	QPushButton *backupPathBrowse() const { return backup_browse_; }
+	/// Aegisub option "Path/Dictionary" (default "?user/dictionaries"): where downloaded dictionaries
+	/// and the person's own word list go. Aegisub shows it on the Interface page.
+	void SetDictionaryPath(QString const &path);
+	QString DictionaryPath() const;
+	QLineEdit *dictionaryPathEdit() const { return dictionary_path_; }
+	QPushButton *dictionaryPathBrowse() const { return dictionary_browse_; }
 	/// Aegisub option "App/Show Toolbar" (default on).
 	void SetShowToolbar(bool on);
 	bool ShowToolbar() const;
@@ -110,6 +116,7 @@ public:
 	static constexpr bool kDefaultShowPagesInSlider = true;    // Video/Slider/Show Keyframes
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
+	static constexpr const char *kDefaultDictionaryPath = "?user/dictionaries";   // Path/Dictionary
 	static constexpr bool kDefaultShowToolbar = true;          // App/Show Toolbar
 	static constexpr int kDefaultLoadLinked = 1;               // App/Auto/Load Linked Files; Aegisub asks (2)
 	static constexpr int kDefaultUndoLevels = 50;              // Limits/Undo Levels
@@ -126,6 +133,7 @@ private:
 	QWidget *BuildScreenPage();
 	QWidget *BuildInterfacePage(int scroll_step, bool soft_line_break);
 	QWidget *BuildBackupPage();
+	void BrowseInto(QLineEdit *edit);
 
 	QSpinBox *scroll_ = nullptr;
 	QLineEdit *hide_char_ = nullptr;
@@ -150,6 +158,8 @@ private:
 	QCheckBox *backup_enable_ = nullptr;
 	QLineEdit *backup_path_ = nullptr;
 	QPushButton *backup_browse_ = nullptr;
+	QLineEdit *dictionary_path_ = nullptr;
+	QPushButton *dictionary_browse_ = nullptr;
 	QCheckBox *toolbar_show_ = nullptr;
 	QComboBox *load_linked_ = nullptr;
 	QSpinBox *undo_levels_ = nullptr;

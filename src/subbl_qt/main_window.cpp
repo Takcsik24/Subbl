@@ -22,6 +22,7 @@
 #include "translations.h"
 #ifdef SUBBL_HUNSPELL
 #include "spellcheck_dialog.h"
+#include "spellcheck_service.h"
 #endif
 #include "subbl/charset.h"
 #include "subbl/document.h"
@@ -1828,6 +1829,8 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetDictionaryPath(settings.value("path/dictionary",
+		                                        QString::fromLatin1(OptionsDialog::kDefaultDictionaryPath)).toString());
 		dialog.SetLoadLinkedFiles(settings.value("app/load_linked_files",
 		                                        OptionsDialog::kDefaultLoadLinked).toInt());
 		dialog.SetUndoLevels(settings.value("limits/undo_levels", OptionsDialog::kDefaultUndoLevels).toInt());
@@ -1847,6 +1850,7 @@ void MainWindow::OpenOptions() {
 			settings.setValue("app/load_linked_files", dialog.LoadLinkedFiles());
 			settings.setValue("limits/undo_levels", dialog.UndoLevels());
 			settings.setValue("limits/mru", dialog.MruFiles());
+			settings.setValue("path/dictionary", dialog.DictionaryPath());
 			settings.setValue("path/autosave", dialog.AutosavePath());
 			settings.setValue("autosave/every_change", dialog.AutosaveEveryChange());
 			settings.setValue("autosave/backup", dialog.BackupOnOpen());
@@ -1855,6 +1859,9 @@ void MainWindow::OpenOptions() {
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		SetShowToolbar(dialog.ShowToolbar());
+#ifdef SUBBL_HUNSPELL
+		spell::Reload();   // the dictionaries may live somewhere else now
+#endif
 		doc_.SetUndoLevels(size_t(dialog.UndoLevels()));
 		// A Recent list that is already longer is cut on the next file, as in Aegisub.
 		QSettings().setValue("interface/default_zoom", dialog.DefaultZoomIndex());

@@ -86,15 +86,23 @@ agi::fs::path Decode(QString const& path) {
 
 QString DecodeString(QString const& path) { return QString::fromStdString(Decode(path).string()); }
 
+namespace {
+/// Aegisub option "Path/Dictionary": the person's own dictionary folder, tokens allowed.
+QString DictionaryOption() {
+	const QString set = QSettings().value("path/dictionary").toString().trimmed();
+	return set.isEmpty() ? QStringLiteral("?user/dictionaries") : set;
+}
+}
+
 std::vector<agi::fs::path> DictionaryFolders() {
 	std::vector<agi::fs::path> folders;
-	folders.push_back(Decode("?user/dictionaries"));
+	folders.push_back(Decode(DictionaryOption()));
 	const agi::fs::path shipped = Decode("?dictionary");
 	if (shipped != folders.front()) folders.push_back(shipped);
 	return folders;
 }
 
-agi::fs::path UserDictionaryFolder() { return Decode("?user/dictionaries"); }
+agi::fs::path UserDictionaryFolder() { return Decode(DictionaryOption()); }
 
 QString AutosaveFolder() { return DecodeString("?user/autosave"); }
 

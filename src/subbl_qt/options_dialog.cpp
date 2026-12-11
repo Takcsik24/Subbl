@@ -138,6 +138,16 @@ QWidget *OptionsDialog::BuildInterfacePage(int scroll_step, bool soft_line_break
 	soft_->setObjectName("softLineBreak");
 	soft_->setChecked(soft_line_break);
 	form->addRow(soft_);
+
+	// Aegisub option "Path/Dictionary", which its Interface page shows beside the edit box options.
+	// Downloaded dictionaries and the person's own word list live here; the ones that ship with Subbl
+	// stay in ?data/dictionaries and are read as well.
+	dictionary_path_ = new QLineEdit(QString::fromLatin1(kDefaultDictionaryPath));
+	dictionary_path_->setObjectName("dictionaryPath");
+	dictionary_browse_ = new QPushButton(T("Browse..."));
+	dictionary_browse_->setObjectName("dictionaryPathBrowse");
+	connect(dictionary_browse_, &QPushButton::clicked, this, [this] { BrowseInto(dictionary_path_); });
+	form->addRow(T("Dictionaries path"), PathRow(dictionary_path_, dictionary_browse_));
 	// The automatic copies moved to the Backup page, where Aegisub keeps them.
 	return page;
 }
@@ -284,16 +294,17 @@ QWidget *OptionsDialog::BuildBackupPage() {
 	follow(autosave_enable_, {autosave_, autosave_path_, autosave_browse_});
 	follow(backup_enable_, {backup_path_, backup_browse_});
 
-	auto browse_into = [this](QLineEdit *edit) {
-		const QString start = paths::DecodeString(edit->text());
-		const QString chosen = QFileDialog::getExistingDirectory(this, T("Choose a folder"), start);
-		if (!chosen.isEmpty()) edit->setText(chosen);
-	};
-	connect(autosave_browse_, &QPushButton::clicked, this, [browse_into, this] { browse_into(autosave_path_); });
-	connect(backup_browse_, &QPushButton::clicked, this, [browse_into, this] { browse_into(backup_path_); });
+	connect(autosave_browse_, &QPushButton::clicked, this, [this] { BrowseInto(autosave_path_); });
+	connect(backup_browse_, &QPushButton::clicked, this, [this] { BrowseInto(backup_path_); });
 
 	layout->addStretch(1);
 	return page;
+}
+
+void OptionsDialog::BrowseInto(QLineEdit *edit) {
+	const QString start = paths::DecodeString(edit->text());
+	const QString chosen = QFileDialog::getExistingDirectory(this, T("Choose a folder"), start);
+	if (!chosen.isEmpty()) edit->setText(chosen);
 }
 
 int OptionsDialog::ScrollStep() const { return scroll_->value(); }
@@ -328,6 +339,9 @@ QString OptionsDialog::ScreenshotPath() const {
 	return screenshot_->currentText();
 }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
+
+void OptionsDialog::SetDictionaryPath(QString const &path) { dictionary_path_->setText(path); }
+QString OptionsDialog::DictionaryPath() const { return dictionary_path_->text().trimmed(); }
 
 void OptionsDialog::SetHideChar(QString const &symbol) { hide_char_->setText(symbol); }
 QString OptionsDialog::HideChar() const { return hide_char_->text(); }

@@ -1025,6 +1025,24 @@ private Q_SLOTS:
 		QCOMPARE(d.MruFiles(), 3);
 	}
 
+	void dictionaryPathOption() {
+		// Aegisub keeps "Path/Dictionary" on the Interface page, beside the edit box options
+		subbl_qt::OptionsDialog d(240);
+		QCOMPARE(d.DictionaryPath(), QString("?user/dictionaries"));
+		QVERIFY(d.dictionaryPathBrowse());
+		d.SetDictionaryPath("/tmp/words");
+		QCOMPARE(d.DictionaryPath(), QString("/tmp/words"));
+		// the folder the option names is where the person's own dictionaries are looked for
+		QTemporaryDir own;
+		QSettings().setValue("path/dictionary", own.path());
+		auto restore = qScopeGuard([] { QSettings().remove("path/dictionary"); });
+		QCOMPARE(QString::fromStdString(subbl_qt::paths::UserDictionaryFolder().string()),
+		         QDir::fromNativeSeparators(own.path()));
+		QVERIFY(!subbl_qt::paths::DictionaryFolders().empty());
+		QCOMPARE(QString::fromStdString(subbl_qt::paths::DictionaryFolders().front().string()),
+		         QDir::fromNativeSeparators(own.path()));
+	}
+
 	void backupPageOptions() {
 		subbl_qt::OptionsDialog d(240);
 		// Aegisub's Backup page: Automatic Save and Automatic Backup
