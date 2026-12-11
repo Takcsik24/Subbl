@@ -6,7 +6,6 @@
 #include <QPalette>
 #include <QSettings>
 #include <QStyle>
-#include <QStyleFactory>
 #include <QStyleHints>
 
 namespace subbl_qt::theme {
@@ -50,21 +49,17 @@ QString NameOf(Mode mode) { return mode == Mode::Light ? T("Light") : T("Dark");
 
 void Apply() {
 	if (!qApp) return;
-	// The style the system gave us, kept so light mode can go back to the native look.
-	static const QString native = QApplication::style() ? QApplication::style()->objectName() : QString();
 	const bool dark = Current() == Mode::Dark;
-	// Dark needs a style that takes a palette of its own, which the native Windows style does not;
-	// Fusion does, and looks the same everywhere. Light keeps the system's own style.
-	const QString wanted = dark ? QStringLiteral("Fusion") : native;
-	if (!wanted.isEmpty() && QApplication::style() &&
-	    QApplication::style()->objectName().compare(wanted, Qt::CaseInsensitive) != 0) {
-		if (QStyle *style = QStyleFactory::create(wanted)) QApplication::setStyle(style);
-	}
+	// The style stays the one the platform gave us: on Windows 11 and on most desktops it draws dark
+	// by itself once the colour scheme says so, and it looks like the rest of the system, which no
+	// style of ours would. Only the colour scheme is set here.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-	// so the standard dialogs and the window frame follow as well
 	QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
-	QApplication::setPalette(dark ? DarkPalette() : QApplication::style()->standardPalette());
+	QPalette standard = QApplication::style() ? QApplication::style()->standardPalette() : QPalette();
+	// A style that ignores the scheme would leave a light window behind, so that one gets a palette.
+	const bool followed = standard.color(QPalette::Window).lightness() < 128;
+	QApplication::setPalette(dark && !followed ? DarkPalette() : standard);
 }
 
 }
