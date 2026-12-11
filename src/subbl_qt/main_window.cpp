@@ -18,6 +18,8 @@
 #include "styling_assistant_dialog.h"
 #include "translation_assistant_dialog.h"
 #include "paths.h"
+#include "colours.h"
+#include "grid_delegate.h"
 #include "screen_widget.h"
 #include "syntax_highlighter.h"
 #include "translations.h"
@@ -451,6 +453,14 @@ void MainWindow::BuildCentral() {
 	grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	grid_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	grid_->verticalHeader()->hide();
+	grid_delegate_ = new GridDelegate(grid_);
+	grid_delegate_->active_row = [this] { return doc_.ActiveRow(); };
+	grid_delegate_->on_current_page = [this](int row) {
+		if (!screen_->PageCount()) return false;
+		auto page = doc_.PageOfLine(row);
+		return page && *page == screen_->CurrentPage();
+	};
+	grid_->setItemDelegate(grid_delegate_);
 
 	top_split_ = new QSplitter(Qt::Horizontal);
 	top_split_->addWidget(screen_block);
@@ -670,6 +680,7 @@ void MainWindow::WireActions() {
 	});
 	// The screen, the pages panel and the seek bar stay in step.
 	screen_->on_page_changed = [this](size_t page) {
+		if (grid_ && GridDelegate::HighlightsCurrentPage()) grid_->viewport()->update();
 		const bool guard = syncing_;
 		syncing_ = true;
 		SetPanelCurrent(int(page));
@@ -751,6 +762,7 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
+	if (grid_) grid_->viewport()->update();   // the border follows the line the caret is on
 	// Aegisub option "App/Auto/Save on Every Change" (subs_controller.cpp): it saves the file itself
 	// after every change, once the project has a name.
 	if (change.kind != Kind::Selection && change.kind != Kind::Saved && !path_.isEmpty() &&
@@ -1809,6 +1821,19 @@ void MainWindow::ApplyInterfaceStyle() {
 	grid_->setFocusPolicy(settings.value("grid/focus_allow", OptionsDialog::kDefaultFocusGridOnClick).toBool()
 	                      ? Qt::StrongFocus : Qt::NoFocus);
 	edit_box_->ReloadStyle();
+	ApplyGridColours();
+}
+
+void MainWindow::ApplyGridColours() {
+	// Aegisub paints the whole grid; here the delegate paints the cells and these two are the view's own.
+	grid_delegate_->Reload();
+	grid_->setStyleSheet(QString("QTableView { gridline-color: %1; background-color: %2; }")
+	                     .arg(colours::Get("Subtitle Grid/Lines").name(QColor::HexRgb))
+	                     .arg(colours::Get("Subtitle Grid/Background/Background").name(QColor::HexRgb)));
+	grid_->horizontalHeader()->setStyleSheet(
+		QString("QHeaderView::section { background-color: %1; }")
+		.arg(colours::Get("Subtitle Grid/Header").name(QColor::HexRgb)));
+	grid_->viewport()->update();
 }
 
 void MainWindow::ApplyVisualToolsVisibility() {
@@ -1850,6 +1875,8 @@ void MainWindow::OpenOptions() {
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
 		dialog.SetCallTips(EditBox::CallTipsEnabled());
+		for (QString const &name : colours::Names()) dialog.SetColour(name, colours::Get(name));
+		dialog.SetHighlightCurrentPage(GridDelegate::HighlightsCurrentPage());
 		dialog.SetSyntaxHighlighting(SyntaxHighlighter::Enabled());
 		dialog.SetFocusGridOnClick(settings.value("grid/focus_allow",
 		                                          OptionsDialog::kDefaultFocusGridOnClick).toBool());
@@ -1883,6 +1910,8 @@ void MainWindow::OpenOptions() {
 			settings.setValue("limits/mru", dialog.MruFiles());
 			settings.setValue("path/dictionary", dialog.DictionaryPath());
 			settings.setValue("app/call_tips", dialog.CallTips());
+			for (QString const &name : dialog.ColourNames()) colours::Set(name, dialog.Colour(name));
+			GridDelegate::SetHighlightsCurrentPage(dialog.HighlightCurrentPage());
 			settings.setValue("subtitle/highlight_syntax", dialog.SyntaxHighlighting());
 			settings.setValue("grid/focus_allow", dialog.FocusGridOnClick());
 			settings.setValue("translation_assistant/skip_whitespace", dialog.SkipWhitespace());

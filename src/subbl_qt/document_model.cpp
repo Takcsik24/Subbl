@@ -21,7 +21,8 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	if (!index.isValid()) return {};
 	AssDialogue *line = doc_.Line(index.row());
 	if (!line) return {};
-	if (role == Qt::ForegroundRole && line->Comment) return QBrush(QColor(128, 128, 128));
+	if (role == CommentRole) return line->Comment;
+	// The grid paints a commented line on its own background, as Aegisub does, so the text stays plain.
 	if (role != Qt::DisplayRole && role != Qt::EditRole) return {};
 	switch (index.column()) {
 	case Number: return index.row() + 1;

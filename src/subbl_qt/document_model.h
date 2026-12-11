@@ -10,6 +10,8 @@ namespace subbl_qt {
 class DocumentModel : public QAbstractTableModel {
 public:
 	enum Column { Number = 0, Style = 1, Text = 2, ColumnCount = 3 };
+	/// True for a commented-out line, so the grid can paint it Aegisub's way.
+	enum Role { CommentRole = Qt::UserRole + 1 };
 
 	explicit DocumentModel(subbl::Document &doc, QObject *parent = nullptr);
 

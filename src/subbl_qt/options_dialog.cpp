@@ -1,5 +1,7 @@
 #include "options_dialog.h"
 
+#include "colours.h"
+#include "color_picker_dialog.h"
 #include "i18n.h"
 #include "paths.h"
 
@@ -17,6 +19,7 @@
 #include <QLineEdit>
 #include <QHBoxLayout>
 #include <QListWidget>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -51,6 +54,7 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	add_page("General", BuildGeneralPage());
 	add_page("Screen", BuildScreenPage(scroll_step));
 	add_page("Interface", BuildInterfacePage(soft_line_break));
+	add_page("Colors", BuildColoursPage());
 	add_page("Backup", BuildBackupPage());
 	pages->setCurrentRow(0);
 	connect(pages, &QListWidget::currentRowChanged, stack, &QStackedWidget::setCurrentIndex);
@@ -290,6 +294,117 @@ QWidget *OptionsDialog::BuildScreenPage(int scroll_step) {
 	screen_layout->addStretch(1);
 	return page;
 }
+
+QWidget *OptionsDialog::BuildColoursPage() {
+	// Aegisub's Interface > Colors page, without the audio groups: Subbl has no audio display, and the
+	// visual tools draw nothing yet (requirements section 13).
+	auto *page = new QWidget;
+	auto *layout = new QVBoxLayout(page);
+	auto *syntax_group = new QGroupBox(T("Syntax Highlighting"));
+	auto *syntax_form = new QFormLayout(syntax_group);
+	auto *grid_group = new QGroupBox(T("Subtitle Grid"));
+	auto *grid_form = new QFormLayout(grid_group);
+	layout->addWidget(syntax_group);
+	layout->addWidget(grid_group);
+
+	// Aegisub's own labels, in its order.
+	struct Row { const char *name, *label; };
+	static const Row kSyntax[] = {
+		{"Subtitle/Background", "Background"},
+		{"Subtitle/Syntax/Normal", "Normal"},
+		{"Subtitle/Syntax/Comment", "Comments"},
+		{"Subtitle/Syntax/Drawing Command", "Drawing Commands"},
+		{"Subtitle/Syntax/Drawing X", "Drawing X Coords"},
+		{"Subtitle/Syntax/Drawing Y", "Drawing Y Coords"},
+		{"Subtitle/Syntax/Brackets", "Brackets"},
+		{"Subtitle/Syntax/Slashes", "Slashes and Parentheses"},
+		{"Subtitle/Syntax/Tags", "Tags"},
+		{"Subtitle/Syntax/Parameters", "Parameters"},
+		{"Subtitle/Syntax/Error", "Error"},
+		{"Subtitle/Syntax/Background/Error", "Error Background"},
+		{"Subtitle/Syntax/Line Break", "Line Break"},
+		{"Subtitle/Syntax/Karaoke Template", "Karaoke templates"},
+		{"Subtitle/Syntax/Karaoke Variable", "Karaoke variables"},
+	};
+	static const Row kGrid[] = {
+		{"Subtitle Grid/Standard", "Standard foreground"},
+		{"Subtitle Grid/Background/Background", "Standard background"},
+		{"Subtitle Grid/Selection", "Selection foreground"},
+		{"Subtitle Grid/Background/Selection", "Selection background"},
+		{"Subtitle Grid/Background/Inframe", "Current page background"},
+		{"Subtitle Grid/Background/Comment", "Comment background"},
+		{"Subtitle Grid/Background/Selected Comment", "Selected comment background"},
+		{"Subtitle Grid/Header", "Header background"},
+		{"Subtitle Grid/Left Column", "Left Column"},
+		{"Subtitle Grid/Active Border", "Active Line Border"},
+		{"Subtitle Grid/Lines", "Lines"},
+	};
+	auto add_rows = [this](QFormLayout *form, Row const *rows, size_t count) {
+		for (size_t i = 0; i < count; ++i) {
+			const QString name = QLatin1String(rows[i].name);
+			auto *button = new QPushButton;
+			button->setObjectName("colour:" + name);
+			button->setAutoDefault(false);
+			button->setMinimumWidth(80);
+			colour_buttons_.insert(name, button);
+			SetColour(name, colours::Get(name));
+			connect(button, &QPushButton::clicked, this, [this, name] { PickColour(name); });
+			form->addRow(T(rows[i].label), button);
+		}
+	};
+	add_rows(syntax_form, kSyntax, sizeof(kSyntax) / sizeof(kSyntax[0]));
+	add_rows(grid_form, kGrid, sizeof(kGrid) / sizeof(kGrid[0]));
+
+	// Aegisub's Highlight visible subtitles belongs to the grid's look, so it sits with these.
+	highlight_page_ = new QCheckBox(T("Highlight the lines of the page on the screen"));
+	highlight_page_->setObjectName("highlightCurrentPage");
+	highlight_page_->setChecked(true);
+	grid_form->addRow(highlight_page_);
+
+	auto *reset = new QPushButton(T("Reset to Aegisub's colors"));
+	reset->setObjectName("resetColours");
+	reset->setAutoDefault(false);
+	connect(reset, &QPushButton::clicked, this, [this] {
+		for (auto it = colour_buttons_.begin(); it != colour_buttons_.end(); ++it)
+			SetColour(it.key(), colours::Default(it.key()));
+	});
+	layout->addWidget(reset);
+	layout->addStretch(1);
+
+	auto *scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	scroll->setWidget(page);
+	return scroll;
+}
+
+void OptionsDialog::PickColour(QString const &name) {
+	const QColor now = Colour(name);
+	ColorPickerDialog picker(agi::Color(now.red(), now.green(), now.blue()), false, this);
+	picker.setWindowTitle(T("Select Color"));
+	picker.on_finished = [this, name](bool ok, agi::Color colour) {
+		if (ok) SetColour(name, QColor(colour.r, colour.g, colour.b));
+	};
+	picker.exec();
+}
+
+void OptionsDialog::SetColour(QString const &name, QColor const &colour) {
+	QPushButton *button = colour_buttons_.value(name);
+	if (!button || !colour.isValid()) return;
+	colour_values_[name] = colour;
+	// the button is the swatch, as Aegisub's colour buttons are
+	button->setStyleSheet(QString("background-color: %1; border: 1px solid palette(mid);")
+	                      .arg(colour.name(QColor::HexRgb)));
+	button->setText(colour.name(QColor::HexRgb));
+}
+
+QColor OptionsDialog::Colour(QString const &name) const {
+	return colour_values_.value(name, colours::Get(name));
+}
+
+QStringList OptionsDialog::ColourNames() const { return colour_values_.keys(); }
+
+void OptionsDialog::SetHighlightCurrentPage(bool on) { highlight_page_->setChecked(on); }
+bool OptionsDialog::HighlightCurrentPage() const { return highlight_page_->isChecked(); }
 
 QWidget *OptionsDialog::BuildBackupPage() {
 	// Aegisub's Backup page: Automatic Save and Automatic Backup.

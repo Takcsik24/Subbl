@@ -20,6 +20,7 @@
 #include "../../src/subbl_qt/main_window.h"
 #include "../../src/subbl_qt/screen_widget.h"
 #include "../../src/subbl_qt/colours.h"
+#include "../../src/subbl_qt/grid_delegate.h"
 #include "../../src/subbl_qt/syntax_highlighter.h"
 
 #include <QAction>
@@ -959,7 +960,7 @@ private Q_SLOTS:
 		QStringList page_titles;
 		for (int i = 0; i < d.findChild<QListWidget *>("optionsPages")->count(); ++i)
 			page_titles << d.findChild<QListWidget *>("optionsPages")->item(i)->text();
-		QCOMPARE(page_titles, (QStringList{"General", "Screen", "Interface", "Backup"}));
+		QCOMPARE(page_titles, (QStringList{"General", "Screen", "Interface", "Colors", "Backup"}));
 		QCOMPARE(d.DefaultZoomIndex(), 3);   // 50%
 		QCOMPARE(d.WheelAction(0), 7);   // plain wheel scrolls the pages
 		QCOMPARE(d.WheelAction(1), 2);   // Ctrl zooms, as in Aegisub
@@ -1036,7 +1037,7 @@ private Q_SLOTS:
 		QVERIFY(groups.contains("Edit Box"));
 		QVERIFY(groups.contains("Grid"));
 		QVERIFY(groups.contains("Translation Assistant"));
-		QVERIFY(!d.CallTips());               // Aegisub "App/Call Tips" is on; Subbl's is off
+		QVERIFY(!d.CallTips());               // Aegisub "App/Call Tips": off
 		QCOMPARE(d.callTipsBox()->text(), QString("Enable call tips"));
 		QVERIFY(d.SyntaxHighlighting());      // Aegisub: on
 		QCOMPARE(d.syntaxBox()->text(), QString("Enable syntax highlighting"));
@@ -1098,7 +1099,7 @@ private Q_SLOTS:
 
 	void editBoxCallTips() {
 		subbl_qt::EditBox box;
-		QVERIFY(!subbl_qt::EditBox::CallTipsEnabled());   // off until it is asked for
+		QVERIFY(!subbl_qt::EditBox::CallTipsEnabled());   // off, as in Aegisub
 		subbl_qt::EditBox::SetCallTipsEnabled(true);
 		auto restore = qScopeGuard([] { QSettings().remove("app/call_tips"); });
 		// Aegisub shows the arguments of the tag the caret is in (libaegisub calltip_provider)
@@ -1119,6 +1120,46 @@ private Q_SLOTS:
 		subbl_qt::EditBox::SetCallTipsEnabled(false);
 		box.UpdateCallTip();
 		QVERIFY(box.CallTipText().isEmpty());
+	}
+
+	void coloursPageFollowsAegisub() {
+		subbl_qt::OptionsDialog d(240);
+		QStringList pages;
+		auto *list = d.findChild<QListWidget *>("optionsPages");
+		for (int i = 0; i < list->count(); ++i) pages << list->item(i)->text();
+		QCOMPARE(pages, (QStringList{"General", "Screen", "Interface", "Colors", "Backup"}));
+		// Aegisub's syntax and grid colours are all there, with its own values
+		QCOMPARE(d.Colour("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+		QCOMPARE(d.Colour("Subtitle Grid/Header"), QColor(165, 207, 231));
+		QVERIFY(d.colourButton("Subtitle/Syntax/Tags"));
+		QVERIFY(d.ColourNames().contains("Subtitle Grid/Active Border"));
+		// and the audio ones are not, Subbl having no audio
+		for (QString const &name : d.ColourNames()) QVERIFY2(!name.contains("Audio"), qPrintable(name));
+		d.SetColour("Subtitle/Syntax/Tags", QColor(10, 20, 30));
+		QCOMPARE(d.Colour("Subtitle/Syntax/Tags"), QColor(10, 20, 30));
+		QVERIFY(d.colourButton("Subtitle/Syntax/Tags")->text().contains("0a141e"));
+		QVERIFY(d.HighlightCurrentPage());
+	}
+
+	void gridPaintsInAegisubColours() {
+		subbl_qt::GridDelegate delegate;
+		delegate.Reload();
+		using subbl_qt::DocumentModel;
+		auto bg = [&](bool comment, bool page, int column, bool selected) {
+			return delegate.ColoursOf(comment, page, column, selected).first;
+		};
+		QCOMPARE(bg(false, false, DocumentModel::Text, false), QColor(255, 255, 255));   // standard
+		QCOMPARE(bg(false, false, DocumentModel::Text, true), QColor(206, 255, 231));    // selection
+		QCOMPARE(bg(true, false, DocumentModel::Text, false), QColor(216, 222, 245));    // comment
+		QCOMPARE(bg(true, false, DocumentModel::Text, true), QColor(211, 238, 238));     // selected comment
+		QCOMPARE(bg(false, true, DocumentModel::Text, false), QColor(255, 253, 234));    // page on the screen
+		QCOMPARE(bg(false, false, DocumentModel::Number, false), QColor(196, 236, 201)); // the line numbers
+		// the text colours: Aegisub's standard and selection foregrounds
+		QCOMPARE(delegate.ColoursOf(false, false, DocumentModel::Text, false).second, QColor(0, 0, 0));
+		// with the highlight off, a line of the page on the screen looks like any other
+		subbl_qt::GridDelegate::SetHighlightsCurrentPage(false);
+		auto restore = qScopeGuard([] { subbl_qt::GridDelegate::SetHighlightsCurrentPage(true); });
+		QCOMPARE(bg(false, true, DocumentModel::Text, false), QColor(255, 255, 255));
 	}
 
 	void dictionaryPathOption() {

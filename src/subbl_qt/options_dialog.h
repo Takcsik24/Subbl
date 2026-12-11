@@ -2,8 +2,10 @@
 // audio pages: General, Screen (Aegisub's Video page), Interface and Backup. What each page keeps and
 // drops of Aegisub's own is in requirements section 13.
 #pragma once
+#include <QColor>
 #include <QDialog>
 #include <QFont>
+#include <QHash>
 
 class QCheckBox;
 class QComboBox;
@@ -81,7 +83,17 @@ public:
 	QString BackupPath() const;
 	QLineEdit *backupPathEdit() const { return backup_path_; }
 	QPushButton *backupPathBrowse() const { return backup_browse_; }
-	/// Aegisub option "App/Call Tips". Aegisub's default is on; Subbl's is off (requirements section 13).
+	/// The colours of the Colors page, by Aegisub's names ("Subtitle/Syntax/Tags" and the like).
+	void SetColour(QString const &name, QColor const &colour);
+	QColor Colour(QString const &name) const;
+	QStringList ColourNames() const;
+	QPushButton *colourButton(QString const &name) const { return colour_buttons_.value(name); }
+	/// Aegisub option "Subtitle/Grid/Highlight Subtitles in Frame" (default on); here it is the page
+	/// on the screen rather than the frame of a video.
+	void SetHighlightCurrentPage(bool on);
+	bool HighlightCurrentPage() const;
+	QCheckBox *highlightPageBox() const { return highlight_page_; }
+	/// Aegisub option "App/Call Tips" (default off, as in Aegisub).
 	void SetCallTips(bool on);
 	bool CallTips() const;
 	QCheckBox *callTipsBox() const { return calltips_; }
@@ -141,7 +153,7 @@ public:
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
 	static constexpr const char *kDefaultDictionaryPath = "?user/dictionaries";   // Path/Dictionary
-	static constexpr bool kDefaultCallTips = false;            // App/Call Tips; Aegisub has it on
+	static constexpr bool kDefaultCallTips = false;            // App/Call Tips, off as in Aegisub
 	static constexpr bool kDefaultSyntaxHighlighting = true;   // Subtitle/Highlight/Syntax
 	static constexpr bool kDefaultFocusGridOnClick = true;     // Subtitle/Grid/Focus Allow
 	static constexpr bool kDefaultSkipWhitespace = true;       // Tool/Translation Assistant/Skip Whitespace
@@ -160,7 +172,9 @@ private:
 	QWidget *BuildGeneralPage();
 	QWidget *BuildScreenPage(int scroll_step);
 	QWidget *BuildInterfacePage(bool soft_line_break);
+	QWidget *BuildColoursPage();
 	QWidget *BuildBackupPage();
+	void PickColour(QString const &name);
 	void BrowseInto(QLineEdit *edit);
 	void ChooseFont(QLineEdit *edit);
 	static void ShowFont(QLineEdit *edit, QFont const &font);
@@ -189,6 +203,9 @@ private:
 	QCheckBox *backup_enable_ = nullptr;
 	QLineEdit *backup_path_ = nullptr;
 	QPushButton *backup_browse_ = nullptr;
+	QHash<QString, QPushButton *> colour_buttons_;
+	QHash<QString, QColor> colour_values_;
+	QCheckBox *highlight_page_ = nullptr;
 	QCheckBox *calltips_ = nullptr;
 	QCheckBox *syntax_ = nullptr;
 	QCheckBox *grid_focus_ = nullptr;

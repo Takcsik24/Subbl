@@ -34,6 +34,7 @@ const Entry kEntries[] = {
 	{"Subtitle Grid/Selection",                 0,   0,   0, false},
 	{"Subtitle Grid/Background/Selection",    206, 255, 231, false},
 	{"Subtitle Grid/Background/Comment",      216, 222, 245, false},
+	{"Subtitle Grid/Background/Inframe",      255, 253, 234, false},
 	{"Subtitle Grid/Background/Selected Comment", 211, 238, 238, false},
 	{"Subtitle Grid/Header",                  165, 207, 231, false},
 	{"Subtitle Grid/Left Column",             196, 236, 201, false},

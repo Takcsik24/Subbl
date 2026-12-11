@@ -37,6 +37,7 @@ namespace subbl_qt {
 
 class DocumentModel;
 class EditBox;
+class GridDelegate;
 class StyleManagerDialog;
 class ScreenWidget;
 
@@ -78,6 +79,8 @@ public:
 	/// Aegisub option "Tool/Visual/Autohide": the visual tools only show while the mouse is over the screen.
 	void SetVisualToolsAutohide(bool on);
 	bool VisualToolsAutohide() const { return visual_autohide_; }
+	/// The delegate that paints the grid, for the tests.
+	GridDelegate *gridDelegate() const { return grid_delegate_; }
 	/// Right-click menu of the screen (the caller owns it).
 	QMenu *BuildScreenMenu();
 	/// Aegisub's Save PNG snapshot: writes the current page to the folder from the Screenshot save path
@@ -189,6 +192,7 @@ private:
 	void KeepAspectRatio(bool from_width);
 	void ShowTagMode();   ///< tick the entry of the current tag mode
 	void ApplyInterfaceStyle();          ///< the grid and edit box fonts, and the grid's focus on click
+	void ApplyGridColours();             ///< the grid in Aegisub's colours
 	void ApplyVisualToolsVisibility();   ///< hides the visual tools when the autohide option asks for it
 	void ApplySliderTicks();             ///< a tick per page on the slider, when the option is on
 	/// Folder the Screenshot save path option points at, with Aegisub's fallbacks.
@@ -250,6 +254,7 @@ private:
 	bool pin_pane_ = true;   ///< until the person drags a splitter: the empty screen keeps the configured size
 	bool fit_active_ = true;       ///< false after a manual Ctrl+wheel zoom, until Reset Screen Pan
 	bool fitting_ = false;
+	GridDelegate *grid_delegate_ = nullptr;
 	bool visual_autohide_ = false;   ///< Aegisub "Tool/Visual/Autohide"
 	bool screen_hovered_ = false;
 	int snapshot_count_ = 1;         ///< Aegisub counts the snapshots of one run from 1
