@@ -1902,13 +1902,16 @@ void MainWindow::ApplyGridColumns() {
 	// (grid_column.cpp Width: an empty column comes out zero wide).
 	QSettings settings;
 	const QStringList hidden = settings.value("grid/hidden_columns").toStringList();
+	const int rows = model_->rowCount();
 	for (int column = 0; column < DocumentModel::ColumnCount; ++column) {
 		bool show = true;
 		if (DocumentModel::CanHide(column)) {
 			show = !hidden.contains(QString::number(column));
-			if (show) {
+			// A column nobody filled takes no room, as in Aegisub. With no lines at all nothing is
+			// filled, so the grid keeps its headings instead of emptying itself.
+			if (show && rows > 0) {
 				show = false;
-				for (int row = 0, rows = model_->rowCount(); row < rows && !show; ++row)
+				for (int row = 0; row < rows && !show; ++row)
 					show = !model_->index(row, column).data().toString().isEmpty();
 			}
 		}

@@ -1134,7 +1134,7 @@ private Q_SLOTS:
 		for (int c = 0; c < DocumentModel::ColumnCount; ++c)
 			headers << w.grid()->model()->headerData(c, Qt::Horizontal).toString();
 		QCOMPARE(headers, (QStringList{"#", "Layer", "Style", "Actor", "Effect", "Left", "Right", "Vert", "Text"}));
-		// a column nobody has filled takes no room, as in Aegisub
+		// a column nobody has filled takes no room, as in Aegisub, once there are lines to look at
 		QVERIFY(w.grid()->isColumnHidden(DocumentModel::Actor));
 		QVERIFY(w.grid()->isColumnHidden(DocumentModel::MarginLeft));
 		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Style));
@@ -1187,6 +1187,16 @@ private Q_SLOTS:
 			if (Plain(a->text()) == "Duplicate Lines") a->trigger();
 		QCOMPARE(w.document().LineCount(), before + 1);
 		delete menu;
+	}
+
+	void emptyScriptKeepsItsColumns() {
+		// with no lines at all every column is empty, which is no reason to hide them
+		MainWindow w;
+		using subbl_qt::DocumentModel;
+		QCOMPARE(w.document().LineCount(), 0);
+		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Style));
+		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Actor));
+		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Text));
 	}
 
 	void colourThemesLoadFromFiles() {
