@@ -1173,11 +1173,13 @@ private Q_SLOTS:
 		QTemporaryDir own;
 		QSettings().setValue("path/dictionary", own.path());
 		auto restore = qScopeGuard([] { QSettings().remove("path/dictionary"); });
-		QCOMPARE(QString::fromStdString(subbl_qt::paths::UserDictionaryFolder().string()),
-		         QDir::fromNativeSeparators(own.path()));
+		// the path comes back in the platform's own spelling, so both sides are read the same way
+		auto as_path = [](agi::fs::path const &path) {
+			return QDir::fromNativeSeparators(QString::fromStdString(path.string()));
+		};
+		QCOMPARE(as_path(subbl_qt::paths::UserDictionaryFolder()), QDir::fromNativeSeparators(own.path()));
 		QVERIFY(!subbl_qt::paths::DictionaryFolders().empty());
-		QCOMPARE(QString::fromStdString(subbl_qt::paths::DictionaryFolders().front().string()),
-		         QDir::fromNativeSeparators(own.path()));
+		QCOMPARE(as_path(subbl_qt::paths::DictionaryFolders().front()), QDir::fromNativeSeparators(own.path()));
 	}
 
 	void backupPageOptions() {
