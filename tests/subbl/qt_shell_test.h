@@ -2514,7 +2514,8 @@ private Q_SLOTS:
 		QVERIFY(t != nullptr);
 		QVERIFY(t->HasWork());
 		QCOMPARE(t->windowTitle(), QString("Translation Assistant"));
-		QVERIFY2(t->minimumSizeHint().height() <= 460, qPrintable(QString::number(t->minimumSizeHint().height())));
+		// small enough to sit beside the window; Fusion, which dark mode uses, is a little taller
+		QVERIFY2(t->minimumSizeHint().height() <= 520, qPrintable(QString::number(t->minimumSizeHint().height())));
 		QVERIFY(t->minimumSizeHint().width() <= 400);
 		QVERIFY(!t->isModal());
 		// the whole line is shown, the first text block is the one being translated

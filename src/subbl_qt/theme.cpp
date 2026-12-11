@@ -50,10 +50,16 @@ QString NameOf(Mode mode) { return mode == Mode::Light ? T("Light") : T("Dark");
 
 void Apply() {
 	if (!qApp) return;
-	// Fusion looks the same on every platform and takes a palette of its own, which the native Windows
-	// style does not.
-	if (QStyle *fusion = QStyleFactory::create("Fusion")) QApplication::setStyle(fusion);
+	// The style the system gave us, kept so light mode can go back to the native look.
+	static const QString native = QApplication::style() ? QApplication::style()->objectName() : QString();
 	const bool dark = Current() == Mode::Dark;
+	// Dark needs a style that takes a palette of its own, which the native Windows style does not;
+	// Fusion does, and looks the same everywhere. Light keeps the system's own style.
+	const QString wanted = dark ? QStringLiteral("Fusion") : native;
+	if (!wanted.isEmpty() && QApplication::style() &&
+	    QApplication::style()->objectName().compare(wanted, Qt::CaseInsensitive) != 0) {
+		if (QStyle *style = QStyleFactory::create(wanted)) QApplication::setStyle(style);
+	}
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
 	// so the standard dialogs and the window frame follow as well
 	QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
