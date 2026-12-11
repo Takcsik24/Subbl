@@ -246,7 +246,7 @@ private Q_SLOTS:
 		QVERIFY2(w.OpenFile(WriteAss(dir), &err), qPrintable(err));
 		QCOMPARE(w.grid()->model()->rowCount(), 2);
 		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Hello"));
-		QCOMPARE(w.grid()->model()->index(1, 1).data().toString(), QString("Default"));
+		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Style).data().toString(), QString("Default"));
 		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toInt(), 2);
 		QVERIFY(w.filePath().isEmpty());   // an import has no project path yet
 		QVERIFY(!w.document().IsModified());
