@@ -5,8 +5,10 @@
 //          It holds dictionaries/, autosave/, catalog/ and, when portable, the settings file.
 //   ?state autosaves and the like; the same folder as ?user, as in Aegisub on Windows
 //
-// Portable: when a file named `portable.txt` or `config.ini` sits next to the program, ?user becomes
-// ?data, so everything stays in the program's own folder and nothing is written outside it.
+// Portable: a copy that carries its own config file is portable, as in Aegisub, whose main.cpp reads
+// ?data/config.json. Subbl's config file is `config.ini`: when one sits next to the program, ?user
+// becomes ?data, the settings are written to that same config.ini, and nothing is written outside the
+// program's folder. A file named `portable.txt` forces the same without a config file.
 #pragma once
 #include <QString>
 #include <QStringList>

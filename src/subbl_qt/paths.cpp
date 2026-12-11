@@ -42,8 +42,9 @@ void Init() {
 	const QString data = ProgramFolder();
 	config::path->SetToken("?data", agi::fs::path(data.toStdString()));
 
-	// Aegisub treats an install that carries its own config as portable; Subbl looks for the same thing
-	PortableFlag() = QFileInfo::exists(data + "/portable.txt") || QFileInfo::exists(data + "/config.ini");
+	// Aegisub treats a copy that carries its own config file as portable (main.cpp reads ?data/config.json);
+	// Subbl's config file is config.ini. portable.txt forces it without one.
+	PortableFlag() = QFileInfo::exists(data + "/config.ini") || QFileInfo::exists(data + "/portable.txt");
 
 	QString user = Override();
 	if (user.isEmpty())
@@ -52,9 +53,23 @@ void Init() {
 	config::path->SetToken("?dictionary", config::path->Decode("?data/dictionaries"));
 
 	if (PortableFlag()) {
-		// the settings live beside the program, so a copied folder carries everything with it
+		// The settings live beside the program, in the config.ini that marks the copy portable, exactly
+		// where Aegisub's portable copy keeps config.json. Qt builds the file name as
+		// <path>/<organization>/<application>.ini, so pointing it at the folder above the program's own
+		// and naming the organization after that folder lands the file beside the program. Nothing else
+		// in Subbl reads the organization or the application name.
 		QSettings::setDefaultFormat(QSettings::IniFormat);
-		QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, data);
+		QDir folder(data);
+		const QString own_name = folder.dirName();
+		if (!own_name.isEmpty() && folder.cdUp()) {
+			QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.absolutePath());
+			QCoreApplication::setOrganizationName(own_name);
+			QCoreApplication::setApplicationName(QStringLiteral("config"));
+		}
+		else {
+			// a program folder with no name of its own (a drive root): keep Qt's own layout below it
+			QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, data);
+		}
 	}
 }
 
