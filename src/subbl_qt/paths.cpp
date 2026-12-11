@@ -96,6 +96,6 @@ std::vector<agi::fs::path> DictionaryFolders() {
 
 agi::fs::path UserDictionaryFolder() { return Decode("?user/dictionaries"); }
 
-QString AutosaveFolder() { return DecodeString("?state/autosave"); }
+QString AutosaveFolder() { return DecodeString("?user/autosave"); }
 
 }

@@ -3,7 +3,7 @@
 //   ?data  the folder the program is in; ?data/dictionaries holds the dictionaries that ship with it
 //   ?user  the person's own folder: %APPDATA%\Subbl on Windows, ~/.local/share/Subbl elsewhere.
 //          It holds dictionaries/, autosave/, catalog/ and, when portable, the settings file.
-//   ?state autosaves and the like; the same folder as ?user, as in Aegisub on Windows
+//   ?state the same folder as ?user, as in Aegisub on Windows (libaegisub points both at %APPDATA%)
 //
 // Portable: a copy that carries its own config file is portable, as in Aegisub, whose main.cpp reads
 // ?data/config.json. Subbl's config file is `config.ini`: when one sits next to the program, ?user
@@ -28,7 +28,7 @@ QString DecodeString(QString const& path);
 std::vector<agi::fs::path> DictionaryFolders();
 /// Where downloaded dictionaries and the person's own word list go.
 agi::fs::path UserDictionaryFolder();
-/// Where the automatic copies go ("?state/autosave", as in Aegisub).
+/// Where the automatic copies go ("?user/autosave", the folder Aegisub's manual names).
 QString AutosaveFolder();
 /// The tests point everything at a folder of their own; an empty name puts it back.
 void SetUserFolderOverride(QString const& folder);

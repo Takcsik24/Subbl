@@ -61,7 +61,8 @@ public:
 	int AutosaveSeconds() const;
 	QSpinBox *autosaveBox() const { return autosave_; }
 	QCheckBox *autosaveEnableBox() const { return autosave_enable_; }
-	/// Aegisub option "Path/Auto/Save" (default "?state/autosave"); path tokens are allowed.
+	/// Aegisub option "Path/Auto/Save" (default "?user/autosave", the folder Aegisub's manual names and
+	/// its own dialog shows; ?state is the same folder here); path tokens are allowed.
 	void SetAutosavePath(QString const &path);
 	QString AutosavePath() const;
 	QLineEdit *autosavePathEdit() const { return autosave_path_; }
@@ -74,7 +75,7 @@ public:
 	void SetBackupOnOpen(bool on);
 	bool BackupOnOpen() const;
 	QCheckBox *backupEnableBox() const { return backup_enable_; }
-	/// Aegisub option "Path/Auto/Backup" (default "?state/autoback").
+	/// Aegisub option "Path/Auto/Backup" (default "?user/autoback").
 	void SetBackupPath(QString const &path);
 	QString BackupPath() const;
 	QLineEdit *backupPathEdit() const { return backup_path_; }
@@ -115,10 +116,10 @@ public:
 	static constexpr int kDefaultMruFiles = 16;                // Limits/MRU
 	static constexpr bool kDefaultAutosaveOn = true;           // App/Auto/Save
 	static constexpr int kDefaultAutosaveSeconds = 60;         // App/Auto/Save Every Seconds
-	static constexpr const char *kDefaultAutosavePath = "?state/autosave";   // Path/Auto/Save
+	static constexpr const char *kDefaultAutosavePath = "?user/autosave";    // Path/Auto/Save
 	static constexpr bool kDefaultAutosaveEveryChange = false; // App/Auto/Save on Every Change
 	static constexpr bool kDefaultBackupOn = true;             // App/Auto/Backup
-	static constexpr const char *kDefaultBackupPath = "?state/autoback";     // Path/Auto/Backup
+	static constexpr const char *kDefaultBackupPath = "?user/autoback";      // Path/Auto/Backup
 
 private:
 	QWidget *BuildGeneralPage();

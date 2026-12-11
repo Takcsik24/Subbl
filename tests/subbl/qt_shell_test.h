@@ -1031,10 +1031,10 @@ private Q_SLOTS:
 		QVERIFY(d.autosaveEnableBox()->isChecked());
 		QCOMPARE(d.AutosaveSeconds(), 60);              // App/Auto/Save Every Seconds
 		QCOMPARE(d.autosaveBox()->minimum(), 1);
-		QCOMPARE(d.AutosavePath(), QString("?state/autosave"));
+		QCOMPARE(d.AutosavePath(), QString("?user/autosave"));
 		QVERIFY(!d.AutosaveEveryChange());
 		QVERIFY(d.BackupOnOpen());
-		QCOMPARE(d.BackupPath(), QString("?state/autoback"));
+		QCOMPARE(d.BackupPath(), QString("?user/autoback"));
 		// the interval and the path follow the Enable box; "after every change" does not, as in Aegisub
 		QVERIFY(d.autosaveBox()->isEnabled());
 		QVERIFY(d.autosavePathEdit()->isEnabled());

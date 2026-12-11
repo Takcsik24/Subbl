@@ -31,7 +31,7 @@ constexpr const char *kDateFormat = "yyyy-MM-dd-HH-mm-ss";
 
 QString Autosave::Directory() {
 	if (!DirectoryOverride().isEmpty()) return DirectoryOverride();
-	// Aegisub's "Path/Auto/Save", which is ?state/autosave. The option may hold path tokens.
+	// Aegisub's "Path/Auto/Save", which is ?user/autosave. The option may hold path tokens.
 	const QString saved = QSettings().value("path/autosave").toString().trimmed();
 	return saved.isEmpty() ? paths::AutosaveFolder() : paths::DecodeString(saved);
 }
