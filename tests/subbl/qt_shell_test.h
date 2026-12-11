@@ -1194,7 +1194,8 @@ private Q_SLOTS:
 		QDir(home.path()).mkpath("themes");
 		QFile file(QDir(home.path()).filePath("themes/midnight.json"));
 		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.write(R"({"name": "Midnight", "colours": {"Subtitle/Syntax/Tags": "#112233"}})");
+		// no raw string here: moc cannot parse one and then builds no metaobject for this class
+		file.write("{\"name\": \"Midnight\", \"colours\": {\"Subtitle/Syntax/Tags\": \"#112233\"}}");
 		file.close();
 		subbl_qt::paths::SetUserFolderOverride(home.path());
 		subbl_qt::colours::ReloadThemes();
