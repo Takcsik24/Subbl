@@ -1,4 +1,5 @@
-// Table model over a subbl::Document: columns #, Style, Text.
+// Table model over a subbl::Document, with Aegisub's grid columns minus the ones that need timings:
+// #, Layer, Style, Actor, Effect, Left, Right, Vert and Text (grid_column.cpp's order).
 #pragma once
 #include "subbl/document.h"
 
@@ -9,7 +10,10 @@ namespace subbl_qt {
 
 class DocumentModel : public QAbstractTableModel {
 public:
-	enum Column { Number = 0, Style = 1, Text = 2, ColumnCount = 3 };
+	enum Column { Number = 0, Layer = 1, Style = 2, Actor = 3, Effect = 4,
+	              MarginLeft = 5, MarginRight = 6, MarginVert = 7, Text = 8, ColumnCount = 9 };
+	/// The columns that may be hidden, as in Aegisub, where only a column with something in it is shown.
+	static bool CanHide(int column) { return column != Number && column != Text; }
 	/// True for a commented-out line, so the grid can paint it Aegisub's way.
 	enum Role { CommentRole = Qt::UserRole + 1 };
 

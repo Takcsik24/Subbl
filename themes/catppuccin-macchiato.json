@@ -1,0 +1,29 @@
+{
+ "name": "Catppuccin Macchiato",
+ "colours": {
+  "Subtitle/Background": "#24273a",
+  "Subtitle/Syntax/Normal": "#cad3f5",
+  "Subtitle/Syntax/Comment": "#494d64",
+  "Subtitle/Syntax/Drawing Command": "#8aadf4",
+  "Subtitle/Syntax/Drawing X": "#ed8796",
+  "Subtitle/Syntax/Drawing Y": "#a6da95",
+  "Subtitle/Syntax/Brackets": "#c6a0f6",
+  "Subtitle/Syntax/Slashes": "#8bd5ca",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#f5a97f",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#f4dbd6",
+  "Subtitle Grid/Standard": "#cad3f5",
+  "Subtitle Grid/Background/Background": "#24273a",
+  "Subtitle Grid/Selection": "#cad3f5",
+  "Subtitle Grid/Background/Selection": "#36672b",
+  "Subtitle Grid/Background/Comment": "#494d64",
+  "Subtitle Grid/Background/Inframe": "#363a4f",
+  "Subtitle Grid/Background/Selected Comment": "#36672b",
+  "Subtitle Grid/Header": "#2f5c9c",
+  "Subtitle Grid/Left Column": "#1e2030",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#5b6078"
+ }
+}

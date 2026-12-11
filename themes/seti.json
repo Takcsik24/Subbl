@@ -1,0 +1,29 @@
+{
+ "name": "Seti",
+ "colours": {
+  "Subtitle/Background": "#151718",
+  "Subtitle/Syntax/Normal": "#d6d6d6",
+  "Subtitle/Syntax/Comment": "#41535b",
+  "Subtitle/Syntax/Drawing Command": "#55b5db",
+  "Subtitle/Syntax/Drawing X": "#cd3f45",
+  "Subtitle/Syntax/Drawing Y": "#9fca56",
+  "Subtitle/Syntax/Brackets": "#a074c4",
+  "Subtitle/Syntax/Slashes": "#55dbbe",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#db7b55",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#eeeeee",
+  "Subtitle Grid/Standard": "#d6d6d6",
+  "Subtitle Grid/Background/Background": "#151718",
+  "Subtitle Grid/Selection": "#d6d6d6",
+  "Subtitle Grid/Background/Selection": "#3c6900",
+  "Subtitle Grid/Background/Comment": "#41535b",
+  "Subtitle Grid/Background/Inframe": "#744b97",
+  "Subtitle Grid/Background/Selected Comment": "#3c6900",
+  "Subtitle Grid/Header": "#006587",
+  "Subtitle Grid/Left Column": "#282a2b",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#43a5d5"
+ }
+}

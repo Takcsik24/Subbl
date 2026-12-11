@@ -1,0 +1,29 @@
+{
+ "name": "Catppuccin Mocha",
+ "colours": {
+  "Subtitle/Background": "#1e1e2e",
+  "Subtitle/Syntax/Normal": "#cdd6f4",
+  "Subtitle/Syntax/Comment": "#45475a",
+  "Subtitle/Syntax/Drawing Command": "#89b4fa",
+  "Subtitle/Syntax/Drawing X": "#f38ba8",
+  "Subtitle/Syntax/Drawing Y": "#a6e3a1",
+  "Subtitle/Syntax/Brackets": "#cba6f7",
+  "Subtitle/Syntax/Slashes": "#94e2d5",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#fab387",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#f5e0dc",
+  "Subtitle Grid/Standard": "#cdd6f4",
+  "Subtitle Grid/Background/Background": "#1e1e2e",
+  "Subtitle Grid/Selection": "#cdd6f4",
+  "Subtitle Grid/Background/Selection": "#306a31",
+  "Subtitle Grid/Background/Comment": "#45475a",
+  "Subtitle Grid/Background/Inframe": "#313244",
+  "Subtitle Grid/Background/Selected Comment": "#306a31",
+  "Subtitle Grid/Header": "#265f9e",
+  "Subtitle Grid/Left Column": "#181825",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#585b70"
+ }
+}

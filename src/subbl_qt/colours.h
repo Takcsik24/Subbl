@@ -19,4 +19,19 @@ bool Bold(QString const& name);
 /// The names this knows, in the order the Options window shows them.
 QStringList Names();
 
+/// The colour themes: "Factory" (Aegisub's own, built in) and every theme file in ?data/themes and
+/// ?user/themes, by name, sorted. The files are sgt0's aegisub-themes sets; see themes/README.md.
+QStringList Themes();
+/// The theme in use (option "colour/theme"), "Dracula" to begin with.
+QString CurrentTheme();
+/// Pick a theme. Colours the person set by hand are dropped, so the theme is seen as it is meant to be.
+void SetTheme(QString const& theme);
+/// What a theme says a colour should be, before anything the person changed. An empty theme name means
+/// the one in use; a colour the theme does not name keeps Aegisub's own.
+QColor ThemeColour(QString const& name, QString const& theme = QString());
+/// Forget the colours the person set by hand, going back to the theme's own.
+void ResetToTheme();
+/// Read the theme files again (after one was added, or when the tests move the folders).
+void ReloadThemes();
+
 }

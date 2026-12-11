@@ -1,0 +1,29 @@
+{
+ "name": "Ayu Light",
+ "colours": {
+  "Subtitle/Background": "#fafafa",
+  "Subtitle/Syntax/Normal": "#5c6773",
+  "Subtitle/Syntax/Comment": "#abb0b6",
+  "Subtitle/Syntax/Drawing Command": "#36a3d9",
+  "Subtitle/Syntax/Drawing X": "#f07178",
+  "Subtitle/Syntax/Drawing Y": "#86b300",
+  "Subtitle/Syntax/Brackets": "#a37acc",
+  "Subtitle/Syntax/Slashes": "#4cbf99",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#fa8d3e",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#242936",
+  "Subtitle Grid/Standard": "#5c6773",
+  "Subtitle Grid/Background/Background": "#fafafa",
+  "Subtitle Grid/Selection": "#5c6773",
+  "Subtitle Grid/Background/Selection": "#f2ae49",
+  "Subtitle Grid/Background/Comment": "#abb0b6",
+  "Subtitle Grid/Background/Inframe": "#f8f9fa",
+  "Subtitle Grid/Background/Selected Comment": "#f2ae49",
+  "Subtitle Grid/Header": "#e2f1fe",
+  "Subtitle Grid/Left Column": "#f3f4f5",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#828c99"
+ }
+}

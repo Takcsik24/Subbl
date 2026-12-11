@@ -1,6 +1,7 @@
 #include "document_model.h"
 
 #include "ass_dialogue.h"
+#include "i18n.h"
 
 #include <QBrush>
 #include <QColor>
@@ -22,11 +23,24 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	AssDialogue *line = doc_.Line(index.row());
 	if (!line) return {};
 	if (role == CommentRole) return line->Comment;
+	if (role == Qt::TextAlignmentRole) {
+		// Aegisub centres the number, the layer and the margins (GridColumn::Centered)
+		const bool centred = index.column() != Style && index.column() != Actor &&
+		                     index.column() != Effect && index.column() != Text;
+		return int((centred ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter);
+	}
 	// The grid paints a commented line on its own background, as Aegisub does, so the text stays plain.
 	if (role != Qt::DisplayRole && role != Qt::EditRole) return {};
 	switch (index.column()) {
 	case Number: return index.row() + 1;
+	// Aegisub leaves a zero layer or margin empty, so the column takes no room when nobody uses it
+	case Layer: return line->Layer ? QVariant(line->Layer) : QVariant(QString());
 	case Style: return QString::fromStdString(line->Style.get());
+	case Actor: return QString::fromStdString(line->Actor.get());
+	case Effect: return QString::fromStdString(line->Effect.get());
+	case MarginLeft: return line->Margin[0] ? QVariant(line->Margin[0]) : QVariant(QString());
+	case MarginRight: return line->Margin[1] ? QVariant(line->Margin[1]) : QVariant(QString());
+	case MarginVert: return line->Margin[2] ? QVariant(line->Margin[2]) : QVariant(QString());
 	case Text: return TextForGrid(line->Text.get(), tag_mode_, hide_char_);
 	}
 	return {};
@@ -65,10 +79,16 @@ void DocumentModel::SetHideChar(QString const &symbol) {
 
 QVariant DocumentModel::headerData(int section, Qt::Orientation orientation, int role) const {
 	if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
-	switch (section) {
+	switch (section) {   // Aegisub's own headers (grid_column.cpp)
 	case Number: return QStringLiteral("#");
-	case Style: return QStringLiteral("Style");
-	case Text: return QStringLiteral("Text");
+	case Layer: return T("Layer");
+	case Style: return T("Style");
+	case Actor: return T("Actor");
+	case Effect: return T("Effect");
+	case MarginLeft: return T("Left");
+	case MarginRight: return T("Right");
+	case MarginVert: return T("Vert");
+	case Text: return T("Text");
 	}
 	return {};
 }

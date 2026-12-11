@@ -1,0 +1,29 @@
+{
+ "name": "Solarized Light",
+ "colours": {
+  "Subtitle/Background": "#fdf6e3",
+  "Subtitle/Syntax/Normal": "#586e75",
+  "Subtitle/Syntax/Comment": "#839496",
+  "Subtitle/Syntax/Drawing Command": "#268bd2",
+  "Subtitle/Syntax/Drawing X": "#dc322f",
+  "Subtitle/Syntax/Drawing Y": "#859900",
+  "Subtitle/Syntax/Brackets": "#6c71c4",
+  "Subtitle/Syntax/Slashes": "#2aa198",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#cb4b16",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#073642",
+  "Subtitle Grid/Standard": "#586e75",
+  "Subtitle Grid/Background/Background": "#fdf6e3",
+  "Subtitle Grid/Selection": "#586e75",
+  "Subtitle Grid/Background/Selection": "#e4f56c",
+  "Subtitle Grid/Background/Comment": "#dceef0",
+  "Subtitle Grid/Background/Inframe": "#e9e9ff",
+  "Subtitle Grid/Background/Selected Comment": "#e4f56c",
+  "Subtitle Grid/Header": "#a9f8ff",
+  "Subtitle Grid/Left Column": "#eee8d5",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#657b83"
+ }
+}

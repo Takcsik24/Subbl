@@ -1,0 +1,29 @@
+{
+ "name": "Dracula",
+ "colours": {
+  "Subtitle/Background": "#21222c",
+  "Subtitle/Syntax/Normal": "#e9e9f4",
+  "Subtitle/Syntax/Comment": "#4d4f68",
+  "Subtitle/Syntax/Drawing Command": "#bd93f9",
+  "Subtitle/Syntax/Drawing X": "#ff5555",
+  "Subtitle/Syntax/Drawing Y": "#50fa7b",
+  "Subtitle/Syntax/Brackets": "#ff79c6",
+  "Subtitle/Syntax/Slashes": "#8be9fd",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#f1fa8c",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#f8f8f2",
+  "Subtitle Grid/Standard": "#e9e9f4",
+  "Subtitle Grid/Background/Background": "#21222c",
+  "Subtitle Grid/Selection": "#e9e9f4",
+  "Subtitle Grid/Background/Selection": "#405e42",
+  "Subtitle Grid/Background/Comment": "#4d4f68",
+  "Subtitle Grid/Background/Inframe": "#3e3545",
+  "Subtitle Grid/Background/Selected Comment": "#405e42",
+  "Subtitle Grid/Header": "#715696",
+  "Subtitle Grid/Left Column": "#282a36",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#626483"
+ }
+}

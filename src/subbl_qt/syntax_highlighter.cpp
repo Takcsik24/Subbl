@@ -34,8 +34,8 @@ const char *ColourOf(int style) {
 		case ss::ERROR:              return "Subtitle/Syntax/Error";
 		case ss::PARAMETER:          return "Subtitle/Syntax/Parameters";
 		case ss::LINE_BREAK:         return "Subtitle/Syntax/Line Break";
-		case ss::KARAOKE_TEMPLATE:   return "Subtitle/Syntax/Karaoke Template";
-		case ss::KARAOKE_VARIABLE:   return "Subtitle/Syntax/Karaoke Variable";
+		// Aegisub's karaoke template and variable colours are not kept: karaoke templating is an
+		// Automation feature, so those pieces are painted like any other text.
 		default:                     return "Subtitle/Syntax/Normal";
 	}
 }

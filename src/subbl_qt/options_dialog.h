@@ -2,6 +2,8 @@
 // audio pages: General, Screen (Aegisub's Video page), Interface and Backup. What each page keeps and
 // drops of Aegisub's own is in requirements section 13.
 #pragma once
+#include "theme.h"
+
 #include <QColor>
 #include <QDialog>
 #include <QFont>
@@ -83,6 +85,14 @@ public:
 	QString BackupPath() const;
 	QLineEdit *backupPathEdit() const { return backup_path_; }
 	QPushButton *backupPathBrowse() const { return backup_browse_; }
+	/// Subbl's own: whether the window itself is dark or light (dark by default).
+	void SetThemeMode(theme::Mode mode);
+	theme::Mode ThemeMode() const;
+	QComboBox *themeBox() const { return theme_; }
+	/// The colour theme the Colors page shows ("Factory" is Aegisub's own set).
+	QString ColourTheme() const;
+	void SetColourTheme(QString const &theme);
+	QComboBox *colourThemeBox() const { return colour_theme_; }
 	/// The colours of the Colors page, by Aegisub's names ("Subtitle/Syntax/Tags" and the like).
 	void SetColour(QString const &name, QColor const &colour);
 	QColor Colour(QString const &name) const;
@@ -175,6 +185,7 @@ private:
 	QWidget *BuildColoursPage();
 	QWidget *BuildBackupPage();
 	void PickColour(QString const &name);
+	void ShowTheme();   ///< put the chosen theme's colours on the swatches
 	void BrowseInto(QLineEdit *edit);
 	void ChooseFont(QLineEdit *edit);
 	static void ShowFont(QLineEdit *edit, QFont const &font);
@@ -203,6 +214,9 @@ private:
 	QCheckBox *backup_enable_ = nullptr;
 	QLineEdit *backup_path_ = nullptr;
 	QPushButton *backup_browse_ = nullptr;
+	QComboBox *theme_ = nullptr;
+	QComboBox *colour_theme_ = nullptr;
+	QWidget *colours_page_ = nullptr;   ///< the tallest page, which decides how big the window opens
 	QHash<QString, QPushButton *> colour_buttons_;
 	QHash<QString, QColor> colour_values_;
 	QCheckBox *highlight_page_ = nullptr;

@@ -193,6 +193,8 @@ private:
 	void ShowTagMode();   ///< tick the entry of the current tag mode
 	void ApplyInterfaceStyle();          ///< the grid and edit box fonts, and the grid's focus on click
 	void ApplyGridColours();             ///< the grid in Aegisub's colours
+	void ApplyGridColumns();             ///< widths from the content, empty columns away, as Aegisub does
+	QMenu *BuildGridHeaderMenu();        ///< right-click on the header: which columns to show
 	void ApplyVisualToolsVisibility();   ///< hides the visual tools when the autohide option asks for it
 	void ApplySliderTicks();             ///< a tick per page on the slider, when the option is on
 	/// Folder the Screenshot save path option points at, with Aegisub's fallbacks.

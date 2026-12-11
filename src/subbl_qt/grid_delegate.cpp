@@ -50,11 +50,16 @@ void GridDelegate::paint(QPainter *painter, QStyleOptionViewItem const &option,
 	const bool current_page = on_current_page && on_current_page(index.row());
 	auto const colours = ColoursOf(comment, current_page, index.column(), selected);
 
+	// The background is filled here rather than left to the style: with a style sheet on the view, Qt
+	// paints the selection itself and would cover it.
+	painter->fillRect(option.rect, colours.first);
+
 	QStyleOptionViewItem opt(option);
 	initStyleOption(&opt, index);
-	// the background is painted here, so the style does not paint the selection over it
 	opt.state &= ~QStyle::State_Selected;
-	opt.backgroundBrush = QBrush(colours.first);
+	opt.backgroundBrush = Qt::NoBrush;
+	opt.palette.setColor(QPalette::Base, colours.first);
+	opt.palette.setColor(QPalette::Window, colours.first);
 	opt.palette.setColor(QPalette::Text, colours.second);
 	opt.palette.setColor(QPalette::HighlightedText, colours.second);
 	QStyledItemDelegate::paint(painter, opt, index);

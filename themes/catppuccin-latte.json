@@ -1,0 +1,29 @@
+{
+ "name": "Catppuccin Latte",
+ "colours": {
+  "Subtitle/Background": "#eff1f5",
+  "Subtitle/Syntax/Normal": "#4c4f69",
+  "Subtitle/Syntax/Comment": "#bcc0cc",
+  "Subtitle/Syntax/Drawing Command": "#1e66f5",
+  "Subtitle/Syntax/Drawing X": "#d20f39",
+  "Subtitle/Syntax/Drawing Y": "#40a02b",
+  "Subtitle/Syntax/Brackets": "#8839ef",
+  "Subtitle/Syntax/Slashes": "#179299",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#fe640b",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#dc8a78",
+  "Subtitle Grid/Standard": "#4c4f69",
+  "Subtitle Grid/Background/Background": "#eff1f5",
+  "Subtitle Grid/Selection": "#4c4f69",
+  "Subtitle Grid/Background/Selection": "#fcb0a1",
+  "Subtitle Grid/Background/Comment": "#bcc0cc",
+  "Subtitle Grid/Background/Inframe": "#ccd0da",
+  "Subtitle Grid/Background/Selected Comment": "#fcb0a1",
+  "Subtitle Grid/Header": "#b7bffb",
+  "Subtitle Grid/Left Column": "#e6e9ef",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#acb0be"
+ }
+}

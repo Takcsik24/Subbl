@@ -1,0 +1,29 @@
+{
+ "name": "Sakura",
+ "colours": {
+  "Subtitle/Background": "#feedf3",
+  "Subtitle/Syntax/Normal": "#564448",
+  "Subtitle/Syntax/Comment": "#755f64",
+  "Subtitle/Syntax/Drawing Command": "#006e93",
+  "Subtitle/Syntax/Drawing X": "#df2d52",
+  "Subtitle/Syntax/Drawing Y": "#2e916d",
+  "Subtitle/Syntax/Brackets": "#5e2180",
+  "Subtitle/Syntax/Slashes": "#1d8991",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#f6661e",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#42383a",
+  "Subtitle Grid/Standard": "#564448",
+  "Subtitle Grid/Background/Background": "#feedf3",
+  "Subtitle Grid/Selection": "#564448",
+  "Subtitle Grid/Background/Selection": "#69c8a1",
+  "Subtitle Grid/Background/Comment": "#c9b1b6",
+  "Subtitle Grid/Background/Inframe": "#e0ccd1",
+  "Subtitle Grid/Background/Selected Comment": "#69c8a1",
+  "Subtitle Grid/Header": "#74c0e9",
+  "Subtitle Grid/Left Column": "#f8e2e7",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#665055"
+ }
+}

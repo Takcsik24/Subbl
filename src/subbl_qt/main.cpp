@@ -3,6 +3,7 @@
 #include "paths.h"
 #include "translations.h"
 #include "main_window.h"
+#include "theme.h"
 
 #include <QApplication>
 
@@ -14,6 +15,7 @@ int main(int argc, char **argv) {
 	QApplication::setApplicationName("Subbl");
 	subbl_qt::paths::Init();   // ?data, ?user and the portable folder
 	subbl_qt::language::Load();   // the interface language, before anything is built
+	subbl_qt::theme::Apply();     // dark or light, before any window is built
 	subbl_qt::MainWindow window;
 	window.showMaximized();   // Aegisub starts maximized when it was left maximized; Subbl always does
 	return app.exec();

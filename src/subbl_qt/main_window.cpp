@@ -22,6 +22,7 @@
 #include "grid_delegate.h"
 #include "screen_widget.h"
 #include "syntax_highlighter.h"
+#include "theme.h"
 #include "translations.h"
 #ifdef SUBBL_HUNSPELL
 #include "spellcheck_dialog.h"
@@ -461,6 +462,15 @@ void MainWindow::BuildCentral() {
 		return page && *page == screen_->CurrentPage();
 	};
 	grid_->setItemDelegate(grid_delegate_);
+	// Aegisub's grid is tight: one line of text with a little air, and the text column takes the rest.
+	grid_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+	grid_->horizontalHeader()->setStretchLastSection(true);
+	grid_->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(grid_->horizontalHeader(), &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
+		QMenu *menu = BuildGridHeaderMenu();
+		menu->exec(grid_->horizontalHeader()->mapToGlobal(pos));
+		delete menu;
+	});
 
 	top_split_ = new QSplitter(Qt::Horizontal);
 	top_split_->addWidget(screen_block);
@@ -763,6 +773,10 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	LoadEditBox();
 	UpdateUi();
 	if (grid_) grid_->viewport()->update();   // the border follows the line the caret is on
+	// the widths follow the content, so they are measured again when the lines change
+	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure ||
+	    change.kind == Kind::LineText || change.kind == Kind::Styles)
+		ApplyGridColumns();
 	// Aegisub option "App/Auto/Save on Every Change" (subs_controller.cpp): it saves the file itself
 	// after every change, once the project has a name.
 	if (change.kind != Kind::Selection && change.kind != Kind::Saved && !path_.isEmpty() &&
@@ -1814,12 +1828,15 @@ void MainWindow::ApplyInterfaceStyle() {
 	// takes the typing with it ("Subtitle/Grid/Focus Allow").
 	QSettings settings;
 	const QString face = settings.value("font/grid_face").toString();
-	const int size = settings.value("font/grid_size", 0).toInt();
+	const int size = settings.value("font/grid_size", 9).toInt();   // Aegisub's "Subtitle/Grid/Font Size"
+
 	QFont grid_font = face.isEmpty() ? QFont() : QFont(face);
 	if (size > 0) grid_font.setPointSize(size);
 	grid_->setFont(grid_font);
 	grid_->setFocusPolicy(settings.value("grid/focus_allow", OptionsDialog::kDefaultFocusGridOnClick).toBool()
 	                      ? Qt::StrongFocus : Qt::NoFocus);
+	grid_->verticalHeader()->setDefaultSectionSize(QFontMetrics(grid_font).height() + 4);
+	ApplyGridColumns();
 	edit_box_->ReloadStyle();
 	ApplyGridColours();
 }
@@ -1827,13 +1844,65 @@ void MainWindow::ApplyInterfaceStyle() {
 void MainWindow::ApplyGridColours() {
 	// Aegisub paints the whole grid; here the delegate paints the cells and these two are the view's own.
 	grid_delegate_->Reload();
-	grid_->setStyleSheet(QString("QTableView { gridline-color: %1; background-color: %2; }")
-	                     .arg(colours::Get("Subtitle Grid/Lines").name(QColor::HexRgb))
-	                     .arg(colours::Get("Subtitle Grid/Background/Background").name(QColor::HexRgb)));
+	// Only the grid lines go through the style sheet: a style sheet makes Qt paint the selection itself,
+	// which would cover the colours the delegate paints.
+	grid_->setStyleSheet(QString("QTableView { gridline-color: %1; }")
+	                     .arg(colours::Get("Subtitle Grid/Lines").name(QColor::HexRgb)));
+	QPalette grid_palette = grid_->palette();
+	grid_palette.setColor(QPalette::Base, colours::Get("Subtitle Grid/Background/Background"));
+	grid_palette.setColor(QPalette::Text, colours::Get("Subtitle Grid/Standard"));
+	grid_->setPalette(grid_palette);
 	grid_->horizontalHeader()->setStyleSheet(
 		QString("QHeaderView::section { background-color: %1; }")
 		.arg(colours::Get("Subtitle Grid/Header").name(QColor::HexRgb)));
 	grid_->viewport()->update();
+}
+
+void MainWindow::ApplyGridColumns() {
+	if (!grid_ || !model_) return;
+	// Aegisub gives every column the width of what is in it and leaves out the ones nobody uses
+	// (grid_column.cpp Width: an empty column comes out zero wide).
+	QSettings settings;
+	const QStringList hidden = settings.value("grid/hidden_columns").toStringList();
+	for (int column = 0; column < DocumentModel::ColumnCount; ++column) {
+		bool show = true;
+		if (DocumentModel::CanHide(column)) {
+			show = !hidden.contains(QString::number(column));
+			if (show) {
+				show = false;
+				for (int row = 0, rows = model_->rowCount(); row < rows && !show; ++row)
+					show = !model_->index(row, column).data().toString().isEmpty();
+			}
+		}
+		grid_->setColumnHidden(column, !show);
+	}
+	grid_->resizeColumnsToContents();
+	// room in the line number column for the warnings that will go there
+	const int number_room = grid_->fontMetrics().height() * 2;
+	grid_->setColumnWidth(DocumentModel::Number, grid_->columnWidth(DocumentModel::Number) + number_room);
+}
+
+QMenu *MainWindow::BuildGridHeaderMenu() {
+	// Aegisub BaseGrid::OnShowColMenu: the columns that may be hidden, ticked when they are shown
+	auto *menu = new QMenu(this);
+	QSettings settings;
+	QStringList hidden = settings.value("grid/hidden_columns").toStringList();
+	for (int column = 0; column < DocumentModel::ColumnCount; ++column) {
+		if (!DocumentModel::CanHide(column)) continue;
+		const QString label = model_->headerData(column, Qt::Horizontal).toString();
+		QAction *action = menu->addAction(label);
+		action->setCheckable(true);
+		action->setChecked(!hidden.contains(QString::number(column)));
+		connect(action, &QAction::triggered, this, [this, column](bool on) {
+			QSettings inner;
+			QStringList list = inner.value("grid/hidden_columns").toStringList();
+			list.removeAll(QString::number(column));
+			if (!on) list << QString::number(column);
+			inner.setValue("grid/hidden_columns", list);
+			ApplyGridColumns();
+		});
+	}
+	return menu;
 }
 
 void MainWindow::ApplyVisualToolsVisibility() {
@@ -1874,7 +1943,9 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetThemeMode(theme::Current());
 		dialog.SetCallTips(EditBox::CallTipsEnabled());
+		dialog.SetColourTheme(colours::CurrentTheme());
 		for (QString const &name : colours::Names()) dialog.SetColour(name, colours::Get(name));
 		dialog.SetHighlightCurrentPage(GridDelegate::HighlightsCurrentPage());
 		dialog.SetSyntaxHighlighting(SyntaxHighlighter::Enabled());
@@ -1910,7 +1981,13 @@ void MainWindow::OpenOptions() {
 			settings.setValue("limits/mru", dialog.MruFiles());
 			settings.setValue("path/dictionary", dialog.DictionaryPath());
 			settings.setValue("app/call_tips", dialog.CallTips());
-			for (QString const &name : dialog.ColourNames()) colours::Set(name, dialog.Colour(name));
+			// the theme first: it drops the colours set by hand, which the loop then puts back where
+			// the person really changed one
+			if (dialog.ColourTheme() != colours::CurrentTheme()) colours::SetTheme(dialog.ColourTheme());
+			for (QString const &name : dialog.ColourNames()) {
+				const QColor chosen = dialog.Colour(name);
+				colours::Set(name, chosen == colours::ThemeColour(name) ? QColor() : chosen);
+			}
 			GridDelegate::SetHighlightsCurrentPage(dialog.HighlightCurrentPage());
 			settings.setValue("subtitle/highlight_syntax", dialog.SyntaxHighlighting());
 			settings.setValue("grid/focus_allow", dialog.FocusGridOnClick());
@@ -1927,6 +2004,10 @@ void MainWindow::OpenOptions() {
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		SetShowToolbar(dialog.ShowToolbar());
+		if (dialog.ThemeMode() != theme::Current()) {
+			theme::SetCurrent(dialog.ThemeMode());
+			theme::Apply();
+		}
 		ApplyInterfaceStyle();
 #ifdef SUBBL_HUNSPELL
 		spell::Reload();   // the dictionaries may live somewhere else now

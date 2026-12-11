@@ -1,0 +1,29 @@
+{
+ "name": "Ayu Mirage",
+ "colours": {
+  "Subtitle/Background": "#171b24",
+  "Subtitle/Syntax/Normal": "#cccac2",
+  "Subtitle/Syntax/Comment": "#707a8c",
+  "Subtitle/Syntax/Drawing Command": "#5ccfe6",
+  "Subtitle/Syntax/Drawing X": "#f28779",
+  "Subtitle/Syntax/Drawing Y": "#d5ff80",
+  "Subtitle/Syntax/Brackets": "#d4bfff",
+  "Subtitle/Syntax/Slashes": "#95e6cb",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#ffad66",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#d9d7ce",
+  "Subtitle Grid/Standard": "#cccac2",
+  "Subtitle Grid/Background/Background": "#171b24",
+  "Subtitle Grid/Selection": "#cccac2",
+  "Subtitle Grid/Background/Selection": "#67532a",
+  "Subtitle Grid/Background/Comment": "#707a8c",
+  "Subtitle Grid/Background/Inframe": "#242936",
+  "Subtitle Grid/Background/Selected Comment": "#67532a",
+  "Subtitle Grid/Header": "#225660",
+  "Subtitle Grid/Left Column": "#1f2430",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#8a9199"
+ }
+}

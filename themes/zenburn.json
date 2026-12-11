@@ -1,0 +1,29 @@
+{
+ "name": "Zenburn",
+ "colours": {
+  "Subtitle/Background": "#383838",
+  "Subtitle/Syntax/Normal": "#dcdccc",
+  "Subtitle/Syntax/Comment": "#6f6f6f",
+  "Subtitle/Syntax/Drawing Command": "#7cb8bb",
+  "Subtitle/Syntax/Drawing X": "#dca3a3",
+  "Subtitle/Syntax/Drawing Y": "#5f7f5f",
+  "Subtitle/Syntax/Brackets": "#dc8cc3",
+  "Subtitle/Syntax/Slashes": "#93e0e3",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#dfaf8f",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#c0c0c0",
+  "Subtitle Grid/Standard": "#dcdccc",
+  "Subtitle Grid/Background/Background": "#383838",
+  "Subtitle Grid/Selection": "#dcdccc",
+  "Subtitle Grid/Background/Selection": "#496849",
+  "Subtitle Grid/Background/Comment": "#6f6f6f",
+  "Subtitle Grid/Background/Inframe": "#606060",
+  "Subtitle Grid/Background/Selected Comment": "#496849",
+  "Subtitle Grid/Header": "#2c696d",
+  "Subtitle Grid/Left Column": "#404040",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#808080"
+ }
+}

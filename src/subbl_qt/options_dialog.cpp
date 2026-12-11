@@ -4,6 +4,7 @@
 #include "color_picker_dialog.h"
 #include "i18n.h"
 #include "paths.h"
+#include "theme.h"
 
 #include <algorithm>
 
@@ -19,6 +20,8 @@
 #include <QLineEdit>
 #include <QHBoxLayout>
 #include <QListWidget>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -69,6 +72,16 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 	auto *layout = new QVBoxLayout(this);
 	layout->addLayout(row, 1);
 	layout->addWidget(buttons);
+
+	// Open wide and tall enough for the longest page, the Colors one, to be read without scrolling,
+	// but never larger than the screen.
+	QSize wanted = layout->totalSizeHint();
+	if (colours_page_) wanted = wanted.expandedTo(QSize(colours_page_->sizeHint().width() + pages->width() + 80,
+	                                                    colours_page_->sizeHint().height() + 90));
+	QSize room(1200, 900);
+	if (QScreen *screen = QGuiApplication::primaryScreen())
+		room = screen->availableGeometry().size() - QSize(80, 80);
+	resize(wanted.boundedTo(room));
 }
 
 QWidget *OptionsDialog::BuildGeneralPage() {
@@ -124,6 +137,17 @@ QWidget *OptionsDialog::BuildInterfacePage(bool soft_line_break) {
 	// other screen options, on the Screen page.
 	auto *page = new QWidget;
 	auto *layout = new QVBoxLayout(page);
+
+	// Subbl's own: the look of the window itself. Aegisub follows the system and has no such option.
+	auto *look_group = new QGroupBox(T("Appearance"));
+	auto *look_form = new QFormLayout(look_group);
+	layout->addWidget(look_group);
+	theme_ = new QComboBox;
+	theme_->setObjectName("themeMode");
+	theme_->addItem(theme::NameOf(theme::Mode::Dark));
+	theme_->addItem(theme::NameOf(theme::Mode::Light));
+	theme_->setToolTip(T("The colours of the window itself. The grid and the edit box have their own, on the Colors page."));
+	look_form->addRow(T("Mode"), theme_);
 
 	auto *edit_group = new QGroupBox(T("Edit Box"));
 	auto *form = new QFormLayout(edit_group);
@@ -300,6 +324,18 @@ QWidget *OptionsDialog::BuildColoursPage() {
 	// visual tools draw nothing yet (requirements section 13).
 	auto *page = new QWidget;
 	auto *layout = new QVBoxLayout(page);
+	// Subbl's own: the whole set at once. "Factory" is Aegisub's; the others are theme files beside the
+	// program (themes/README.md says where they come from).
+	auto *theme_row = new QFormLayout;
+	colour_theme_ = new QComboBox;
+	colour_theme_->setObjectName("colourTheme");
+	colour_theme_->addItems(colours::Themes());
+	colour_theme_->setCurrentText(colours::CurrentTheme());
+	connect(colour_theme_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+	        [this](int) { ShowTheme(); });
+	theme_row->addRow(T("Color Theme"), colour_theme_);
+	layout->addLayout(theme_row);
+
 	auto *syntax_group = new QGroupBox(T("Syntax Highlighting"));
 	auto *syntax_form = new QFormLayout(syntax_group);
 	auto *grid_group = new QGroupBox(T("Subtitle Grid"));
@@ -323,8 +359,6 @@ QWidget *OptionsDialog::BuildColoursPage() {
 		{"Subtitle/Syntax/Error", "Error"},
 		{"Subtitle/Syntax/Background/Error", "Error Background"},
 		{"Subtitle/Syntax/Line Break", "Line Break"},
-		{"Subtitle/Syntax/Karaoke Template", "Karaoke templates"},
-		{"Subtitle/Syntax/Karaoke Variable", "Karaoke variables"},
 	};
 	static const Row kGrid[] = {
 		{"Subtitle Grid/Standard", "Standard foreground"},
@@ -361,20 +395,30 @@ QWidget *OptionsDialog::BuildColoursPage() {
 	highlight_page_->setChecked(true);
 	grid_form->addRow(highlight_page_);
 
-	auto *reset = new QPushButton(T("Reset to Aegisub's colors"));
+	auto *reset = new QPushButton(T("Reset to the theme's colors"));
 	reset->setObjectName("resetColours");
 	reset->setAutoDefault(false);
-	connect(reset, &QPushButton::clicked, this, [this] {
-		for (auto it = colour_buttons_.begin(); it != colour_buttons_.end(); ++it)
-			SetColour(it.key(), colours::Default(it.key()));
-	});
+	connect(reset, &QPushButton::clicked, this, [this] { ShowTheme(); });
 	layout->addWidget(reset);
 	layout->addStretch(1);
 
+	colours_page_ = page;
 	auto *scroll = new QScrollArea;
 	scroll->setWidgetResizable(true);
 	scroll->setWidget(page);
 	return scroll;
+}
+
+void OptionsDialog::ShowTheme() {
+	for (auto it = colour_buttons_.begin(); it != colour_buttons_.end(); ++it)
+		SetColour(it.key(), colours::ThemeColour(it.key(), ColourTheme()));
+}
+
+QString OptionsDialog::ColourTheme() const { return colour_theme_->currentText(); }
+
+void OptionsDialog::SetColourTheme(QString const &theme) {
+	const int i = colour_theme_->findText(theme);
+	if (i >= 0) colour_theme_->setCurrentIndex(i);
 }
 
 void OptionsDialog::PickColour(QString const &name) {
@@ -538,6 +582,12 @@ QString OptionsDialog::ScreenshotPath() const {
 }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
+void OptionsDialog::SetThemeMode(theme::Mode mode) {
+	theme_->setCurrentIndex(mode == theme::Mode::Light ? 1 : 0);
+}
+theme::Mode OptionsDialog::ThemeMode() const {
+	return theme_->currentIndex() == 1 ? theme::Mode::Light : theme::Mode::Dark;
+}
 void OptionsDialog::SetCallTips(bool on) { calltips_->setChecked(on); }
 bool OptionsDialog::CallTips() const { return calltips_->isChecked(); }
 void OptionsDialog::SetSyntaxHighlighting(bool on) { syntax_->setChecked(on); }

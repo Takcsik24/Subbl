@@ -95,7 +95,8 @@ void EditBox::ReloadStyle() {
 	// Aegisub option "Subtitle/Edit Box/Font Face" and "Font Size"; an empty face is the system's own.
 	QSettings settings;
 	const QString face = settings.value("font/edit_box_face").toString();
-	const int size = settings.value("font/edit_box_size", 0).toInt();
+	// Aegisub's "Subtitle/Edit Box/Font Size" is 10
+	const int size = settings.value("font/edit_box_size", 10).toInt();
 	QFont chosen = face.isEmpty() ? QPlainTextEdit().font() : QFont(face);
 	if (size > 0) chosen.setPointSize(size);
 	setFont(chosen);

@@ -1,0 +1,29 @@
+{
+ "name": "Mountain",
+ "colours": {
+  "Subtitle/Background": "#0f0f0f",
+  "Subtitle/Syntax/Normal": "#cacaca",
+  "Subtitle/Syntax/Comment": "#4c4c4c",
+  "Subtitle/Syntax/Drawing Command": "#8f8aac",
+  "Subtitle/Syntax/Drawing X": "#ac8a8c",
+  "Subtitle/Syntax/Drawing Y": "#8aac8b",
+  "Subtitle/Syntax/Brackets": "#ac8aac",
+  "Subtitle/Syntax/Slashes": "#8aabac",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#ceb188",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#e7e7e7",
+  "Subtitle Grid/Standard": "#cacaca",
+  "Subtitle Grid/Background/Background": "#0f0f0f",
+  "Subtitle Grid/Selection": "#cacaca",
+  "Subtitle Grid/Background/Selection": "#3e5d40",
+  "Subtitle Grid/Background/Comment": "#4c4c4c",
+  "Subtitle Grid/Background/Inframe": "#6a4b6b",
+  "Subtitle Grid/Background/Selected Comment": "#3e5d40",
+  "Subtitle Grid/Header": "#565271",
+  "Subtitle Grid/Left Column": "#191919",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#ac8a8c"
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "name": "Poppo",
+ "colours": {
+  "Subtitle/Background": "#212121",
+  "Subtitle/Syntax/Normal": "#bebebe",
+  "Subtitle/Syntax/Comment": "#8d8d8d",
+  "Subtitle/Syntax/Drawing Command": "#000000",
+  "Subtitle/Syntax/Drawing X": "#5a2828",
+  "Subtitle/Syntax/Drawing Y": "#285a28",
+  "Subtitle/Syntax/Brackets": "#768fff",
+  "Subtitle/Syntax/Slashes": "#ffaeee",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#92de91",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#6e7681",
+  "Subtitle Grid/Standard": "#bebebe",
+  "Subtitle Grid/Background/Background": "#2d2d2d",
+  "Subtitle Grid/Selection": "#bebebe",
+  "Subtitle Grid/Background/Selection": "#856ea7",
+  "Subtitle Grid/Background/Comment": "#201c27",
+  "Subtitle Grid/Background/Inframe": "#4f4f4f",
+  "Subtitle Grid/Background/Selected Comment": "#553098",
+  "Subtitle Grid/Header": "#316684",
+  "Subtitle Grid/Left Column": "#556d58",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#000000"
+ }
+}

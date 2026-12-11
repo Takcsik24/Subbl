@@ -180,6 +180,7 @@ jobs:
           Copy-Item build/subbl.exe subbl-win/
           # the English dictionary ships with the app; more can be dropped in beside it
           Copy-Item -Recurse dictionaries subbl-win/dictionaries
+          Copy-Item -Recurse themes subbl-win/themes
           # the interface translations (Aegisub's gettext catalogues)
           New-Item -ItemType Directory -Path subbl-win/locale | Out-Null
           Copy-Item po/*.po subbl-win/locale/

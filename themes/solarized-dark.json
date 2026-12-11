@@ -1,0 +1,29 @@
+{
+ "name": "Solarized Dark",
+ "colours": {
+  "Subtitle/Background": "#002b36",
+  "Subtitle/Syntax/Normal": "#93a1a1",
+  "Subtitle/Syntax/Comment": "#657b83",
+  "Subtitle/Syntax/Drawing Command": "#268bd2",
+  "Subtitle/Syntax/Drawing X": "#dc322f",
+  "Subtitle/Syntax/Drawing Y": "#859900",
+  "Subtitle/Syntax/Brackets": "#6c71c4",
+  "Subtitle/Syntax/Slashes": "#2aa198",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#cb4b16",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#eee8d5",
+  "Subtitle Grid/Standard": "#93a1a1",
+  "Subtitle Grid/Background/Background": "#002b36",
+  "Subtitle Grid/Selection": "#93a1a1",
+  "Subtitle Grid/Background/Selection": "#263d00",
+  "Subtitle Grid/Background/Comment": "#253940",
+  "Subtitle Grid/Background/Inframe": "#1b3079",
+  "Subtitle Grid/Background/Selected Comment": "#263d00",
+  "Subtitle Grid/Header": "#003571",
+  "Subtitle Grid/Left Column": "#073642",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#839496"
+ }
+}

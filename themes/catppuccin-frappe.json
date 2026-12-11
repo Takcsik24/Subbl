@@ -1,0 +1,29 @@
+{
+ "name": "Catppuccin Frappé",
+ "colours": {
+  "Subtitle/Background": "#303446",
+  "Subtitle/Syntax/Normal": "#c6d0f5",
+  "Subtitle/Syntax/Comment": "#51576d",
+  "Subtitle/Syntax/Drawing Command": "#8caaee",
+  "Subtitle/Syntax/Drawing X": "#e78284",
+  "Subtitle/Syntax/Drawing Y": "#a6d189",
+  "Subtitle/Syntax/Brackets": "#ca9ee6",
+  "Subtitle/Syntax/Slashes": "#81c8be",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#ef9f76",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#f2d5cf",
+  "Subtitle Grid/Standard": "#c6d0f5",
+  "Subtitle Grid/Background/Background": "#303446",
+  "Subtitle Grid/Selection": "#c6d0f5",
+  "Subtitle Grid/Background/Selection": "#3c6424",
+  "Subtitle Grid/Background/Comment": "#51576d",
+  "Subtitle Grid/Background/Inframe": "#414559",
+  "Subtitle Grid/Background/Selected Comment": "#3c6424",
+  "Subtitle Grid/Header": "#345a97",
+  "Subtitle Grid/Left Column": "#292c3c",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#626880"
+ }
+}

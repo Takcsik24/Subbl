@@ -1,0 +1,29 @@
+{
+ "name": "Ayu Dark",
+ "colours": {
+  "Subtitle/Background": "#0f1419",
+  "Subtitle/Syntax/Normal": "#e6e1cf",
+  "Subtitle/Syntax/Comment": "#3e4b59",
+  "Subtitle/Syntax/Drawing Command": "#59c2ff",
+  "Subtitle/Syntax/Drawing X": "#f07178",
+  "Subtitle/Syntax/Drawing Y": "#b8cc52",
+  "Subtitle/Syntax/Brackets": "#d2a6ff",
+  "Subtitle/Syntax/Slashes": "#95e6cb",
+  "Subtitle/Syntax/Tags": "#5a5a5a",
+  "Subtitle/Syntax/Parameters": "#ff8f40",
+  "Subtitle/Syntax/Error": "#c80000",
+  "Subtitle/Syntax/Background/Error": "#ffc8c8",
+  "Subtitle/Syntax/Line Break": "#e6e1cf",
+  "Subtitle Grid/Standard": "#e6e1cf",
+  "Subtitle Grid/Background/Background": "#0f1419",
+  "Subtitle Grid/Selection": "#e6e1cf",
+  "Subtitle Grid/Background/Selection": "#855c28",
+  "Subtitle Grid/Background/Comment": "#3e4b59",
+  "Subtitle Grid/Background/Inframe": "#272d38",
+  "Subtitle Grid/Background/Selected Comment": "#855c28",
+  "Subtitle Grid/Header": "#2a6384",
+  "Subtitle Grid/Left Column": "#131721",
+  "Subtitle Grid/Active Border": "#2d2d2d",
+  "Subtitle Grid/Lines": "#bfbdb6"
+ }
+}

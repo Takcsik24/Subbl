@@ -22,6 +22,7 @@
 #include "../../src/subbl_qt/colours.h"
 #include "../../src/subbl_qt/grid_delegate.h"
 #include "../../src/subbl_qt/syntax_highlighter.h"
+#include "../../src/subbl_qt/theme.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -174,7 +175,7 @@ private Q_SLOTS:
 		QVERIFY(pos(w.editBox()).y() + w.editBox()->height() <= pos(w.grid()).y());
 		// The pages panel is the left column over the full working height.
 		QVERIFY(w.pagesPanel()->height() >= w.grid()->geometry().bottom() - w.screen()->geometry().top());
-		QCOMPARE(w.grid()->model()->columnCount(), 3);
+		QCOMPARE(w.grid()->model()->columnCount(), int(subbl_qt::DocumentModel::ColumnCount));
 	}
 
 	void exitCloses() {
@@ -244,9 +245,9 @@ private Q_SLOTS:
 		QString err;
 		QVERIFY2(w.OpenFile(WriteAss(dir), &err), qPrintable(err));
 		QCOMPARE(w.grid()->model()->rowCount(), 2);
-		QCOMPARE(w.grid()->model()->index(0, 2).data().toString(), QString("Hello"));
+		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Hello"));
 		QCOMPARE(w.grid()->model()->index(1, 1).data().toString(), QString("Default"));
-		QCOMPARE(w.grid()->model()->index(1, 0).data().toInt(), 2);
+		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toInt(), 2);
 		QVERIFY(w.filePath().isEmpty());   // an import has no project path yet
 		QVERIFY(!w.document().IsModified());
 		// The first line is selected and shown in the edit box.
@@ -259,15 +260,15 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		w.editBox()->setPlainText("Changed");
 		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("Changed"));
-		QCOMPARE(w.grid()->model()->index(0, 2).data().toString(), QString("Changed"));
+		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Changed"));
 		QVERIFY(w.document().IsModified());
 		QVERIFY(w.actionByName("edit/undo")->isEnabled());
 		w.actionByName("edit/undo")->trigger();
-		QCOMPARE(w.grid()->model()->index(0, 2).data().toString(), QString("Hello"));
+		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Hello"));
 		QCOMPARE(w.editBox()->toPlainText(), QString("Hello"));
 		QVERIFY(w.actionByName("edit/redo")->isEnabled());
 		w.actionByName("edit/redo")->trigger();
-		QCOMPARE(w.grid()->model()->index(0, 2).data().toString(), QString("Changed"));
+		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Changed"));
 	}
 
 	void gridSelectionDrivesEditBox() {
@@ -516,7 +517,7 @@ private Q_SLOTS:
 		MainWindow w2;
 		QVERIFY2(w2.OpenFile(out, &err), qPrintable(err));
 		QCOMPARE(w2.grid()->model()->rowCount(), 2);
-		QCOMPARE(w2.grid()->model()->index(0, 2).data().toString(), QString("Saved text"));
+		QCOMPARE(w2.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Saved text"));
 		QCOMPARE(w2.filePath(), out);
 	}
 
@@ -1120,6 +1121,96 @@ private Q_SLOTS:
 		subbl_qt::EditBox::SetCallTipsEnabled(false);
 		box.UpdateCallTip();
 		QVERIFY(box.CallTipText().isEmpty());
+	}
+
+	void gridColumnsFollowAegisub() {
+		QTemporaryDir dir;
+		MainWindow w;
+		auto restore = qScopeGuard([] { QSettings().remove("grid/hidden_columns"); });
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		using subbl_qt::DocumentModel;
+		// Aegisub's columns, without the ones that need timings
+		QStringList headers;
+		for (int c = 0; c < DocumentModel::ColumnCount; ++c)
+			headers << w.grid()->model()->headerData(c, Qt::Horizontal).toString();
+		QCOMPARE(headers, (QStringList{"#", "Layer", "Style", "Actor", "Effect", "Left", "Right", "Vert", "Text"}));
+		// a column nobody has filled takes no room, as in Aegisub
+		QVERIFY(w.grid()->isColumnHidden(DocumentModel::Actor));
+		QVERIFY(w.grid()->isColumnHidden(DocumentModel::MarginLeft));
+		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Style));
+		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Text));
+		// give a line an actor and the column appears
+		w.document().Edit().Events.front().Actor = std::string("Yuki");
+		w.document().Commit("actor", subbl::DocumentChange::Kind::LineText, {0});
+		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Actor));
+		QCOMPARE(w.grid()->model()->index(0, DocumentModel::Actor).data().toString(), QString("Yuki"));
+		// the header menu hides it again and remembers
+		QMenu *menu = w.BuildGridHeaderMenu();
+		QStringList items;
+		for (QAction *a : menu->actions()) items << Plain(a->text());
+		QCOMPARE(items, (QStringList{"Layer", "Style", "Actor", "Effect", "Left", "Right", "Vert"}));
+		for (QAction *a : menu->actions())
+			if (Plain(a->text()) == "Actor") a->trigger();
+		delete menu;
+		QVERIFY(w.grid()->isColumnHidden(DocumentModel::Actor));
+		QVERIFY(QSettings().value("grid/hidden_columns").toStringList()
+		        .contains(QString::number(DocumentModel::Actor)));
+		// the line numbers get room for the warnings to come
+		QVERIFY(w.grid()->columnWidth(DocumentModel::Number) > w.grid()->fontMetrics().height() * 2);
+	}
+
+	void colourThemesLoadFromFiles() {
+		QTemporaryDir home;
+		QDir(home.path()).mkpath("themes");
+		QFile file(QDir(home.path()).filePath("themes/midnight.json"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(R"({"name": "Midnight", "colours": {"Subtitle/Syntax/Tags": "#112233"}})");
+		file.close();
+		subbl_qt::paths::SetUserFolderOverride(home.path());
+		subbl_qt::colours::ReloadThemes();
+		auto restore = qScopeGuard([] {
+			QSettings().remove("colour/theme");
+			subbl_qt::paths::SetUserFolderOverride(QString());
+			subbl_qt::colours::ReloadThemes();
+		});
+		// Factory is Aegisub's own set and always first
+		QVERIFY(subbl_qt::colours::Themes().startsWith("Factory"));
+		QVERIFY(subbl_qt::colours::Themes().contains("Midnight"));
+		subbl_qt::colours::SetTheme("Midnight");
+		QCOMPARE(subbl_qt::colours::CurrentTheme(), QString("Midnight"));
+		// the theme says what a colour is, and what it leaves out stays Aegisub's
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(0x11, 0x22, 0x33));
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Brackets"), QColor(20, 50, 255));
+		// a colour of one's own wins until it is reset
+		subbl_qt::colours::Set("Subtitle/Syntax/Tags", QColor(1, 2, 3));
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(1, 2, 3));
+		subbl_qt::colours::ResetToTheme();
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(0x11, 0x22, 0x33));
+		// and an unknown theme falls back to Factory
+		subbl_qt::colours::SetTheme("No Such Theme");
+		QCOMPARE(subbl_qt::colours::CurrentTheme(), QString("Factory"));
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+	}
+
+	void themeModeIsDarkByDefault() {
+		auto restore = qScopeGuard([] {
+			QSettings().remove("interface/theme");
+			subbl_qt::theme::Apply();
+		});
+		QSettings().remove("interface/theme");
+		QCOMPARE(subbl_qt::theme::Current(), subbl_qt::theme::Mode::Dark);
+		subbl_qt::theme::Apply();
+		QVERIFY(QApplication::palette().color(QPalette::Window).lightness() < 128);
+		subbl_qt::theme::SetCurrent(subbl_qt::theme::Mode::Light);
+		subbl_qt::theme::Apply();
+		QCOMPARE(subbl_qt::theme::Current(), subbl_qt::theme::Mode::Light);
+		QVERIFY(QApplication::palette().color(QPalette::Window).lightness() > 128);
+		// and the Options window offers both, dark first
+		subbl_qt::OptionsDialog d(240);
+		QCOMPARE(d.themeBox()->count(), 2);
+		QCOMPARE(d.themeBox()->itemText(0), QString("Dark"));
+		d.SetThemeMode(subbl_qt::theme::Mode::Dark);
+		QCOMPARE(d.ThemeMode(), subbl_qt::theme::Mode::Dark);
 	}
 
 	void coloursPageFollowsAegisub() {
