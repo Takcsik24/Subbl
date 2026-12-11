@@ -83,6 +83,8 @@ public:
 	GridDelegate *gridDelegate() const { return grid_delegate_; }
 	/// Right-click menu of the lines in the grid (the caller owns it).
 	QMenu *BuildGridMenu();
+	/// Right-click menu of the grid's header: which columns to show (the caller owns it).
+	QMenu *BuildGridHeaderMenu();
 	/// Right-click menu of the screen (the caller owns it).
 	QMenu *BuildScreenMenu();
 	/// Aegisub's Save PNG snapshot: writes the current page to the folder from the Screenshot save path
@@ -196,7 +198,6 @@ private:
 	void ApplyInterfaceStyle();          ///< the grid and edit box fonts, and the grid's focus on click
 	void ApplyGridColours();             ///< the grid in Aegisub's colours
 	void ApplyGridColumns();             ///< widths from the content, empty columns away, as Aegisub does
-	QMenu *BuildGridHeaderMenu();        ///< right-click on the header: which columns to show
 	void ApplyVisualToolsVisibility();   ///< hides the visual tools when the autohide option asks for it
 	void ApplySliderTicks();             ///< a tick per page on the slider, when the option is on
 	/// Folder the Screenshot save path option points at, with Aegisub's fallbacks.

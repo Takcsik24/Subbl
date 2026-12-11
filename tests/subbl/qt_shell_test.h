@@ -1139,9 +1139,20 @@ private Q_SLOTS:
 		QVERIFY(w.grid()->isColumnHidden(DocumentModel::MarginLeft));
 		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Style));
 		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Text));
-		// give a line an actor and the column appears
-		w.document().Edit().Events.front().Actor = std::string("Yuki");
-		w.document().Commit("actor", subbl::DocumentChange::Kind::LineText, {0});
+		// a script whose lines name an actor shows the column
+		const QString with_actor = dir.filePath("actor.ass");
+		{
+			QFile f(with_actor);
+			QVERIFY(f.open(QIODevice::WriteOnly));
+			f.write("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 600\n\n"
+			        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+			        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
+			        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+			        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+			        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+			        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,Yuki,0,0,0,,Hello\n");
+		}
+		QVERIFY(w.OpenFile(with_actor));
 		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Actor));
 		QCOMPARE(w.grid()->model()->index(0, DocumentModel::Actor).data().toString(), QString("Yuki"));
 		// the header menu hides it again and remembers
