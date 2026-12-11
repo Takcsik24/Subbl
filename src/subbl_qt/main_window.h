@@ -81,6 +81,8 @@ public:
 	bool VisualToolsAutohide() const { return visual_autohide_; }
 	/// The delegate that paints the grid, for the tests.
 	GridDelegate *gridDelegate() const { return grid_delegate_; }
+	/// Right-click menu of the lines in the grid (the caller owns it).
+	QMenu *BuildGridMenu();
 	/// Right-click menu of the screen (the caller owns it).
 	QMenu *BuildScreenMenu();
 	/// Aegisub's Save PNG snapshot: writes the current page to the folder from the Screenshot save path

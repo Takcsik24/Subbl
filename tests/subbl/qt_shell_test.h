@@ -1159,6 +1159,25 @@ private Q_SLOTS:
 		QVERIFY(w.grid()->columnWidth(DocumentModel::Number) > w.grid()->fontMetrics().height() * 2);
 	}
 
+	void gridRightClickMenu() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QMenu *menu = w.BuildGridMenu();
+		QStringList items;
+		for (QAction *a : menu->actions()) if (!a->isSeparator()) items << Plain(a->text());
+		// Aegisub's grid_context without what needs video, audio or time (requirements section 6)
+		QCOMPARE(items, (QStringList{"Insert (before)", "Insert (after)", "Duplicate Lines", "Swap Lines",
+		                             "Join (concatenate)", "Cut Lines", "Copy Lines", "Paste Lines",
+		                             "Paste Lines Over...", "Delete Lines"}));
+		// the entries set off the commands of the menu bar
+		const int before = w.document().LineCount();
+		for (QAction *a : menu->actions())
+			if (Plain(a->text()) == "Duplicate Lines") a->trigger();
+		QCOMPARE(w.document().LineCount(), before + 1);
+		delete menu;
+	}
+
 	void colourThemesLoadFromFiles() {
 		QTemporaryDir home;
 		QDir(home.path()).mkpath("themes");

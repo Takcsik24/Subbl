@@ -465,6 +465,16 @@ void MainWindow::BuildCentral() {
 	// Aegisub's grid is tight: one line of text with a little air, and the text column takes the rest.
 	grid_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 	grid_->horizontalHeader()->setStretchLastSection(true);
+	grid_->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(grid_, &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
+		// the line under the pointer joins the selection, as Aegisub's grid does
+		const QModelIndex under = grid_->indexAt(pos);
+		if (under.isValid() && !grid_->selectionModel()->isRowSelected(under.row()))
+			grid_->selectRow(under.row());
+		QMenu *menu = BuildGridMenu();
+		menu->exec(grid_->viewport()->mapToGlobal(pos));
+		delete menu;
+	});
 	grid_->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(grid_->horizontalHeader(), &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
 		QMenu *menu = BuildGridHeaderMenu();
@@ -1153,6 +1163,34 @@ bool MainWindow::CopyImageToClipboard(bool raw, bool subs_only) {
 	if (image.isNull()) return false;
 	QGuiApplication::clipboard()->setImage(image);
 	return true;
+}
+
+QMenu *MainWindow::BuildGridMenu() {
+	// Aegisub's grid_context, without the entries that need video, audio or time (requirements section 6).
+	// Aegisub labels a few of them differently here than in the menu bar, so these are entries of their
+	// own that set off the shared command.
+	auto *menu = new QMenu(this);
+	auto add = [this, menu](const char *name, QString const &text = QString()) {
+		QAction *shared = actionByName(name);
+		QAction *item = menu->addAction(text.isEmpty() ? shared->text() : text);
+		item->setEnabled(shared->isEnabled());
+		connect(item, &QAction::triggered, shared, &QAction::trigger);
+	};
+	add("subtitle/insert/before", T("&Insert (before)"));
+	add("subtitle/insert/after", T("Insert (after)"));
+	menu->addSeparator();
+	add("edit/line/duplicate");
+	menu->addSeparator();
+	add("grid/swap");
+	add("edit/line/join/concatenate", T("&Join (concatenate)"));
+	menu->addSeparator();
+	add("edit/line/cut");
+	add("edit/line/copy");
+	add("edit/line/paste");
+	add("edit/line/paste/over");
+	menu->addSeparator();
+	add("edit/line/delete");
+	return menu;
 }
 
 QMenu *MainWindow::BuildScreenMenu() {
