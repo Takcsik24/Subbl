@@ -81,6 +81,10 @@ public:
 	QString BackupPath() const;
 	QLineEdit *backupPathEdit() const { return backup_path_; }
 	QPushButton *backupPathBrowse() const { return backup_browse_; }
+	/// Aegisub option "App/Call Tips" (default on).
+	void SetCallTips(bool on);
+	bool CallTips() const;
+	QCheckBox *callTipsBox() const { return calltips_; }
 	/// Aegisub option "Subtitle/Highlight/Syntax" (default on).
 	void SetSyntaxHighlighting(bool on);
 	bool SyntaxHighlighting() const;
@@ -137,6 +141,7 @@ public:
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
 	static constexpr const char *kDefaultDictionaryPath = "?user/dictionaries";   // Path/Dictionary
+	static constexpr bool kDefaultCallTips = true;             // App/Call Tips
 	static constexpr bool kDefaultSyntaxHighlighting = true;   // Subtitle/Highlight/Syntax
 	static constexpr bool kDefaultFocusGridOnClick = true;     // Subtitle/Grid/Focus Allow
 	static constexpr bool kDefaultSkipWhitespace = true;       // Tool/Translation Assistant/Skip Whitespace
@@ -184,6 +189,7 @@ private:
 	QCheckBox *backup_enable_ = nullptr;
 	QLineEdit *backup_path_ = nullptr;
 	QPushButton *backup_browse_ = nullptr;
+	QCheckBox *calltips_ = nullptr;
 	QCheckBox *syntax_ = nullptr;
 	QCheckBox *grid_focus_ = nullptr;
 	QCheckBox *skip_whitespace_ = nullptr;

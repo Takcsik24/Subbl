@@ -1849,6 +1849,7 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetCallTips(EditBox::CallTipsEnabled());
 		dialog.SetSyntaxHighlighting(SyntaxHighlighter::Enabled());
 		dialog.SetFocusGridOnClick(settings.value("grid/focus_allow",
 		                                          OptionsDialog::kDefaultFocusGridOnClick).toBool());
@@ -1881,6 +1882,7 @@ void MainWindow::OpenOptions() {
 			settings.setValue("limits/undo_levels", dialog.UndoLevels());
 			settings.setValue("limits/mru", dialog.MruFiles());
 			settings.setValue("path/dictionary", dialog.DictionaryPath());
+			settings.setValue("app/call_tips", dialog.CallTips());
 			settings.setValue("subtitle/highlight_syntax", dialog.SyntaxHighlighting());
 			settings.setValue("grid/focus_allow", dialog.FocusGridOnClick());
 			settings.setValue("translation_assistant/skip_whitespace", dialog.SkipWhitespace());

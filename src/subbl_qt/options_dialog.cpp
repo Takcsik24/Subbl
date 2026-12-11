@@ -125,6 +125,12 @@ QWidget *OptionsDialog::BuildInterfacePage(bool soft_line_break) {
 	auto *form = new QFormLayout(edit_group);
 	layout->addWidget(edit_group);
 
+	// Aegisub option "App/Call Tips": the tag under the caret shows its arguments while typing.
+	calltips_ = new QCheckBox(T("Enable call tips"));
+	calltips_->setObjectName("callTips");
+	calltips_->setChecked(kDefaultCallTips);
+	form->addRow(calltips_);
+
 	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
 	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
 	soft_->setObjectName("softLineBreak");
@@ -417,6 +423,8 @@ QString OptionsDialog::ScreenshotPath() const {
 }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
 
+void OptionsDialog::SetCallTips(bool on) { calltips_->setChecked(on); }
+bool OptionsDialog::CallTips() const { return calltips_->isChecked(); }
 void OptionsDialog::SetSyntaxHighlighting(bool on) { syntax_->setChecked(on); }
 bool OptionsDialog::SyntaxHighlighting() const { return syntax_->isChecked(); }
 void OptionsDialog::SetFocusGridOnClick(bool on) { grid_focus_->setChecked(on); }

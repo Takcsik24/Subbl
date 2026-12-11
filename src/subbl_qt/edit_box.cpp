@@ -15,9 +15,16 @@
 
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QFocusEvent>
 #include <QFont>
+#include <QLabel>
 #include <QPalette>
 #include <QSettings>
+
+#include <libaegisub/ass/dialogue_parser.h>
+#include <libaegisub/calltip_provider.h>
+
+#include <string>
 
 namespace subbl_qt {
 
@@ -25,6 +32,63 @@ EditBox::EditBox(QWidget *parent) : QPlainTextEdit(parent) {
 	setTabChangesFocus(true);   // Aegisub: Tab moves the focus instead of typing a tab
 	highlighter_ = new SyntaxHighlighter(document());
 	ReloadStyle();
+
+	// Aegisub shows the arguments of the tag under the caret while typing (subs_edit_ctrl UpdateCallTip).
+	calltip_ = new QLabel(this, Qt::ToolTip);
+	calltip_->setTextFormat(Qt::RichText);
+	calltip_->setMargin(3);
+	calltip_->hide();
+	connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this] { UpdateCallTip(); });
+	connect(this, &QPlainTextEdit::textChanged, this, [this] { UpdateCallTip(); });
+}
+
+bool EditBox::CallTipsEnabled() {
+	// Aegisub option "App/Call Tips"
+	return QSettings().value("app/call_tips", true).toBool();
+}
+
+void EditBox::SetCallTipsEnabled(bool on) { QSettings().setValue("app/call_tips", on); }
+
+QString EditBox::CallTipText() const { return calltip_text_; }
+
+void EditBox::UpdateCallTip() {
+	calltip_text_.clear();
+	if (!CallTipsEnabled()) {
+		calltip_->hide();
+		return;
+	}
+	const QString text = toPlainText();
+	const std::string line = text.toStdString();
+	// the caret counts UTF-16 units; libaegisub counts bytes
+	const size_t pos = size_t(text.left(textCursor().position()).toUtf8().size());
+	auto tokens = agi::ass::TokenizeDialogueBody(line);
+	const agi::Calltip tip = agi::GetCalltip(tokens, line, pos);
+	if (!tip.text) {
+		calltip_->hide();
+		return;
+	}
+
+	calltip_text_ = QString::fromUtf8(tip.text);
+	// Aegisub highlights the argument being typed; here it is the bold one.
+	const QString before = calltip_text_.left(int(tip.highlight_start)).toHtmlEscaped();
+	const QString middle = calltip_text_.mid(int(tip.highlight_start),
+	                                         int(tip.highlight_end - tip.highlight_start)).toHtmlEscaped();
+	const QString after = calltip_text_.mid(int(tip.highlight_end)).toHtmlEscaped();
+	calltip_->setText(middle.isEmpty() ? before + after : before + "<b>" + middle + "</b>" + after);
+	calltip_->adjustSize();
+	if (!hasFocus()) {
+		calltip_->hide();
+		return;
+	}
+	// above the caret, as Scintilla puts it
+	const QPoint caret = mapToGlobal(cursorRect().topLeft());
+	calltip_->move(caret.x(), caret.y() - calltip_->height());
+	calltip_->show();
+}
+
+void EditBox::focusOutEvent(QFocusEvent *event) {
+	calltip_->hide();
+	QPlainTextEdit::focusOutEvent(event);
 }
 
 void EditBox::ReloadStyle() {
