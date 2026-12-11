@@ -12,11 +12,17 @@ class QMenu;
 
 namespace subbl_qt {
 
+class SyntaxHighlighter;
+
 class EditBox : public QPlainTextEdit {
 public:
-	explicit EditBox(QWidget *parent = nullptr) : QPlainTextEdit(parent) {
-		setTabChangesFocus(true);   // Aegisub: Tab moves the focus instead of typing a tab
-	}
+	explicit EditBox(QWidget *parent = nullptr);
+
+	/// Read the syntax colours and the font again (after the Options window changed them).
+	void ReloadStyle();
+	/// Aegisub paints a karaoke template line (a comment whose effect starts with "template") its own way.
+	void SetKaraokeTemplate(bool on);
+	SyntaxHighlighter *highlighter() const { return highlighter_; }
 
 	/// Called on a plain Enter (the main window moves to the next line).
 	std::function<void()> on_commit;
@@ -41,6 +47,7 @@ private:
 	void ReplaceWordAtCursor(QString const &replacement);
 
 	int word_start_ = 0, word_length_ = 0;
+	SyntaxHighlighter *highlighter_ = nullptr;
 };
 
 }

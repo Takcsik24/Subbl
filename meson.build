@@ -681,6 +681,8 @@ if qt6_dep.found()
         'src/subbl_qt/about_dialog.cpp',
         'src/subbl_qt/attachments_dialog.cpp',
         'src/subbl_qt/autosave_dialog.cpp',
+        'src/subbl_qt/colours.cpp',
+        'src/subbl_qt/syntax_highlighter.cpp',
         'src/subbl_qt/fonts_collector_dialog.cpp',
         'src/subbl_qt/core_init.cpp',
         'src/subbl_qt/log_window.cpp',

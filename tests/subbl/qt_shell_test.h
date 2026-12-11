@@ -19,9 +19,12 @@
 #include "../../src/subbl_qt/translation_assistant_dialog.h"
 #include "../../src/subbl_qt/main_window.h"
 #include "../../src/subbl_qt/screen_widget.h"
+#include "../../src/subbl_qt/colours.h"
+#include "../../src/subbl_qt/syntax_highlighter.h"
 
 #include <QAction>
 #include <QComboBox>
+#include <QTextLayout>
 #include <QDir>
 #include <QSettings>
 #include <QStatusBar>
@@ -1023,6 +1026,72 @@ private Q_SLOTS:
 		QCOMPARE(d.mruFilesSpin()->maximum(), 16);
 		d.SetMruFiles(3);
 		QCOMPARE(d.MruFiles(), 3);
+	}
+
+	void interfacePageOptions() {
+		// Aegisub's Interface page, in its groups
+		subbl_qt::OptionsDialog d(240);
+		QStringList groups;
+		for (auto *group : d.findChildren<QGroupBox *>()) groups << group->title();
+		QVERIFY(groups.contains("Edit Box"));
+		QVERIFY(groups.contains("Grid"));
+		QVERIFY(groups.contains("Translation Assistant"));
+		QVERIFY(d.SyntaxHighlighting());      // Aegisub: on
+		QCOMPARE(d.syntaxBox()->text(), QString("Enable syntax highlighting"));
+		QVERIFY(d.FocusGridOnClick());        // Aegisub "Subtitle/Grid/Focus Allow": on
+		QVERIFY(d.SkipWhitespace());          // Aegisub's Translation Assistant option: on
+		d.SetSyntaxHighlighting(false);
+		QVERIFY(!d.SyntaxHighlighting());
+		// the two fonts are shown as "face, size" and come back the same
+		QFont font("Courier New");
+		font.setPointSize(13);
+		d.SetEditBoxFont(font);
+		QCOMPARE(d.EditBoxFont().family(), QString("Courier New"));
+		QCOMPARE(d.EditBoxFont().pointSize(), 13);
+		QVERIFY(d.editFontEdit()->text().contains("13"));
+		d.SetGridFont(font);
+		QCOMPARE(d.GridFont().pointSize(), 13);
+		// Aegisub's character counter options are not here: Subbl has no counter and no seconds
+		for (QString const &title : groups) QVERIFY2(!title.contains("Character"), qPrintable(title));
+	}
+
+	void syntaxColoursFollowAegisub() {
+		// the defaults are Aegisub's, from its default_config.json
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Brackets"), QColor(20, 50, 255));
+		QCOMPARE(subbl_qt::colours::Get("Subtitle Grid/Background/Selection"), QColor(206, 255, 231));
+		QVERIFY(subbl_qt::colours::Bold("Subtitle/Syntax/Tags"));
+		QVERIFY(!subbl_qt::colours::Bold("Subtitle/Syntax/Normal"));
+		QVERIFY(!subbl_qt::colours::Get("No Such Colour").isValid());
+		// a colour of one's own, and back to Aegisub's
+		subbl_qt::colours::Set("Subtitle/Syntax/Tags", QColor(1, 2, 3));
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(1, 2, 3));
+		QCOMPARE(subbl_qt::colours::Default("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+		subbl_qt::colours::Set("Subtitle/Syntax/Tags", QColor());
+		QCOMPARE(subbl_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+	}
+
+	void editBoxHighlightsTags() {
+		subbl_qt::EditBox box;
+		box.setPlainText("{\\b1}Hello");
+		auto formats = box.document()->firstBlock().layout()->formats();
+		QVERIFY(!formats.isEmpty());
+		auto colour_at = [&](int index) {
+			QColor found;
+			for (auto const &range : formats)
+				if (index >= range.start && index < range.start + range.length) found = range.format.foreground().color();
+			return found;
+		};
+		// {  the brace, \  the slash, b1 the tag, } the brace again, then plain text
+		QCOMPARE(colour_at(0), subbl_qt::colours::Get("Subtitle/Syntax/Brackets"));
+		QCOMPARE(colour_at(1), subbl_qt::colours::Get("Subtitle/Syntax/Slashes"));
+		QCOMPARE(colour_at(2), subbl_qt::colours::Get("Subtitle/Syntax/Tags"));
+		QCOMPARE(colour_at(6), subbl_qt::colours::Get("Subtitle/Syntax/Normal"));
+		// switched off, the text is painted no more
+		subbl_qt::SyntaxHighlighter::SetEnabled(false);
+		auto restore = qScopeGuard([] { subbl_qt::SyntaxHighlighter::SetEnabled(true); });
+		box.ReloadStyle();
+		QVERIFY(box.document()->firstBlock().layout()->formats().isEmpty());
 	}
 
 	void dictionaryPathOption() {

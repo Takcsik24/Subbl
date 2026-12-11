@@ -19,6 +19,7 @@
 #include "translation_assistant_dialog.h"
 #include "paths.h"
 #include "screen_widget.h"
+#include "syntax_highlighter.h"
 #include "translations.h"
 #ifdef SUBBL_HUNSPELL
 #include "spellcheck_dialog.h"
@@ -534,6 +535,7 @@ void MainWindow::WireActions() {
 		SetVisualToolsAutohide(settings.value("tool/visual_autohide",
 		                                      OptionsDialog::kDefaultVisualToolsAutohide).toBool());
 		SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		ApplyInterfaceStyle();
 		doc_.SetUndoLevels(size_t(std::max(2, settings.value("limits/undo_levels",
 		                                                     OptionsDialog::kDefaultUndoLevels).toInt())));
 		model_->SetHideChar(settings.value("grid/hide_overrides_char",
@@ -1171,6 +1173,10 @@ void MainWindow::LoadEditBox() {
 	AssDialogue *line = row >= 0 ? doc_.Line(row) : nullptr;
 	edit_box_->setEnabled(line != nullptr);
 	QString text = line ? QString::fromStdString(line->Text.get()) : QString();
+	// Aegisub colours a karaoke template line (a comment whose effect starts with "template") its own way
+	edit_box_->SetKaraokeTemplate(line && line->Comment &&
+	                              QString::fromStdString(line->Effect.get()).startsWith("template",
+	                                                                                    Qt::CaseInsensitive));
 	if (edit_box_->toPlainText() != text) edit_box_->setPlainText(text);
 	syncing_ = guard;
 }
@@ -1791,6 +1797,20 @@ void MainWindow::SetVisualToolsAutohide(bool on) {
 	ApplyVisualToolsVisibility();
 }
 
+void MainWindow::ApplyInterfaceStyle() {
+	// Aegisub's Interface page: the fonts of the grid and the edit box, and whether a click in the grid
+	// takes the typing with it ("Subtitle/Grid/Focus Allow").
+	QSettings settings;
+	const QString face = settings.value("font/grid_face").toString();
+	const int size = settings.value("font/grid_size", 0).toInt();
+	QFont grid_font = face.isEmpty() ? QFont() : QFont(face);
+	if (size > 0) grid_font.setPointSize(size);
+	grid_->setFont(grid_font);
+	grid_->setFocusPolicy(settings.value("grid/focus_allow", OptionsDialog::kDefaultFocusGridOnClick).toBool()
+	                      ? Qt::StrongFocus : Qt::NoFocus);
+	edit_box_->ReloadStyle();
+}
+
 void MainWindow::ApplyVisualToolsVisibility() {
 	if (visual_tools_) visual_tools_->setVisible(!visual_autohide_ || screen_hovered_);
 }
@@ -1829,6 +1849,16 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetSyntaxHighlighting(SyntaxHighlighter::Enabled());
+		dialog.SetFocusGridOnClick(settings.value("grid/focus_allow",
+		                                          OptionsDialog::kDefaultFocusGridOnClick).toBool());
+		dialog.SetSkipWhitespace(settings.value("translation_assistant/skip_whitespace",
+		                                        OptionsDialog::kDefaultSkipWhitespace).toBool());
+		QFont grid_font = grid_->font();
+		const QString grid_face = settings.value("font/grid_face").toString();
+		if (!grid_face.isEmpty()) grid_font.setFamily(grid_face);
+		dialog.SetGridFont(grid_font);
+		dialog.SetEditBoxFont(edit_box_->font());
 		dialog.SetDictionaryPath(settings.value("path/dictionary",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultDictionaryPath)).toString());
 		dialog.SetLoadLinkedFiles(settings.value("app/load_linked_files",
@@ -1851,6 +1881,13 @@ void MainWindow::OpenOptions() {
 			settings.setValue("limits/undo_levels", dialog.UndoLevels());
 			settings.setValue("limits/mru", dialog.MruFiles());
 			settings.setValue("path/dictionary", dialog.DictionaryPath());
+			settings.setValue("subtitle/highlight_syntax", dialog.SyntaxHighlighting());
+			settings.setValue("grid/focus_allow", dialog.FocusGridOnClick());
+			settings.setValue("translation_assistant/skip_whitespace", dialog.SkipWhitespace());
+			settings.setValue("font/grid_face", dialog.GridFont().family());
+			settings.setValue("font/grid_size", dialog.GridFont().pointSize());
+			settings.setValue("font/edit_box_face", dialog.EditBoxFont().family());
+			settings.setValue("font/edit_box_size", dialog.EditBoxFont().pointSize());
 			settings.setValue("path/autosave", dialog.AutosavePath());
 			settings.setValue("autosave/every_change", dialog.AutosaveEveryChange());
 			settings.setValue("autosave/backup", dialog.BackupOnOpen());
@@ -1859,6 +1896,7 @@ void MainWindow::OpenOptions() {
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		SetShowToolbar(dialog.ShowToolbar());
+		ApplyInterfaceStyle();
 #ifdef SUBBL_HUNSPELL
 		spell::Reload();   // the dictionaries may live somewhere else now
 #endif

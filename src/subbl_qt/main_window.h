@@ -188,6 +188,7 @@ private:
 	int ApplyPaneSizePx(double w, double h, bool squeeze);
 	void KeepAspectRatio(bool from_width);
 	void ShowTagMode();   ///< tick the entry of the current tag mode
+	void ApplyInterfaceStyle();          ///< the grid and edit box fonts, and the grid's focus on click
 	void ApplyVisualToolsVisibility();   ///< hides the visual tools when the autohide option asks for it
 	void ApplySliderTicks();             ///< a tick per page on the slider, when the option is on
 	/// Folder the Screenshot save path option points at, with Aegisub's fallbacks.

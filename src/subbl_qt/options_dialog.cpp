@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFontDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QLabel>
@@ -48,8 +49,8 @@ OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *par
 		stack->addWidget(page);
 	};
 	add_page("General", BuildGeneralPage());
-	add_page("Screen", BuildScreenPage());
-	add_page("Interface", BuildInterfacePage(scroll_step, soft_line_break));
+	add_page("Screen", BuildScreenPage(scroll_step));
+	add_page("Interface", BuildInterfacePage(soft_line_break));
 	add_page("Backup", BuildBackupPage());
 	pages->setCurrentRow(0);
 	connect(pages, &QListWidget::currentRowChanged, stack, &QStackedWidget::setCurrentIndex);
@@ -114,30 +115,27 @@ QWidget *OptionsDialog::BuildGeneralPage() {
 	return page;
 }
 
-QWidget *OptionsDialog::BuildInterfacePage(int scroll_step, bool soft_line_break) {
-	scroll_ = new QSpinBox;
-	scroll_->setObjectName("scrollSpeed");
-	scroll_->setRange(20, 2000);
-	scroll_->setSingleStep(20);
-	scroll_->setSuffix(" px");
-	scroll_->setValue(scroll_step);
-	scroll_->setToolTip(T("How far the screen scrolls for one step of the mouse wheel"));
-
-	hide_char_ = new QLineEdit;
-	hide_char_->setObjectName("hideOverridesChar");
-	hide_char_->setMaxLength(8);
-	hide_char_->setToolTip(T("What Simplify Tags shows in place of a block of override tags"));
-
+QWidget *OptionsDialog::BuildInterfacePage(bool soft_line_break) {
+	// Aegisub's Interface page, in its groups. The screen scroll speed is Subbl's own and sits with the
+	// other screen options, on the Screen page.
 	auto *page = new QWidget;
-	auto *form = new QFormLayout(page);
-	form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
-	form->addRow(T("Hide overrides symbol"), hide_char_);
+	auto *layout = new QVBoxLayout(page);
+
+	auto *edit_group = new QGroupBox(T("Edit Box"));
+	auto *form = new QFormLayout(edit_group);
+	layout->addWidget(edit_group);
 
 	// Aegisub option "Subtitle/Edit Box/Soft Line Break".
 	soft_ = new QCheckBox(T("Shift+Enter adds \\n"));
 	soft_->setObjectName("softLineBreak");
 	soft_->setChecked(soft_line_break);
 	form->addRow(soft_);
+
+	// Aegisub option "Subtitle/Highlight/Syntax".
+	syntax_ = new QCheckBox(T("Enable syntax highlighting"));
+	syntax_->setObjectName("syntaxHighlighting");
+	syntax_->setChecked(kDefaultSyntaxHighlighting);
+	form->addRow(syntax_);
 
 	// Aegisub option "Path/Dictionary", which its Interface page shows beside the edit box options.
 	// Downloaded dictionaries and the person's own word list live here; the ones that ship with Subbl
@@ -148,11 +146,59 @@ QWidget *OptionsDialog::BuildInterfacePage(int scroll_step, bool soft_line_break
 	dictionary_browse_->setObjectName("dictionaryPathBrowse");
 	connect(dictionary_browse_, &QPushButton::clicked, this, [this] { BrowseInto(dictionary_path_); });
 	form->addRow(T("Dictionaries path"), PathRow(dictionary_path_, dictionary_browse_));
-	// The automatic copies moved to the Backup page, where Aegisub keeps them.
+
+	// Aegisub's OptionFont: the face and the size of the text in the box.
+	edit_font_ = new QLineEdit;
+	edit_font_->setObjectName("editBoxFont");
+	edit_font_->setReadOnly(true);
+	edit_font_choose_ = new QPushButton(T("Choose..."));
+	edit_font_choose_->setObjectName("editBoxFontChoose");
+	connect(edit_font_choose_, &QPushButton::clicked, this, [this] { ChooseFont(edit_font_); });
+	form->addRow(T("Font"), PathRow(edit_font_, edit_font_choose_));
+
+	auto *grid_group = new QGroupBox(T("Grid"));
+	auto *grid_form = new QFormLayout(grid_group);
+	layout->addWidget(grid_group);
+
+	// Aegisub option "Subtitle/Grid/Focus Allow".
+	grid_focus_ = new QCheckBox(T("Focus grid on click"));
+	grid_focus_->setObjectName("focusGridOnClick");
+	grid_focus_->setChecked(kDefaultFocusGridOnClick);
+	grid_focus_->setToolTip(T("Off: clicking a line in the grid leaves the typing where it is"));
+	grid_form->addRow(grid_focus_);
+
+	// Aegisub option "Subtitle/Grid/Hide Overrides Char".
+	hide_char_ = new QLineEdit;
+	hide_char_->setObjectName("hideOverridesChar");
+	hide_char_->setMaxLength(8);
+	hide_char_->setToolTip(T("What Simplify Tags shows in place of a block of override tags"));
+	grid_form->addRow(T("Hide overrides symbol"), hide_char_);
+
+	grid_font_ = new QLineEdit;
+	grid_font_->setObjectName("gridFont");
+	grid_font_->setReadOnly(true);
+	grid_font_choose_ = new QPushButton(T("Choose..."));
+	grid_font_choose_->setObjectName("gridFontChoose");
+	connect(grid_font_choose_, &QPushButton::clicked, this, [this] { ChooseFont(grid_font_); });
+	grid_form->addRow(T("Font"), PathRow(grid_font_, grid_font_choose_));
+
+	auto *assistant_group = new QGroupBox(T("Translation Assistant"));
+	auto *assistant_form = new QFormLayout(assistant_group);
+	layout->addWidget(assistant_group);
+	// Aegisub option "Tool/Translation Assistant/Skip Whitespace".
+	skip_whitespace_ = new QCheckBox(T("Skip over whitespace"));
+	skip_whitespace_->setObjectName("skipWhitespace");
+	skip_whitespace_->setChecked(kDefaultSkipWhitespace);
+	assistant_form->addRow(skip_whitespace_);
+
+	// Aegisub's Character Counter group is not here: Subbl has no character counter yet, and its two
+	// thresholds count characters per second, which pages have none of (requirements section 13).
+	layout->addStretch(1);
+
 	return page;
 }
 
-QWidget *OptionsDialog::BuildScreenPage() {
+QWidget *OptionsDialog::BuildScreenPage(int scroll_step) {
 	// Aegisub's Video page, in its order and with its group boxes.
 	auto *page = new QWidget;
 	auto *screen_layout = new QVBoxLayout(page);
@@ -171,6 +217,16 @@ QWidget *OptionsDialog::BuildScreenPage() {
 	autohide_->setObjectName("visualToolsAutohide");
 	autohide_->setChecked(kDefaultVisualToolsAutohide);
 	screen_form->addRow(autohide_);
+
+	// Subbl's own: how far one notch of the wheel scrolls.
+	scroll_ = new QSpinBox;
+	scroll_->setObjectName("scrollSpeed");
+	scroll_->setRange(20, 2000);
+	scroll_->setSingleStep(20);
+	scroll_->setSuffix(" px");
+	scroll_->setValue(scroll_step);
+	scroll_->setToolTip(T("How far the screen scrolls for one step of the mouse wheel"));
+	screen_form->addRow(T("Screen scroll speed (per mouse wheel step)"), scroll_);
 
 	static const char *const kWheelLabels[3] = {"Scrolling on the screen", "Ctrl+Scrolling on the screen", "Shift+Scrolling on the screen"};
 	static const char *const kWheelNames[] = {"Resizes the screen", "Resizes the screen (reversed)", "Zooms the screen", "Zooms the screen (reversed)",
@@ -301,6 +357,27 @@ QWidget *OptionsDialog::BuildBackupPage() {
 	return page;
 }
 
+void OptionsDialog::ChooseFont(QLineEdit *edit) {
+	bool chosen = false;
+	const QFont font = QFontDialog::getFont(&chosen, FontOf(edit), this, T("Choose a font"));
+	if (chosen) ShowFont(edit, font);
+}
+
+void OptionsDialog::ShowFont(QLineEdit *edit, QFont const &font) {
+	edit->setText(QString("%1, %2").arg(font.family()).arg(font.pointSize()));
+}
+
+QFont OptionsDialog::FontOf(QLineEdit const *edit) {
+	const QStringList parts = edit->text().split(',');
+	QFont font;
+	if (!parts.isEmpty() && !parts.first().trimmed().isEmpty()) font.setFamily(parts.first().trimmed());
+	if (parts.size() > 1) {
+		const int size = parts.at(1).trimmed().toInt();
+		if (size > 0) font.setPointSize(size);
+	}
+	return font;
+}
+
 void OptionsDialog::BrowseInto(QLineEdit *edit) {
 	const QString start = paths::DecodeString(edit->text());
 	const QString chosen = QFileDialog::getExistingDirectory(this, T("Choose a folder"), start);
@@ -339,6 +416,17 @@ QString OptionsDialog::ScreenshotPath() const {
 	return screenshot_->currentText();
 }
 bool OptionsDialog::SoftLineBreak() const { return soft_->isChecked(); }
+
+void OptionsDialog::SetSyntaxHighlighting(bool on) { syntax_->setChecked(on); }
+bool OptionsDialog::SyntaxHighlighting() const { return syntax_->isChecked(); }
+void OptionsDialog::SetFocusGridOnClick(bool on) { grid_focus_->setChecked(on); }
+bool OptionsDialog::FocusGridOnClick() const { return grid_focus_->isChecked(); }
+void OptionsDialog::SetSkipWhitespace(bool on) { skip_whitespace_->setChecked(on); }
+bool OptionsDialog::SkipWhitespace() const { return skip_whitespace_->isChecked(); }
+void OptionsDialog::SetEditBoxFont(QFont const &font) { ShowFont(edit_font_, font); }
+QFont OptionsDialog::EditBoxFont() const { return FontOf(edit_font_); }
+void OptionsDialog::SetGridFont(QFont const &font) { ShowFont(grid_font_, font); }
+QFont OptionsDialog::GridFont() const { return FontOf(grid_font_); }
 
 void OptionsDialog::SetDictionaryPath(QString const &path) { dictionary_path_->setText(path); }
 QString OptionsDialog::DictionaryPath() const { return dictionary_path_->text().trimmed(); }

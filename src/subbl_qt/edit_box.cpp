@@ -1,6 +1,8 @@
 #include "edit_box.h"
 
+#include "colours.h"
 #include "i18n.h"
+#include "syntax_highlighter.h"
 #ifdef SUBBL_HUNSPELL
 #include "spellcheck_service.h"
 #endif
@@ -13,8 +15,42 @@
 
 #include <QKeyEvent>
 #include <QMimeData>
+#include <QFont>
+#include <QPalette>
+#include <QSettings>
 
 namespace subbl_qt {
+
+EditBox::EditBox(QWidget *parent) : QPlainTextEdit(parent) {
+	setTabChangesFocus(true);   // Aegisub: Tab moves the focus instead of typing a tab
+	highlighter_ = new SyntaxHighlighter(document());
+	ReloadStyle();
+}
+
+void EditBox::ReloadStyle() {
+	// Aegisub option "Subtitle/Edit Box/Font Face" and "Font Size"; an empty face is the system's own.
+	QSettings settings;
+	const QString face = settings.value("font/edit_box_face").toString();
+	const int size = settings.value("font/edit_box_size", 0).toInt();
+	QFont chosen = face.isEmpty() ? QPlainTextEdit().font() : QFont(face);
+	if (size > 0) chosen.setPointSize(size);
+	setFont(chosen);
+
+	// With the highlighting on, the box takes the colours it paints the text with, as Aegisub's does:
+	// its syntax colours are made for that background, whatever the rest of the window looks like.
+	if (SyntaxHighlighter::Enabled()) {
+		QPalette pal = palette();
+		pal.setColor(QPalette::Base, colours::Get("Subtitle/Background"));
+		pal.setColor(QPalette::Text, colours::Get("Subtitle/Syntax/Normal"));
+		setPalette(pal);
+	}
+	else {
+		setPalette(QPalette());
+	}
+	highlighter_->Reload();
+}
+
+void EditBox::SetKaraokeTemplate(bool on) { highlighter_->SetKaraokeTemplate(on); }
 
 void EditBox::keyPressEvent(QKeyEvent *event) {
 	const int key = event->key();

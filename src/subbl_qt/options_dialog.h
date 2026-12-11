@@ -3,6 +3,7 @@
 // drops of Aegisub's own is in requirements section 13.
 #pragma once
 #include <QDialog>
+#include <QFont>
 
 class QCheckBox;
 class QComboBox;
@@ -80,6 +81,25 @@ public:
 	QString BackupPath() const;
 	QLineEdit *backupPathEdit() const { return backup_path_; }
 	QPushButton *backupPathBrowse() const { return backup_browse_; }
+	/// Aegisub option "Subtitle/Highlight/Syntax" (default on).
+	void SetSyntaxHighlighting(bool on);
+	bool SyntaxHighlighting() const;
+	QCheckBox *syntaxBox() const { return syntax_; }
+	/// Aegisub option "Subtitle/Grid/Focus Allow" (default on).
+	void SetFocusGridOnClick(bool on);
+	bool FocusGridOnClick() const;
+	QCheckBox *focusGridBox() const { return grid_focus_; }
+	/// Aegisub option "Tool/Translation Assistant/Skip Whitespace" (default on).
+	void SetSkipWhitespace(bool on);
+	bool SkipWhitespace() const;
+	QCheckBox *skipWhitespaceBox() const { return skip_whitespace_; }
+	/// Aegisub's OptionFont for "Subtitle/Edit Box/" and "Subtitle/Grid/".
+	void SetEditBoxFont(QFont const &font);
+	QFont EditBoxFont() const;
+	QLineEdit *editFontEdit() const { return edit_font_; }
+	void SetGridFont(QFont const &font);
+	QFont GridFont() const;
+	QLineEdit *gridFontEdit() const { return grid_font_; }
 	/// Aegisub option "Path/Dictionary" (default "?user/dictionaries"): where downloaded dictionaries
 	/// and the person's own word list go. Aegisub shows it on the Interface page.
 	void SetDictionaryPath(QString const &path);
@@ -117,6 +137,9 @@ public:
 	static constexpr bool kDefaultVisualToolsAutohide = false; // Tool/Visual/Autohide
 	static constexpr const char *kDefaultScreenshotPath = "?pages";   // Aegisub: ?video
 	static constexpr const char *kDefaultDictionaryPath = "?user/dictionaries";   // Path/Dictionary
+	static constexpr bool kDefaultSyntaxHighlighting = true;   // Subtitle/Highlight/Syntax
+	static constexpr bool kDefaultFocusGridOnClick = true;     // Subtitle/Grid/Focus Allow
+	static constexpr bool kDefaultSkipWhitespace = true;       // Tool/Translation Assistant/Skip Whitespace
 	static constexpr bool kDefaultShowToolbar = true;          // App/Show Toolbar
 	static constexpr int kDefaultLoadLinked = 1;               // App/Auto/Load Linked Files; Aegisub asks (2)
 	static constexpr int kDefaultUndoLevels = 50;              // Limits/Undo Levels
@@ -130,10 +153,13 @@ public:
 
 private:
 	QWidget *BuildGeneralPage();
-	QWidget *BuildScreenPage();
-	QWidget *BuildInterfacePage(int scroll_step, bool soft_line_break);
+	QWidget *BuildScreenPage(int scroll_step);
+	QWidget *BuildInterfacePage(bool soft_line_break);
 	QWidget *BuildBackupPage();
 	void BrowseInto(QLineEdit *edit);
+	void ChooseFont(QLineEdit *edit);
+	static void ShowFont(QLineEdit *edit, QFont const &font);
+	static QFont FontOf(QLineEdit const *edit);
 
 	QSpinBox *scroll_ = nullptr;
 	QLineEdit *hide_char_ = nullptr;
@@ -158,6 +184,13 @@ private:
 	QCheckBox *backup_enable_ = nullptr;
 	QLineEdit *backup_path_ = nullptr;
 	QPushButton *backup_browse_ = nullptr;
+	QCheckBox *syntax_ = nullptr;
+	QCheckBox *grid_focus_ = nullptr;
+	QCheckBox *skip_whitespace_ = nullptr;
+	QLineEdit *edit_font_ = nullptr;
+	QPushButton *edit_font_choose_ = nullptr;
+	QLineEdit *grid_font_ = nullptr;
+	QPushButton *grid_font_choose_ = nullptr;
 	QLineEdit *dictionary_path_ = nullptr;
 	QPushButton *dictionary_browse_ = nullptr;
 	QCheckBox *toolbar_show_ = nullptr;
