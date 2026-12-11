@@ -5,5 +5,6 @@ Subbl is a planned comic, manga and webtoon editor derived from Aegisub. These n
 - [requirements.md](requirements.md): requirements specification (draft 1)
 - [aegisub-review.md](aegisub-review.md): findings from reading the Aegisub code
 - [prototype/index.html](prototype/index.html): single-file web prototype of the UI (open it in a browser; not part of the C++ build)
+- [building.md](building.md): building the portable Windows copy on your own machine
 
 Subbl is not affiliated with or endorsed by the Aegisub project. See the top-level README and LICENCE.

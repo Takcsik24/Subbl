@@ -6,3 +6,6 @@ build*/
 !/subprojects/csri
 !/subprojects/iconv
 !/subprojects/luabins
+# the portable copy a local Windows build leaves behind (tools/build-windows.ps1)
+subbl-win/
+subbl-test/
