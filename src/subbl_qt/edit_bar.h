@@ -83,8 +83,9 @@ protected:
 
 private:
 	/// Move `moved` between the row it shares when wide and the row of its own when narrow.
+	/// `insert_at` is where the group goes in the shared row; -1 appends it.
 	void Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split,
-	            int stretch = 0);
+	            int stretch = 0, int insert_at = -1);
 
 private:
 	QCheckBox *comment_ = nullptr;
@@ -99,6 +100,7 @@ private:
 	QPushButton *colour_[4] = {nullptr, nullptr, nullptr, nullptr};
 	QPushButton *next_line_ = nullptr;
 	QCheckBox *show_original_ = nullptr;
+	QWidget *fields_ = nullptr;         ///< the layer and the margins, so the row's spare space stays right
 	QWidget *names_ = nullptr;          ///< the actor and the effect, together so they can move as one
 	QWidget *buttons_ = nullptr;        ///< Aegisub's middle_right_sizer, moved between the two rows
 	QHBoxLayout *top_row_ = nullptr;

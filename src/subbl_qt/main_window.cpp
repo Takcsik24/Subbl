@@ -443,7 +443,7 @@ void MainWindow::BuildCentral() {
 	// like Aegisub, the zoomed screen may squeeze the edit box away. (A minimum of 0 would mean "use the size hint".)
 	edit_panel->setMinimumSize(1, 1);
 	auto *edit_layout = new QVBoxLayout(edit_panel);
-	edit_layout->setContentsMargins(4, 0, 0, 0);
+	edit_layout->setContentsMargins(4, 0, 4, 0);   // the same gap on both sides: the right one is the window edge
 	auto *controls = new QHBoxLayout;
 	auto *page_label = new QLabel(T("Page"));
 	page_label->setBuddy(page_spin_);

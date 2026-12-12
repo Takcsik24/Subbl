@@ -133,18 +133,24 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	rows->addLayout(names_row_);
 	names_row_->addWidget(names_);
 
-	// Aegisub's middle-left row, without the times: the layer and the margins.
+	// Aegisub's middle-left row, without the times: the layer and the margins. They sit in a widget of
+	// their own so that the space the row has over is left at its end, as in Aegisub, instead of being
+	// shared out between the boxes.
 	fields_row_ = new QHBoxLayout;
 	fields_row_->setContentsMargins(0, 0, 0, 0);
 	rows->addLayout(fields_row_);
+	fields_ = new QWidget;
+	auto *fields = new QHBoxLayout(fields_);
+	fields->setContentsMargins(0, 0, 0, 0);
+	fields_row_->addWidget(fields_);
 
 	layer_ = new QSpinBox;
 	layer_->setObjectName("layerSpin");
 	layer_->setRange(0, 999);   // as Aegisub's spin control
 	layer_->setToolTip(T("Layer number"));
 	layer_->setMaximumWidth(Digits(layer_, 4));
-	fields_row_->addWidget(layer_);
-	fields_row_->addSpacing(5);
+	fields->addWidget(layer_);
+	fields->addSpacing(5);
 
 	static const char *const kMarginNames[3] = {"marginLeft", "marginRight", "marginVert"};
 	static const char *const kMarginTips[3] = {"Left Margin (0 = default from style)",
@@ -157,9 +163,10 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 		margin_[i]->setAlignment(Qt::AlignCenter);
 		margin_[i]->setToolTip(T(kMarginTips[i]));
 		margin_[i]->setMaximumWidth(Digits(margin_[i], 5));
-		fields_row_->addWidget(margin_[i]);
+		fields->addWidget(margin_[i]);
 	}
 	fields_row_->addSpacing(5);
+	fields_row_->addStretch(1);   // what the row has over stays here, between the buttons and the box
 
 	// Aegisub's middle-right row: the tag buttons, the tick, and Show Original.
 	buttons_ = new QWidget;
@@ -357,12 +364,13 @@ void EditBar::ShowOriginalRow(bool shown) {
 }
 
 void EditBar::Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split,
-                     int stretch) {
+                     int stretch, int insert_at) {
 	// Aegisub's OnSize: a group shares the row above while both fit, and drops to its own when it does not
 	const int wanted = moved->sizeHint().width();
 	if (split && width() > needed + wanted + 6) {
 		own->removeWidget(moved);
-		shared->addWidget(moved, stretch);
+		if (insert_at < 0) shared->addWidget(moved, stretch);
+		else shared->insertWidget(insert_at, moved, stretch);
 		split = false;
 	}
 	else if (!split && width() < needed + wanted + 6) {
@@ -379,9 +387,8 @@ void EditBar::resizeEvent(QResizeEvent *event) {
 	       comment_->sizeHint().width() + style_->minimumWidth() + style_edit_->sizeHint().width()
 	           + top_row_->spacing() * 3,
 	       names_split_, 5);
-	const int fields = layer_->sizeHint().width() + 10 + margin_[0]->sizeHint().width() * 3
-	                 + fields_row_->spacing() * 4;
-	Reflow(buttons_, fields_row_, button_row_, fields, button_bar_split_);
+	const int fields = fields_->sizeHint().width() + 10;
+	Reflow(buttons_, fields_row_, button_row_, fields, button_bar_split_, 0, 1);   // right after the boxes
 	// Aegisub has Show Original at the end of that row; it only drops to its own line when space runs out
 	Reflow(show_original_, fields_row_, show_row_, fields + buttons_->sizeHint().width(), show_split_);
 }
