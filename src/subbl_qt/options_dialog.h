@@ -93,6 +93,9 @@ public:
 	QString ColourTheme() const;
 	void SetColourTheme(QString const &theme);
 	QComboBox *colourThemeBox() const { return colour_theme_; }
+	QPushButton *themeCreditButton() const { return theme_credit_; }
+	/// Where the colour themes come from (themes/README.md credits it too).
+	static constexpr const char *kThemesUrl = "https://github.com/sgt0/aegisub-themes";
 	/// The colours of the Colors page, by Aegisub's names ("Subtitle/Syntax/Tags" and the like).
 	void SetColour(QString const &name, QColor const &colour);
 	QColor Colour(QString const &name) const;
@@ -216,6 +219,7 @@ private:
 	QPushButton *backup_browse_ = nullptr;
 	QComboBox *theme_ = nullptr;
 	QComboBox *colour_theme_ = nullptr;
+	QPushButton *theme_credit_ = nullptr;
 	QWidget *colours_page_ = nullptr;   ///< the tallest page, which decides how big the window opens
 	QHash<QString, QPushButton *> colour_buttons_;
 	QHash<QString, QColor> colour_values_;

@@ -51,6 +51,7 @@
 #include <QGroupBox>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QSplitter>
 #include <QIcon>
@@ -271,6 +272,21 @@ private Q_SLOTS:
 		        "Dialogue: 3,0:00:00.00,0:00:01.00,Shout,Alice,10,20,30,blur,Hello\n"
 		        "Comment: 0,0:00:01.00,0:00:02.00,Default,Bob,0,0,0,,World\n");
 		return path;
+	}
+
+	void coloursPageCreditsTheThemes() {
+		subbl_qt::OptionsDialog d(240, false);
+		auto *thanks = d.findChild<QLabel *>("themeCredit");
+		QVERIFY(thanks != nullptr);
+		QCOMPARE(thanks->text(), subbl_qt::T("Aegisub themes by sgt0, thanks to him!"));
+		QVERIFY(d.themeCreditButton() != nullptr);
+		QCOMPARE(d.themeCreditButton()->toolTip(),
+		         QString(subbl_qt::OptionsDialog::kThemesUrl));
+		// the page keeps the dialog's own background, not a scroll area's lighter one
+		auto *scroll = d.findChild<QScrollArea *>();
+		QVERIFY(scroll != nullptr);
+		QCOMPARE(scroll->viewport()->backgroundRole(), QPalette::Window);
+		QCOMPARE(scroll->frameShape(), QFrame::NoFrame);
 	}
 
 	void editBarShowsTheLinesFields() {

@@ -11,6 +11,8 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QComboBox>
+#include <QUrl>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFontDialog>
@@ -324,6 +326,22 @@ QWidget *OptionsDialog::BuildColoursPage() {
 	// visual tools draw nothing yet (requirements section 13).
 	auto *page = new QWidget;
 	auto *layout = new QVBoxLayout(page);
+	// The themes beside "Factory" are sgt0's, shipped as data files under their own GPL-3 licence, so
+	// the page says where they come from and links to him.
+	auto *credit = new QHBoxLayout;
+	auto *thanks = new QLabel(T("Aegisub themes by sgt0, thanks to him!"));
+	thanks->setObjectName("themeCredit");
+	credit->addWidget(thanks);
+	theme_credit_ = new QPushButton(T("Visit the creator's site"));
+	theme_credit_->setObjectName("themeCreditLink");
+	theme_credit_->setAutoDefault(false);
+	theme_credit_->setToolTip(QLatin1String(kThemesUrl));
+	connect(theme_credit_, &QPushButton::clicked, this,
+	        [] { QDesktopServices::openUrl(QUrl(QLatin1String(kThemesUrl))); });
+	credit->addWidget(theme_credit_);
+	credit->addStretch(1);
+	layout->addLayout(credit);
+
 	// Subbl's own: the whole set at once. "Factory" is Aegisub's; the others are theme files beside the
 	// program (themes/README.md says where they come from).
 	auto *theme_row = new QFormLayout;
@@ -406,6 +424,12 @@ QWidget *OptionsDialog::BuildColoursPage() {
 	auto *scroll = new QScrollArea;
 	scroll->setWidgetResizable(true);
 	scroll->setWidget(page);
+	// a scroll area paints its viewport in the lighter Base colour, which left this page paler than the
+	// others; it takes the dialog's own background instead
+	scroll->setFrameShape(QFrame::NoFrame);
+	scroll->setBackgroundRole(QPalette::Window);
+	scroll->viewport()->setBackgroundRole(QPalette::Window);
+	page->setBackgroundRole(QPalette::Window);
 	return scroll;
 }
 
