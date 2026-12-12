@@ -36,7 +36,11 @@ portable copy in `subbl-win\` - the same layout as the downloadable zip, `config
 | `-QtDir <path>` | the Qt folder to use, when it is not under `C:\Qt` |
 
 The first run prints a lot while it builds zlib, freetype, harfbuzz, fribidi and libass; that is the
-quarter of an hour you only pay once. If the configure step fails on a missing tool, it is almost
-always meson, ninja or the Qt `bin` folder.
+quarter of an hour you only pay once.
+
+If it stops saying meson or ninja is not found, they are not installed, or pip put them in a folder
+Windows does not look in. `pip install meson ninja` installs them; the script then looks for them where
+pip puts them, so a plain `pip install` is enough even when `meson` by itself does nothing in a terminal.
+After a configure that failed, add `-Clean` to the next run so it starts a fresh build folder.
 
 The build folder and `subbl-win\` are ignored by git, so nothing from a local build lands in a commit.

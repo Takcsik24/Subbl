@@ -62,15 +62,45 @@ if (-not $QtDir -or -not (Test-Path $QtDir)) {
     throw "Qt for MSVC 2022 64-bit not found. Pass -QtDir, for example -QtDir C:\Qt\6.8.3\msvc2022_64"
 }
 $env:PATH = "$QtDir\bin;$env:PATH"
+
+# ---- meson and ninja ---------------------------------------------------------------------------
+# pip puts them in a Scripts folder that Windows does not always have on the PATH, so they are looked
+# for where pip would have put them, and meson is run as a Python module when its launcher is missing.
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
+if ($python) {
+    $folders = & $python.Source -c "import os, site, sysconfig; print(sysconfig.get_path('scripts')); print(os.path.join(site.getuserbase(), 'Scripts'))" 2>$null
+    foreach ($folder in $folders) {
+        if ($folder -and (Test-Path $folder) -and ($env:PATH -notlike "*$folder*")) { $env:PATH = "$folder;$env:PATH" }
+    }
+}
+
+$mesonExe = $null
+$mesonArgs = @()
+if (Get-Command meson -ErrorAction SilentlyContinue) {
+    $mesonExe = 'meson'
+}
+elseif ($python) {
+    & $python.Source -c "import mesonbuild" 2>$null
+    if ($LASTEXITCODE -eq 0) { $mesonExe = $python.Source; $mesonArgs = @('-m', 'mesonbuild.mesonmain') }
+}
+if (-not $mesonExe) {
+    throw "meson not found. Install it with:  pip install meson ninja   (or: py -m pip install meson ninja)"
+}
+if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+    throw "ninja not found. Install it with:  pip install ninja   (or: py -m pip install ninja)"
+}
+
 Write-Host "Visual Studio: $vs"
 Write-Host "Qt:            $QtDir"
+Write-Host "meson:         $mesonExe $mesonArgs"
 
 # ---- Configure and build ---------------------------------------------------------------------
 if ($Clean -and (Test-Path build)) { Remove-Item -Recurse -Force build }
 if (-not (Test-Path build\build.ninja)) {
     Write-Host "`nConfiguring (the first time takes a while: the dependencies are built too)..." -ForegroundColor Cyan
     # the options the CI job uses, so a local copy and a downloaded one are the same program
-    meson setup build -Db_pch=false -Dbuildtype=release -Dsubbl_qt=enabled -Ddefault_library=static `
+    & $mesonExe @mesonArgs setup build -Db_pch=false -Dbuildtype=release -Dsubbl_qt=enabled -Ddefault_library=static `
         --force-fallback-for=zlib,harfbuzz,freetype2,fribidi -Dfallback_nasm=true `
         -Dfreetype2:harfbuzz=disabled -Dharfbuzz:freetype=disabled -Dharfbuzz:cairo=disabled `
         -Dharfbuzz:glib=disabled -Dharfbuzz:gobject=disabled -Dharfbuzz:tests=disabled `
@@ -81,7 +111,7 @@ if (-not (Test-Path build\build.ninja)) {
 $targets = @('subbl')
 if ($Tests) { $targets += 'subbl-qt-test' }
 Write-Host "`nBuilding $($targets -join ', ')..." -ForegroundColor Cyan
-meson compile -C build @targets
+& $mesonExe @mesonArgs compile -C build @targets
 if ($LASTEXITCODE -ne 0) { throw "the build failed" }
 
 if ($Tests) {
