@@ -587,6 +587,7 @@ endif
 subbl_core_src = files(
     'src/subbl/ass_io.cpp',
     'src/subbl/bubble.cpp',
+    'src/subbl/bubble_lines.cpp',
     'src/subbl/document.cpp',
     'src/font_file_lister.cpp',
     'src/subbl/attachments.cpp',

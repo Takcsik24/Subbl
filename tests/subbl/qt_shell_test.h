@@ -14,6 +14,7 @@
 #endif
 #include "../../src/subbl_qt/document_model.h"
 #include "../../src/subbl/bubble.h"
+#include "../../src/subbl/bubble_lines.h"
 #include "../../src/subbl/shapes.h"
 #include "../../src/subbl_qt/edit_bar.h"
 #include "../../src/subbl_qt/edit_box.h"

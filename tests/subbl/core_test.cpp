@@ -1,5 +1,6 @@
 // Subbl core tests: bubble numbering, page layout, TXT export. No wx, no gtest.
 #include "subbl/bubble.h"
+#include "subbl/bubble_lines.h"
 #include "subbl/ass_io.h"
 #include "subbl/document.h"
 #include "subbl/export.h"

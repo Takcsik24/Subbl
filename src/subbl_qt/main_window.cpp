@@ -36,6 +36,7 @@
 #include "subbl/document.h"
 #include "subbl/export.h"
 #include "subbl/bubble.h"
+#include "subbl/bubble_lines.h"
 #include "subbl/line_ops.h"
 #include "subbl/shapes.h"
 #include "subbl/styles.h"
