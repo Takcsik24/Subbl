@@ -1198,6 +1198,14 @@ private Q_SLOTS:
 		for (int c = 0; c < DocumentModel::ColumnCount; ++c)
 			if (!w.grid()->isColumnHidden(c)) shown << w.grid()->model()->headerData(c, Qt::Horizontal).toString();
 		QCOMPARE(shown, (QStringList{"#", "Style", "Text"}));
+		// the headings sit over their text, not in the middle of the column
+		using subbl_qt::DocumentModel;
+		auto heading = [&](int column) {
+			return w.grid()->model()->headerData(column, Qt::Horizontal, Qt::TextAlignmentRole).toInt();
+		};
+		QCOMPARE(heading(DocumentModel::Text) & Qt::AlignHorizontal_Mask, int(Qt::AlignLeft));
+		QCOMPARE(heading(DocumentModel::Style) & Qt::AlignHorizontal_Mask, int(Qt::AlignLeft));
+		QCOMPARE(heading(DocumentModel::Number) & Qt::AlignHorizontal_Mask, int(Qt::AlignHCenter));
 	}
 
 	void colourThemesLoadFromFiles() {

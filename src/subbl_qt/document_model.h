@@ -12,6 +12,8 @@ class DocumentModel : public QAbstractTableModel {
 public:
 	enum Column { Number = 0, Layer = 1, Style = 2, Actor = 3, Effect = 4,
 	              MarginLeft = 5, MarginRight = 6, MarginVert = 7, Text = 8, ColumnCount = 9 };
+	/// Where a column's text sits, for the cells and for the heading over them.
+	static int Alignment(int column);
 	/// The columns the header menu can turn off.
 	static bool CanHide(int column) { return column != Number && column != Text; }
 	/// The columns that go away by themselves when no line fills them, as Aegisub's zero-width ones do.

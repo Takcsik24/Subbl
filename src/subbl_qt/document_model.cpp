@@ -23,12 +23,7 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	AssDialogue *line = doc_.Line(index.row());
 	if (!line) return {};
 	if (role == CommentRole) return line->Comment;
-	if (role == Qt::TextAlignmentRole) {
-		// Aegisub centres the number, the layer and the margins (GridColumn::Centered)
-		const bool centred = index.column() != Style && index.column() != Actor &&
-		                     index.column() != Effect && index.column() != Text;
-		return int((centred ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter);
-	}
+	if (role == Qt::TextAlignmentRole) return Alignment(index.column());
 	// The grid paints a commented line on its own background, as Aegisub does, so the text stays plain.
 	if (role != Qt::DisplayRole && role != Qt::EditRole) return {};
 	switch (index.column()) {
@@ -77,8 +72,19 @@ void DocumentModel::SetHideChar(QString const &symbol) {
 	if (tag_mode_ == 1 && rowCount()) Q_EMIT dataChanged(index(0, Text), index(rowCount() - 1, Text));
 }
 
+int DocumentModel::Alignment(int column) {
+	// Aegisub centres the number, the layer and the margins, and leaves the rest against the left
+	// (GridColumn::Centered).
+	const bool centred = column != Style && column != Actor && column != Effect && column != Text;
+	return int((centred ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter);
+}
+
 QVariant DocumentModel::headerData(int section, Qt::Orientation orientation, int role) const {
-	if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
+	if (orientation != Qt::Horizontal) return {};
+	// The heading sits over the text it names, not in the middle of the column: Qt centres a header by
+	// itself, which leaves "Text" adrift in a column as wide as the rest of the grid.
+	if (role == Qt::TextAlignmentRole) return Alignment(section);
+	if (role != Qt::DisplayRole) return {};
 	switch (section) {   // Aegisub's own headers (grid_column.cpp)
 	case Number: return QStringLiteral("#");
 	case Layer: return T("Layer");
