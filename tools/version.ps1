@@ -60,6 +60,18 @@ if ($gitVersionString -eq $version['BUILD_GIT_VERSION_STRING']) {
   exit 0
 }
 
+# The same defaults version.sh writes: a tree with no version tag (a fork before its first release)
+# still needs these, or res.rc fails to compile with "undefined keyword or key name".
+if (-not ($version['RESOURCE_BASE_VERSION'] -is [object[]])) {
+  $version['RESOURCE_BASE_VERSION'] = @(0, 0, 0)   # read back from the header it is a string, so retype it
+}
+if ($null -eq $version['INSTALLER_VERSION']) {
+  $version['INSTALLER_VERSION'] = '0.0.0'
+}
+if ($null -eq $version['TAGGED_RELEASE']) {
+  $version['TAGGED_RELEASE'] = $false
+}
+
 if ($exactGitTag -match $semVerMatch) {
   $version['TAGGED_RELEASE'] = $true
   $version['RESOURCE_BASE_VERSION'] = $Matches[1..3]
