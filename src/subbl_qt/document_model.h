@@ -12,8 +12,11 @@ class DocumentModel : public QAbstractTableModel {
 public:
 	enum Column { Number = 0, Layer = 1, Style = 2, Actor = 3, Effect = 4,
 	              MarginLeft = 5, MarginRight = 6, MarginVert = 7, Text = 8, ColumnCount = 9 };
-	/// The columns that may be hidden, as in Aegisub, where only a column with something in it is shown.
+	/// The columns the header menu can turn off.
 	static bool CanHide(int column) { return column != Number && column != Text; }
+	/// The columns that go away by themselves when no line fills them, as Aegisub's zero-width ones do.
+	/// The style is not one of them: every line has one, so it belongs beside the number and the text.
+	static bool HidesWhenEmpty(int column) { return CanHide(column) && column != Style; }
 	/// True for a commented-out line, so the grid can paint it Aegisub's way.
 	enum Role { CommentRole = Qt::UserRole + 1 };
 

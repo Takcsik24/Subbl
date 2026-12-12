@@ -1189,14 +1189,15 @@ private Q_SLOTS:
 		delete menu;
 	}
 
-	void emptyScriptKeepsItsColumns() {
-		// with no lines at all every column is empty, which is no reason to hide them
+	void emptyScriptShowsNumberStyleAndText() {
+		// an empty script shows what it always had: the number, the style and the text
 		MainWindow w;
 		using subbl_qt::DocumentModel;
 		QCOMPARE(w.document().LineCount(), 0);
-		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Style));
-		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Actor));
-		QVERIFY(!w.grid()->isColumnHidden(DocumentModel::Text));
+		QStringList shown;
+		for (int c = 0; c < DocumentModel::ColumnCount; ++c)
+			if (!w.grid()->isColumnHidden(c)) shown << w.grid()->model()->headerData(c, Qt::Horizontal).toString();
+		QCOMPARE(shown, (QStringList{"#", "Style", "Text"}));
 	}
 
 	void colourThemesLoadFromFiles() {
