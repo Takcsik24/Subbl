@@ -80,10 +80,11 @@ The controls around the box are Aegisub's (`subs_edit_box.cpp`), minus the three
 owner's list — the Start, End and Duration boxes, the Time/Frame choice and the character counter, all
 of which need timings Subbl has not got:
 
-- Comment, Style (with its Edit button, which opens the Styles Manager's editor on the line's style,
-  modally as Aegisub's `DialogStyleEditor::ShowModal` does, so a second one cannot be opened beside it,
-  and applying through the same `subbl::ApplyStyle` the manager uses, which rewrites the style's own
-  script line so the pages re-render), Actor and Effect.
+- Comment, Style (with its Edit button, which opens the Styles Manager's editor on the line's style and
+  applies through the same `subbl::ApplyStyle` the manager uses, so the style's own script line is
+  rewritten and the pages re-render), Actor and Effect. Aegisub opens that editor modally
+  (`DialogStyleEditor::ShowModal`); Subbl's dialogs are modeless, so pressing Edit again raises the one
+  already open, as the spell checker and the Styles Manager do.
   Every one of them is set on all the selected lines at once, under Aegisub's own undo descriptions
   ("comment change", "style change", "actor change", "effect change").
 - Layer (0 to 999, as Aegisub's spin control) and the three margins (Aegisub clamps a typed margin to

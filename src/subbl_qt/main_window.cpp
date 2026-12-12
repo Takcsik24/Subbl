@@ -1514,32 +1514,40 @@ void MainWindow::EditLineStyle() {
 	if (!line) return;
 	AssStyle *style = const_cast<AssFile &>(doc_.Ass()).GetStyle(line->Style);
 	if (!style) return;
-	// Aegisub's edit box opens this one modally (DialogStyleEditor::ShowModal), unlike the Styles
-	// Manager's, so there is never a second editor on the same style. The edit goes through the same
-	// core call as the manager's, which rewrites the style's own script line so the pages re-render.
-	StyleEditorDialog editor(*style, QFontDatabase::families(), this);
-	std::string name = style->name;
-	editor.on_apply = [this, &name, &editor](AssStyle const &edited) {
+	// Aegisub opens this one modally (DialogStyleEditor::ShowModal); Subbl's dialogs are modeless and
+	// raise the one already open instead, as the spell checker and the Styles Manager do.
+	if (auto *open = dynamic_cast<StyleEditorDialog *>(line_style_editor_.data())) {
+		open->raise();
+		open->activateWindow();
+		return;
+	}
+	// the edit goes through the same core call as the Styles Manager's editor, which rewrites the
+	// style's own script line (ApplyStyle calls UpdateData) so the pages re-render
+	auto *editor = new StyleEditorDialog(*style, QFontDatabase::families(), this);
+	editor->setAttribute(Qt::WA_DeleteOnClose);
+	line_style_editor_ = editor;
+	auto name = std::make_shared<std::string>(style->name);
+	editor->on_apply = [this, name, editor](AssStyle const &edited) {
 		if (AssStyle *same = const_cast<AssFile &>(doc_.Ass()).GetStyle(edited.name))
-			if (QString::compare(QString::fromStdString(same->name), QString::fromStdString(name),
+			if (QString::compare(QString::fromStdString(same->name), QString::fromStdString(*name),
 			                     Qt::CaseInsensitive) != 0) {
-				QMessageBox::warning(&editor, T("Style name conflict"),
+				QMessageBox::warning(editor, T("Style name conflict"),
 				                     T("There is already a style with this name. Please choose another name."));
 				return false;
 			}
 		bool rename_usage = false;
-		if (name != edited.name && subbl::StyleIsUsed(doc_, name)) {
-			const int answer = QMessageBox::question(&editor, T("Update script?"),
+		if (*name != edited.name && subbl::StyleIsUsed(doc_, *name)) {
+			const int answer = QMessageBox::question(editor, T("Update script?"),
 				T("Do you want to change all instances of this style in the script to this new name?"),
 				QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
 			if (answer == QMessageBox::Cancel) return false;
 			rename_usage = answer == QMessageBox::Yes;
 		}
-		if (subbl::ApplyStyle(doc_, name, edited, rename_usage) != subbl::StyleApply::Ok) return false;
-		name = edited.name;   // a further Apply edits the same style again
+		if (subbl::ApplyStyle(doc_, *name, edited, rename_usage) != subbl::StyleApply::Ok) return false;
+		*name = edited.name;   // a further Apply edits the same style again
 		return true;
 	};
-	editor.exec();
+	editor->show();
 }
 
 void MainWindow::LoadEditBox() {

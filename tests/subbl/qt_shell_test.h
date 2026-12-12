@@ -309,32 +309,32 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAssFields(dir)));
 		auto *bar = w.editBar();
 		QCOMPARE(bar->styleBox()->currentText(), QString("Shout"));
-
-		// Aegisub opens this editor modally, so the click only returns once it is closed
-		auto open_editors = [&] {
-			int n = 0;
+		auto editors = [&] {
+			QList<subbl_qt::StyleEditorDialog *> open;
 			for (auto *child : w.findChildren<QDialog *>())
-				if (dynamic_cast<subbl_qt::StyleEditorDialog *>(child)) ++n;
-			return n;
+				if (auto *editor = dynamic_cast<subbl_qt::StyleEditorDialog *>(child)) open << editor;
+			return open;
 		};
-		int editors = 0;
-		QTimer::singleShot(0, [&] {
-			auto *editor = dynamic_cast<subbl_qt::StyleEditorDialog *>(QApplication::activeModalWidget());
-			if (!editor) return;
-			editors = open_editors();
-			QCOMPARE(editor->nameEdit()->text(), QString("Shout"));   // the style of the line being edited
-			editor->fontSize()->setValue(99);
-			editor->applyButton()->click();
-			editor->okButton()->click();
-		});
-		bar->styleEditButton()->click();
 
-		QCOMPARE(editors, 1);   // modal, so a second click cannot put another one beside it
-		QCOMPARE(open_editors(), 0);
+		bar->styleEditButton()->click();
+		bar->styleEditButton()->click();   // the second press raises the open one, it does not add another
+		QCOMPARE(editors().size(), 1);
+		auto *editor = editors().value(0);
+		QVERIFY(!editor->isModal());
+		QCOMPARE(editor->nameEdit()->text(), QString("Shout"));   // the style of the line being edited
+
+		editor->fontSize()->setValue(99);
+		editor->applyButton()->click();
 		// the style's own line in the script carries the new size, so the pages render with it
 		const QString script = QString::fromStdString(w.document().ScriptText());
 		QVERIFY2(script.contains("Style: Shout,Arial,99,"), qPrintable(script));
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("style change"));
+
+		editor->okButton()->click();
+		QVERIFY(!editor->isVisible());
+		bar->styleEditButton()->click();   // closed, so the button opens a fresh one
+		QCOMPARE(editors().size(), 1);
+		editors().value(0)->okButton()->click();
 	}
 
 	void editBarAppliesToEverySelectedLine() {

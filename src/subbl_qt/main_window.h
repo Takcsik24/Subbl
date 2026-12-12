@@ -162,6 +162,7 @@ public:
 
 private:
 	QPointer<QDialog> styles_manager_;
+	QPointer<QDialog> line_style_editor_;   ///< the editor the edit box's Edit button opens
 	QPointer<QDialog> log_window_;
 	QPointer<QDialog> styling_assistant_;
 	QPointer<QDialog> translation_assistant_;
