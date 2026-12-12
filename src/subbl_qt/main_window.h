@@ -36,6 +36,7 @@ class QTimer;
 namespace subbl_qt {
 
 class DocumentModel;
+class EditBar;
 class EditBox;
 class GridDelegate;
 class StyleManagerDialog;
@@ -79,6 +80,10 @@ public:
 	/// Aegisub option "Tool/Visual/Autohide": the visual tools only show while the mouse is over the screen.
 	void SetVisualToolsAutohide(bool on);
 	bool VisualToolsAutohide() const { return visual_autohide_; }
+	/// The controls above the edit box, for the tests.
+	EditBar *editBar() const { return edit_bar_; }
+	/// The box that shows the line as it was, while Show Original is ticked.
+	QPlainTextEdit *originalBox() const { return original_box_; }
 	/// The delegate that paints the grid, for the tests.
 	GridDelegate *gridDelegate() const { return grid_delegate_; }
 	/// Right-click menu of the lines in the grid (the caller owns it).
@@ -195,6 +200,24 @@ private:
 	int ApplyPaneSizePx(double w, double h, bool squeeze);
 	void KeepAspectRatio(bool from_width);
 	void ShowTagMode();   ///< tick the entry of the current tag mode
+	/// Change every selected line and commit it under one description, as Aegisub's edit box does.
+	void ApplyToSelection(std::function<void(AssDialogue *)> const &change, std::string const &description);
+	/// Change the active line alone and commit it (Aegisub's edit/revert, edit/clear and the like).
+	void ApplyToActiveLine(std::function<void(AssDialogue *)> const &change, std::string const &description);
+	/// Open the Styles Manager's editor on the style of the line being edited.
+	void EditLineStyle();
+	/// Aegisub grid/line/next/create: go to the next line, creating one after the last.
+	void NextLineCreate();
+	/// The text cursor in the edit box, as byte offsets into the line's text (what the tag code counts in).
+	std::pair<int, int> EditBoxSelection() const;
+	/// Put the cursor back where a tag edit left it (Aegisub shifts the selection by the same amount).
+	void SetEditBoxSelection(int start, int end);
+	/// The colour buttons (Aegisub show_color_picker): pick a colour and set \c, \2c, \3c or \4c.
+	void PickTagColour(int which);
+	/// The font button (Aegisub edit/font): set \fn, \fs, \b, \i and \u from a font dialog.
+	void PickTagFont();
+	/// Show Original: the box over the edit box and the buttons under it (Aegisub DoOnSplit).
+	void SetShowOriginal(bool on);
 	void ApplyInterfaceStyle();          ///< the grid and edit box fonts, and the grid's focus on click
 	void ApplyGridColours();             ///< the grid in Aegisub's colours
 	void ApplyGridColumns();             ///< widths from the content, empty columns away, as Aegisub does
@@ -260,6 +283,11 @@ private:
 	bool fit_active_ = true;       ///< false after a manual Ctrl+wheel zoom, until Reset Screen Pan
 	bool fitting_ = false;
 	GridDelegate *grid_delegate_ = nullptr;
+	EditBar *edit_bar_ = nullptr;
+	QPlainTextEdit *original_box_ = nullptr;
+	// Aegisub's InitialLineState: the text the active line had when it was picked
+	std::string initial_text_;
+	int initial_line_id_ = 0;
 	bool visual_autohide_ = false;   ///< Aegisub "Tool/Visual/Autohide"
 	bool screen_hovered_ = false;
 	int snapshot_count_ = 1;         ///< Aegisub counts the snapshots of one run from 1

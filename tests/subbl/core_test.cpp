@@ -13,6 +13,7 @@
 #include "subbl/charset.h"
 #include "subbl/font_collect.h"
 #include "subbl/styles.h"
+#include "subbl/tag_edit.h"
 #include "subbl/txt_export.h"
 #include "subbl/zip.h"
 
@@ -1108,6 +1109,42 @@ static void TestFontCollect() {
 	(void)result;
 }
 
+static void TestTagEdit() {
+	using namespace subbl;
+	// Aegisub normalize_pos: a position in the text with tags, as a position in the plain text
+	CHECK_EQ(NormalizePos("{\\b1}Hello", 5), 0);
+	CHECK_EQ(NormalizePos("{\\b1}Hello", 7), 2);
+	CHECK_EQ(NormalizePos("Hello", 3), 3);
+
+	std::string err;
+	Document d;
+	CHECK(d.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello world\n", err));
+	d.SetSelection({0}, 0);
+
+	// bold comes from the style (off here), so the first toggle sets it on at the cursor
+	int shift = ToggleOverrideTag(d, &AssStyle::bold, "\\b", "toggle bold", 0, 0);
+	CHECK_EQ(shift, 5);
+	CHECK_EQ(d.Line(0)->Text.get(), std::string("{\\b1}Hello world"));
+	CHECK_EQ(d.UndoDescription(), std::string("toggle bold"));
+
+	// the second toggle reads the tag it just wrote and turns it off, in the same block
+	CHECK_EQ(ToggleOverrideTag(d, &AssStyle::bold, "\\b", "toggle bold", 5, 5), 0);
+	CHECK_EQ(d.Line(0)->Text.get(), std::string("{\\b0}Hello world"));
+
+	// a tag over a selection closes it again at the far end
+	d.Undo();
+	d.Undo();
+	CHECK_EQ(d.Line(0)->Text.get(), std::string("Hello world"));
+	ToggleOverrideTag(d, &AssStyle::italic, "\\i", "toggle italic", 0, 5);
+	CHECK_EQ(d.Line(0)->Text.get(), std::string("{\\i1}Hello{\\i0} world"));
+
+	// ParsedLine reads back what the tags say at a block
+	ParsedLine parsed(d.Line(0));
+	CHECK_EQ(parsed.GetBool(parsed.BlockAtPos(1), false, "\\i"), true);
+	CHECK_EQ(parsed.GetInt(parsed.BlockAtPos(1), 40, "\\fs"), 40);   // not set, so the style's size stands
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -1118,6 +1155,7 @@ int main() {
 	TestExport();
 	TestLineOps();
 	TestStyles();
+	TestTagEdit();
 	TestAttachments();
 	TestCharset();
 	TestFontCollect();

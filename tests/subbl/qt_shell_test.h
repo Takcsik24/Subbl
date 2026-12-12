@@ -13,6 +13,7 @@
 #include "../../src/subbl_qt/spellcheck_service.h"
 #endif
 #include "../../src/subbl_qt/document_model.h"
+#include "../../src/subbl_qt/edit_bar.h"
 #include "../../src/subbl_qt/edit_box.h"
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
@@ -50,6 +51,7 @@
 #include <QGroupBox>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QShortcut>
 #include <QSplitter>
 #include <QIcon>
 #include <QLineEdit>
@@ -252,6 +254,168 @@ private Q_SLOTS:
 		QVERIFY(!w.document().IsModified());
 		// The first line is selected and shown in the edit box.
 		QCOMPARE(w.editBox()->toPlainText(), QString("Hello"));
+	}
+
+	/// A script whose first line carries every field the edit bar shows, with a second to select with it.
+	static QString WriteAssFields(QTemporaryDir &dir) {
+		QString path = dir.filePath("fields.ass");
+		QFile f(path);
+		f.open(QIODevice::WriteOnly);
+		f.write("[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
+		        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+		        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+		        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+		        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n"
+		        "Style: Shout,Arial,60,&H000000FF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+		        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+		        "Dialogue: 3,0:00:00.00,0:00:01.00,Shout,Alice,10,20,30,blur,Hello\n"
+		        "Comment: 0,0:00:01.00,0:00:02.00,Default,Bob,0,0,0,,World\n");
+		return path;
+	}
+
+	void editBarShowsTheLinesFields() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssFields(dir)));
+		auto *bar = w.editBar();
+		QCOMPARE(bar->styleBox()->currentText(), QString("Shout"));
+		QCOMPARE(bar->actorBox()->currentText(), QString("Alice"));
+		QCOMPARE(bar->effectBox()->currentText(), QString("blur"));
+		QCOMPARE(bar->layerSpin()->value(), 3);
+		QCOMPARE(bar->marginSpin(0)->value(), 10);
+		QCOMPARE(bar->marginSpin(1)->value(), 20);
+		QCOMPARE(bar->marginSpin(2)->value(), 30);
+		QVERIFY(!bar->commentBox()->isChecked());
+		// the script's styles are what the box offers, and the actors and effects already used
+		QStringList styles;
+		for (int i = 0; i < bar->styleBox()->count(); ++i) styles << bar->styleBox()->itemText(i);
+		QCOMPARE(styles, (QStringList{"Default", "Shout"}));
+		QStringList actors;
+		for (int i = 0; i < bar->actorBox()->count(); ++i) actors << bar->actorBox()->itemText(i);
+		QCOMPARE(actors, (QStringList{"Alice", "Bob"}));
+		// the second line is a comment, and the box follows
+		w.document().SetSelection({1}, 1);
+		QVERIFY(bar->commentBox()->isChecked());
+		QCOMPARE(bar->styleBox()->currentText(), QString("Default"));
+		QCOMPARE(bar->layerSpin()->value(), 0);
+		// left out on the owner's list: the times, the Time/Frame choice and the character counter
+		QVERIFY(bar->findChildren<QRadioButton *>().isEmpty());
+		QCOMPARE(bar->findChildren<QSpinBox *>().size(), qsizetype(4));   // the layer and the three margins
+	}
+
+	void editBarAppliesToEverySelectedLine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssFields(dir)));
+		auto *bar = w.editBar();
+		w.document().SetSelection({0, 1}, 0);
+
+		bar->on_actor("Carol");
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Actor.get()), QString("Carol"));
+		QCOMPARE(QString::fromStdString(w.document().Line(1)->Actor.get()), QString("Carol"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("actor change"));
+
+		// the controls are wired to the same hooks: the spin box changes both lines too
+		bar->layerSpin()->setValue(5);
+		QCOMPARE(w.document().Line(0)->Layer, 5);
+		QCOMPARE(w.document().Line(1)->Layer, 5);
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("layer change"));
+
+		bar->on_margin(2, 40);
+		QCOMPARE(w.document().Line(0)->Margin[2], 40);
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("vertical margin change"));
+
+		bar->commentBox()->setChecked(true);
+		QVERIFY(w.document().Line(0)->Comment);
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("comment change"));
+
+		// Aegisub's tick button: on to the next line, and a new one after the last
+		w.document().SetSelection({1}, 1);
+		bar->nextLineButton()->click();
+		QCOMPARE(w.document().LineCount(), 3);
+		QCOMPARE(w.document().ActiveRow(), 2);
+	}
+
+	void editBarTogglesTagsAtTheCursor() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		auto *bar = w.editBar();
+		QTextCursor cursor = w.editBox()->textCursor();
+		cursor.setPosition(0);
+		w.editBox()->setTextCursor(cursor);
+
+		bar->styleButton(0)->click();   // bold
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("{\\b1}Hello"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("toggle bold"));
+		// the cursor followed the text that was pushed along, as Aegisub moves it
+		QCOMPARE(w.editBox()->textCursor().position(), 5);
+
+		bar->styleButton(0)->click();   // the tag is there now, so it goes the other way
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("{\\b0}Hello"));
+
+		bar->styleButton(1)->click();   // italics, into the same block
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("{\\b0\\i1}Hello"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("toggle italic"));
+
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("{\\b0}Hello"));
+
+		// the font button writes the tags Aegisub's edit/font does, from a font instead of a dialog
+		QCOMPARE(bar->fontButton()->toolTip(), subbl_qt::T("Select a font face and size"));
+		// Aegisub's only edit box hotkeys besides Enter: Alt+1 to Alt+4 for the colours
+		QStringList keys;
+		for (QShortcut *shortcut : w.editBox()->findChildren<QShortcut *>())
+			keys << shortcut->key().toString();
+		keys.sort();
+		QCOMPARE(keys, (QStringList{"Alt+1", "Alt+2", "Alt+3", "Alt+4"}));
+	}
+
+	void editBarShowOriginalKeepsTheLineAsItWas() {
+		QSettings settings;
+		const QVariant kept = settings.value("subtitle/show_original");
+		auto restore = qScopeGuard([&] {
+			if (kept.isValid()) settings.setValue("subtitle/show_original", kept);
+			else settings.remove("subtitle/show_original");
+		});
+
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		auto *bar = w.editBar();
+		QVERIFY(w.originalBox()->isHidden());
+		QVERIFY(bar->originalRow()->isHidden());
+
+		bar->showOriginalBox()->setChecked(true);
+		QVERIFY(!w.originalBox()->isHidden());
+		QVERIFY(!bar->originalRow()->isHidden());
+		QCOMPARE(w.originalBox()->toPlainText(), QString("Hello"));
+		QVERIFY(settings.value("subtitle/show_original").toBool());
+
+		// the box keeps the text the line had when it was picked, whatever is typed into the editor
+		w.editBox()->setPlainText("Changed");
+		QCOMPARE(w.originalBox()->toPlainText(), QString("Hello"));
+
+		bar->revertButton()->click();
+		QCOMPARE(w.editBox()->toPlainText(), QString("Hello"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("revert line"));
+
+		w.editBox()->setPlainText("{\\b1}Some text");
+		bar->clearTextButton()->click();
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("{\\b1}"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("clear line"));
+
+		bar->insertOriginalButton()->click();
+		QCOMPARE(QString::fromStdString(w.document().Line(0)->Text.get()), QString("Hello{\\b1}"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("insert original"));
+
+		bar->clearButton()->click();
+		QVERIFY(w.document().Line(0)->Text.get().empty());
+
+		bar->showOriginalBox()->setChecked(false);
+		QVERIFY(w.originalBox()->isHidden());
+		QVERIFY(bar->originalRow()->isHidden());
+		QVERIFY(!settings.value("subtitle/show_original").toBool());
 	}
 
 	void editBoxEditsDocumentAndUndoRestores() {

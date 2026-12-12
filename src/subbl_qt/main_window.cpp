@@ -2,7 +2,10 @@
 
 #include "ass_dialogue.h"
 #include "ass_file.h"
+#include "ass_style.h"
+#include "color_picker_dialog.h"
 #include "document_model.h"
+#include "edit_bar.h"
 #include "edit_box.h"
 #include "about_dialog.h"
 #include "attachments_dialog.h"
@@ -14,6 +17,7 @@
 #include "options_dialog.h"
 #include "paste_over_dialog.h"
 #include "properties_dialog.h"
+#include "style_editor_dialog.h"
 #include "style_manager_dialog.h"
 #include "styling_assistant_dialog.h"
 #include "translation_assistant_dialog.h"
@@ -32,6 +36,9 @@
 #include "subbl/document.h"
 #include "subbl/export.h"
 #include "subbl/line_ops.h"
+#include "subbl/tag_edit.h"
+
+#include <libaegisub/format.h>
 
 #include <QAction>
 #include <QClipboard>
@@ -50,6 +57,7 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QActionGroup>
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QResizeEvent>
 #include <QShowEvent>
@@ -58,8 +66,10 @@
 #include <QDir>
 #include <QLineEdit>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <algorithm>
+#include <memory>
 #include <utility>
 #include <QCollator>
 #include <QComboBox>
@@ -75,6 +85,7 @@
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QFontDatabase>
+#include <QFontDialog>
 #include <QFileInfo>
 #include <QItemSelectionModel>
 #include <QMessageBox>
@@ -444,7 +455,20 @@ void MainWindow::BuildCentral() {
 	controls->addWidget(spacing_spin_);
 	controls->addStretch(1);
 	edit_layout->addLayout(controls);
+
+	// Aegisub's edit box controls (subs_edit_box.cpp), above the text as they are there
+	edit_bar_ = new EditBar;
+	edit_layout->addWidget(edit_bar_);
+
+	// Aegisub's Show Original: the line as it was when it was picked, over the box being typed in
+	original_box_ = new QPlainTextEdit;
+	original_box_->setObjectName("originalBox");
+	original_box_->setReadOnly(true);
+	original_box_->hide();
+	edit_layout->addWidget(original_box_, 1);
 	edit_layout->addWidget(edit_box_, 1);
+	// Revert, Clear, Clear Text and Insert Original: under the box, and hidden with Show Original off
+	edit_layout->addWidget(edit_bar_->originalRow());
 
 	grid_ = new GridView;
 	grid_->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
@@ -565,6 +589,8 @@ void MainWindow::WireActions() {
 		SetVisualToolsAutohide(settings.value("tool/visual_autohide",
 		                                      OptionsDialog::kDefaultVisualToolsAutohide).toBool());
 		SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		// Aegisub keeps Show Original in its options and restores it at startup
+		SetShowOriginal(settings.value("subtitle/show_original", false).toBool());
 		ApplyInterfaceStyle();
 		doc_.SetUndoLevels(size_t(std::max(2, settings.value("limits/undo_levels",
 		                                                     OptionsDialog::kDefaultUndoLevels).toInt())));
@@ -678,17 +704,7 @@ void MainWindow::WireActions() {
 	RefreshRecentMenus();
 	connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] { UpdateUi(); });
 
-	edit_box_->on_commit = [this] {
-		// Aegisub grid/line/next/create: go to the next line, creating one after the last line.
-		int row = doc_.ActiveRow();
-		if (row < 0) return;
-		int next = row + 1;
-		if (next < doc_.LineCount()) doc_.SetSelection({next}, next);
-		else {
-			int n = doc_.InsertLine(next, std::nullopt);   // same style and page as the last line
-			doc_.SetSelection({n}, n);
-		}
-	};
+	edit_box_->on_commit = [this] { NextLineCreate(); };
 	connect(edit_box_, &QPlainTextEdit::textChanged, this, [this] {
 		if (syncing_) return;
 		int row = doc_.ActiveRow();
@@ -712,6 +728,82 @@ void MainWindow::WireActions() {
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
 	screen_->on_resized = [this] { FitWidest(); };
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
+	// The fields of the line, as Aegisub's edit box sets them: on every selected line at once.
+	edit_bar_->on_comment = [this](bool on) {
+		ApplyToSelection([on](AssDialogue *line) { line->Comment = on; }, "comment change");
+	};
+	edit_bar_->on_style = [this](QString const &style) {
+		const std::string value = style.toStdString();
+		ApplyToSelection([&value](AssDialogue *line) { line->Style = value; }, "style change");
+	};
+	edit_bar_->on_actor = [this](QString const &actor) {
+		const std::string value = actor.toStdString();
+		ApplyToSelection([&value](AssDialogue *line) { line->Actor = value; }, "actor change");
+	};
+	edit_bar_->on_effect = [this](QString const &effect) {
+		const std::string value = effect.toStdString();
+		ApplyToSelection([&value](AssDialogue *line) { line->Effect = value; }, "effect change");
+	};
+	edit_bar_->on_layer = [this](int layer) {
+		ApplyToSelection([layer](AssDialogue *line) { line->Layer = layer; }, "layer change");
+	};
+	edit_bar_->on_margin = [this](int which, int value) {
+		static const char *const kDescriptions[3] = {"left margin change", "right margin change",
+		                                             "vertical margin change"};
+		ApplyToSelection([which, value](AssDialogue *line) { line->Margin[which] = value; },
+		                 kDescriptions[which]);
+	};
+	edit_bar_->on_edit_style = [this] { EditLineStyle(); };
+	edit_bar_->on_next_line = [this] { NextLineCreate(); };
+	// The tag buttons, as Aegisub's edit/style/* commands set them at the cursor.
+	edit_bar_->on_toggle_style = [this](int which) {
+		static bool AssStyle::*const kFields[4] = {&AssStyle::bold, &AssStyle::italic, &AssStyle::underline,
+		                                           &AssStyle::strikeout};
+		static const char *const kTags[4] = {"\\b", "\\i", "\\u", "\\s"};
+		static const char *const kDescriptions[4] = {"toggle bold", "toggle italic", "toggle underline",
+		                                             "toggle strikeout"};
+		const auto selection = EditBoxSelection();
+		const int shift = subbl::ToggleOverrideTag(doc_, kFields[which], kTags[which], kDescriptions[which],
+		                                           selection.first, selection.second);
+		SetEditBoxSelection(selection.first + shift, selection.second + shift);
+	};
+	edit_bar_->on_colour = [this](int which) { PickTagColour(which); };
+	// Aegisub's only hotkeys in the edit box besides Enter: Alt+1 to Alt+4 for the four colours
+	for (int i = 0; i < 4; ++i) {
+		auto *shortcut = new QShortcut(QKeySequence(QKeyCombination(Qt::AltModifier,
+		                                                           Qt::Key(Qt::Key_1 + i))), edit_box_);
+		shortcut->setContext(Qt::WidgetShortcut);
+		connect(shortcut, &QShortcut::activated, this, [this, i] { PickTagColour(i); });
+	}
+	edit_bar_->on_font = [this] { PickTagFont(); };
+	edit_bar_->on_show_original = [this](bool on) { SetShowOriginal(on); };
+	// The row Show Original brings with it (Aegisub's bottom_sizer).
+	edit_bar_->on_revert = [this] {
+		const std::string text = initial_text_;
+		ApplyToActiveLine([&text](AssDialogue *line) { line->Text = text; }, "revert line");
+	};
+	edit_bar_->on_clear = [this] {
+		ApplyToActiveLine([](AssDialogue *line) { line->Text = ""; }, "clear line");
+	};
+	edit_bar_->on_clear_text = [this] {
+		ApplyToActiveLine([](AssDialogue *line) {
+			std::string kept;
+			for (auto const &block : line->ParseTags())
+				if (block->GetType() != AssBlockType::PLAIN) kept += block->GetText();
+			line->Text = kept;
+		}, "clear line");
+	};
+	edit_bar_->on_insert_original = [this] {
+		const auto selection = EditBoxSelection();
+		const std::string text = initial_text_;
+		ApplyToActiveLine([&](AssDialogue *line) {
+			std::string const &current = line->Text.get();
+			const size_t from = std::min<size_t>(size_t(selection.first), current.size());
+			const size_t to = std::min<size_t>(size_t(selection.second), current.size());
+			line->Text = current.substr(0, from) + text + current.substr(to);
+		}, "insert original");
+	};
+
 	screen_->on_hover = [this](bool over) {
 		screen_hovered_ = over;
 		ApplyVisualToolsVisibility();
@@ -1230,6 +1322,217 @@ void MainWindow::SyncSelectionFromDocument() {
 	syncing_ = guard;
 }
 
+void MainWindow::ApplyToSelection(std::function<void(AssDialogue *)> const &change,
+                                  std::string const &description) {
+	std::vector<int> rows = doc_.Selection();
+	if (rows.empty()) {
+		const int row = doc_.ActiveRow();
+		if (row < 0) return;
+		rows.push_back(row);
+	}
+	bool changed = false;
+	for (int row : rows) {
+		if (AssDialogue *line = doc_.Line(row)) {
+			change(line);
+			changed = true;
+		}
+	}
+	if (!changed) return;
+	doc_.Commit(description, subbl::DocumentChange::Kind::LineText, rows);
+}
+
+void MainWindow::ApplyToActiveLine(std::function<void(AssDialogue *)> const &change,
+                                   std::string const &description) {
+	const int row = doc_.ActiveRow();
+	AssDialogue *line = row >= 0 ? doc_.Line(row) : nullptr;
+	if (!line) return;
+	doc_.Edit();
+	change(line);
+	doc_.Commit(description, subbl::DocumentChange::Kind::LineText, {row});
+}
+
+void MainWindow::NextLineCreate() {
+	// Aegisub grid/line/next/create: go to the next line, creating one after the last line.
+	const int row = doc_.ActiveRow();
+	if (row < 0) return;
+	const int next = row + 1;
+	if (next < doc_.LineCount()) doc_.SetSelection({next}, next);
+	else {
+		const int created = doc_.InsertLine(next, std::nullopt);   // same style and page as the last line
+		doc_.SetSelection({created}, created);
+	}
+}
+
+std::pair<int, int> MainWindow::EditBoxSelection() const {
+	const QString text = edit_box_->toPlainText();
+	const QTextCursor cursor = edit_box_->textCursor();
+	return {int(text.left(cursor.selectionStart()).toUtf8().size()),
+	        int(text.left(cursor.selectionEnd()).toUtf8().size())};
+}
+
+void MainWindow::SetEditBoxSelection(int start, int end) {
+	const QByteArray text = edit_box_->toPlainText().toUtf8();
+	auto index = [&](int bytes) {
+		return QString::fromUtf8(text.left(std::clamp(bytes, 0, int(text.size())))).size();
+	};
+	QTextCursor cursor = edit_box_->textCursor();
+	cursor.setPosition(index(start));
+	if (end != start) cursor.setPosition(index(end), QTextCursor::KeepAnchor);
+	edit_box_->setTextCursor(cursor);
+}
+
+void MainWindow::PickTagColour(int which) {
+	static agi::Color AssStyle::*const kFields[4] = {&AssStyle::primary, &AssStyle::secondary,
+	                                                 &AssStyle::outline, &AssStyle::shadow};
+	static const char *const kTags[4] = {"\\c", "\\2c", "\\3c", "\\4c"};
+	static const char *const kAlternatives[4] = {"\\1c", "", "", ""};
+	static const char *const kAlphas[4] = {"\\1a", "\\2a", "\\3a", "\\4a"};
+
+	const int active_row = doc_.ActiveRow();
+	AssDialogue *active_line = active_row >= 0 ? doc_.Line(active_row) : nullptr;
+	if (!active_line) return;
+
+	// Aegisub show_color_picker: the colour at the cursor on every selected line, the active one shown
+	const auto selection = EditBoxSelection();
+	const int sel_start = selection.first, sel_end = selection.second;
+	const int norm_sel_start = subbl::NormalizePos(active_line->Text, sel_start);
+
+	std::vector<int> rows = doc_.Selection();
+	if (rows.empty()) rows.push_back(active_row);
+
+	struct LineColour {
+		int row;
+		agi::Color colour;   ///< what it is now, so a changed alpha is noticed
+		int shift = 0;       ///< how far this line's text has moved since the picker opened
+	};
+	auto lines = std::make_shared<std::vector<LineColour>>();
+	agi::Color initial;
+	for (int row : rows) {
+		AssDialogue *line = doc_.Line(row);
+		if (!line) continue;
+		agi::Color colour = subbl::StyleOfLine(doc_, line).*kFields[which];
+		subbl::ParsedLine parsed(line);
+		const int blockn = parsed.BlockAtPos(norm_sel_start);
+		const int alpha = parsed.GetInt(blockn, int(colour.a), kAlphas[which], "\\alpha");
+		colour = parsed.GetColor(blockn, colour, kTags[which], kAlternatives[which]);
+		colour.a = static_cast<unsigned char>(alpha);
+		if (line == active_line) initial = colour;
+		lines->push_back({row, colour});
+	}
+
+	auto *picker = new ColorPickerDialog(initial, true, this);
+	picker->setAttribute(Qt::WA_DeleteOnClose);
+	auto applied = std::make_shared<bool>(false);
+	picker->on_change = [this, which, lines, applied, sel_start, norm_sel_start](agi::Color chosen) {
+		int active_shift = 0;
+		const int active_row = doc_.ActiveRow();
+		doc_.Edit();
+		std::vector<int> touched;
+		for (auto &entry : *lines) {
+			AssDialogue *line = doc_.Line(entry.row);
+			if (!line) continue;
+			subbl::ParsedLine parsed(line);
+			int shift = parsed.SetTag(kTags[which], chosen.GetAssOverrideFormatted(), norm_sel_start,
+			                          sel_start + entry.shift);
+			if (chosen.a != entry.colour.a) {
+				shift += parsed.SetTag(kAlphas[which], agi::format("&H%02X&", int(chosen.a)), norm_sel_start,
+				                       sel_start + entry.shift + shift);
+				entry.colour.a = chosen.a;
+			}
+			entry.shift += shift;
+			if (entry.row == active_row) active_shift = entry.shift;
+			touched.push_back(entry.row);
+		}
+		*applied = true;
+		doc_.Commit("set color", subbl::DocumentChange::Kind::LineText, touched, "set color");
+		if (active_shift) SetEditBoxSelection(sel_start + active_shift, sel_start + active_shift);
+	};
+	picker->on_finished = [this, applied, sel_start, sel_end](bool ok, agi::Color) {
+		if (!ok && *applied) {
+			doc_.Undo();
+			SetEditBoxSelection(sel_start, sel_end);
+		}
+	};
+	picker->show();
+}
+
+void MainWindow::PickTagFont() {
+	const int active_row = doc_.ActiveRow();
+	AssDialogue *active_line = active_row >= 0 ? doc_.Line(active_row) : nullptr;
+	if (!active_line) return;
+
+	const auto selection = EditBoxSelection();
+	const int sel_start = selection.first, sel_end = selection.second;
+	const int insertion_point = subbl::NormalizePos(active_line->Text, sel_start);
+
+	// Aegisub edit/font: the font a line shows at the cursor, from its style and the tags before it
+	auto font_for_line = [&](subbl::ParsedLine const &parsed) {
+		const int blockn = parsed.BlockAtPos(insertion_point);
+		const AssStyle style = subbl::StyleOfLine(doc_, parsed.line);
+		QFont font(QString::fromStdString(parsed.GetString(blockn, style.font, "\\fn")));
+		font.setPointSize(parsed.GetInt(blockn, int(style.fontsize), "\\fs"));
+		font.setItalic(parsed.GetBool(blockn, style.italic, "\\i"));
+		font.setBold(parsed.GetBool(blockn, style.bold, "\\b"));
+		font.setUnderline(parsed.GetBool(blockn, style.underline, "\\u"));
+		return font;
+	};
+
+	const QFont initial = font_for_line(subbl::ParsedLine(active_line));
+	bool ok = false;
+	const QFont font = QFontDialog::getFont(&ok, initial, this, T("Select Font"));
+	if (!ok || font == initial) return;
+
+	const int shift = subbl::UpdateLines(doc_, "set font", sel_start, sel_end,
+	                                     [&](AssDialogue *line, int start, int, int norm_start, int) {
+		subbl::ParsedLine parsed(line);
+		const QFont before = font_for_line(parsed);
+		int moved = 0;
+		auto set_tag = [&](const char *tag, std::string const &value) {
+			moved += parsed.SetTag(tag, value, norm_start, start + moved);
+		};
+		if (font.family() != before.family()) set_tag("\\fn", font.family().toStdString());
+		if (font.pointSize() != before.pointSize()) set_tag("\\fs", std::to_string(font.pointSize()));
+		if (font.bold() != before.bold()) set_tag("\\b", std::to_string(font.bold()));
+		if (font.italic() != before.italic()) set_tag("\\i", std::to_string(font.italic()));
+		if (font.underline() != before.underline()) set_tag("\\u", std::to_string(font.underline()));
+		return moved;
+	});
+	SetEditBoxSelection(sel_start + shift, sel_end + shift);
+}
+
+void MainWindow::SetShowOriginal(bool on) {
+	// Aegisub DoOnSplit: the box above the text and the buttons below it come and go together
+	edit_bar_->ShowOriginalRow(on);
+	original_box_->setVisible(on);
+	QSettings().setValue("subtitle/show_original", on);
+	if (on) LoadEditBox();
+}
+
+void MainWindow::EditLineStyle() {
+	AssDialogue *line = doc_.ActiveRow() >= 0 ? doc_.Line(doc_.ActiveRow()) : nullptr;
+	if (!line) return;
+	AssStyle *style = const_cast<AssFile &>(doc_.Ass()).GetStyle(line->Style);
+	if (!style) return;
+	// modeless, as the Styles Manager opens it
+	auto *editor = new StyleEditorDialog(*style, QFontDatabase::families(), this);
+	editor->setAttribute(Qt::WA_DeleteOnClose);
+	const std::string name = style->name;
+	editor->on_apply = [this, name](AssStyle const &edited) {
+		AssStyle *target = const_cast<AssFile &>(doc_.Ass()).GetStyle(name);
+		if (!target) return false;
+		const std::string old_name = target->name;
+		*target = edited;
+		// a renamed style takes its lines with it, as the Styles Manager does
+		if (edited.name != old_name)
+			for (int row = 0, rows = doc_.LineCount(); row < rows; ++row)
+				if (AssDialogue *line = doc_.Line(row))
+					if (line->Style.get() == old_name) line->Style = edited.name;
+		doc_.Commit("style change", subbl::DocumentChange::Kind::Styles);
+		return true;
+	};
+	editor->show();
+}
+
 void MainWindow::LoadEditBox() {
 	const bool guard = syncing_;
 	syncing_ = true;
@@ -1242,6 +1545,51 @@ void MainWindow::LoadEditBox() {
 	                              QString::fromStdString(line->Effect.get()).startsWith("template",
 	                                                                                    Qt::CaseInsensitive));
 	if (edit_box_->toPlainText() != text) edit_box_->setPlainText(text);
+
+	// the controls above the box: the line's own fields, and what the script offers to choose from
+	QStringList styles, actors, effects;
+	for (auto const &style : doc_.Ass().Styles) styles << QString::fromStdString(style.name);
+	for (int i = 0, rows = doc_.LineCount(); i < rows; ++i) {
+		AssDialogue *other = doc_.Line(i);
+		if (!other) continue;
+		const QString actor = QString::fromStdString(other->Actor.get());
+		const QString effect = QString::fromStdString(other->Effect.get());
+		if (!actor.isEmpty() && !actors.contains(actor)) actors << actor;
+		if (!effect.isEmpty() && !effects.contains(effect)) effects << effect;
+	}
+	actors.sort();
+	effects.sort();
+	edit_bar_->SetChoices(styles, actors, effects);
+
+	EditBar::Fields fields;
+	if (line) {
+		fields.comment = line->Comment;
+		fields.style = QString::fromStdString(line->Style.get());
+		fields.actor = QString::fromStdString(line->Actor.get());
+		fields.effect = QString::fromStdString(line->Effect.get());
+		fields.layer = line->Layer;
+		for (int i = 0; i < 3; ++i) fields.margin[i] = line->Margin[i];
+	}
+	edit_bar_->ShowFields(fields, line != nullptr);
+	const AssStyle style = subbl::StyleOfLine(doc_, line);
+	const agi::Color colours[4] = {style.primary, style.secondary, style.outline, style.shadow};
+	edit_bar_->SetColours(colours);
+
+	// Aegisub's InitialLineState: the text the line had when it was picked, kept for Show Original
+	if (line) {
+		if (line->Id != initial_line_id_) {
+			initial_line_id_ = line->Id;
+			initial_text_ = line->Text;
+		}
+	}
+	else {
+		initial_line_id_ = 0;
+		initial_text_.clear();
+	}
+	if (edit_bar_->showOriginalBox()->isChecked()) {   // as Aegisub asks its own split box
+		const QString initial = QString::fromStdString(initial_text_);
+		if (original_box_->toPlainText() != initial) original_box_->setPlainText(initial);
+	}
 	syncing_ = guard;
 }
 

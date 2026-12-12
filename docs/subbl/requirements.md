@@ -76,6 +76,30 @@ Screen context menu (right-click): Add bubble (shape submenu), Add text for bubb
 
 All functions kept except the time and frame radio buttons and the longest-line character count. Enter commits and moves to the next line. Auto-commit is on by default. Shift+Enter inserts `\N` (as in Aegisub; Aegisub's "Shift+Enter adds \n" option may be added later). Double-click selects the whole text. Ctrl+Z / Ctrl+Y undo and redo.
 
+The controls around the box are Aegisub's (`subs_edit_box.cpp`), minus the three left out on the
+owner's list — the Start, End and Duration boxes, the Time/Frame choice and the character counter, all
+of which need timings Subbl has not got:
+
+- Comment, Style (with its Edit button, which opens the Styles Manager's editor), Actor and Effect.
+  Every one of them is set on all the selected lines at once, under Aegisub's own undo descriptions
+  ("comment change", "style change", "actor change", "effect change").
+- Layer (0 to 999, as Aegisub's spin control) and the three margins (Aegisub clamps a typed margin to
+  -9999 to 99999).
+- The tag buttons: bold, italics, underline and strikeout (`\b`, `\i`, `\u`, `\s`), the font button
+  (`\fn`, `\fs`, `\b`, `\i`, `\u`) and the four colour buttons (`\c`, `\2c`, `\3c`, `\4c`, with the
+  matching alpha tags). They work on the text cursor exactly as Aegisub's `edit/style/*`, `edit/font`
+  and `edit/color/*` commands do: the state comes from the line's style and the tags before the cursor,
+  the tag is written into the override block at the cursor (or a new one), and over a selection the
+  opposite tag closes it at the far end. The port lives in `src/subbl/tag_edit.{h,cpp}`, which is
+  Aegisub's `parsed_line`, `normalize_pos`, `update_lines` and `toggle_override_tag` without wx.
+- The tick button (`grid/line/next/create`) and Show Original, which is kept in the settings and
+  restored at startup, as Aegisub keeps `Subtitle/Show Original`. With it come Aegisub's Revert, Clear,
+  Clear Text and Insert Original buttons under the box.
+- Aegisub's colour buttons are fixed icons; with no icon set yet, Subbl's show the colours of the line's
+  own style. Aegisub moves its button row up beside the fields when the window is wide enough
+  (`OnSize`); Subbl does the same, and because its edit panel is narrower it also lets the actor and
+  effect, and Show Original, fall to a line of their own when there is no room.
+
 ### Subtitle grid
 
 - Columns: #, Style, Text, plus optional columns that do not need time. Start, End and CPS removed.
