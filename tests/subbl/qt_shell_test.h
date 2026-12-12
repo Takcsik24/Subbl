@@ -303,6 +303,40 @@ private Q_SLOTS:
 		QCOMPARE(bar->findChildren<QSpinBox *>().size(), qsizetype(4));   // the layer and the three margins
 	}
 
+	void editBarEditButtonChangesTheStyleItself() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssFields(dir)));
+		auto *bar = w.editBar();
+		QCOMPARE(bar->styleBox()->currentText(), QString("Shout"));
+
+		// Aegisub opens this editor modally, so the click only returns once it is closed
+		auto open_editors = [&] {
+			int n = 0;
+			for (auto *child : w.findChildren<QDialog *>())
+				if (dynamic_cast<subbl_qt::StyleEditorDialog *>(child)) ++n;
+			return n;
+		};
+		int editors = 0;
+		QTimer::singleShot(0, [&] {
+			auto *editor = dynamic_cast<subbl_qt::StyleEditorDialog *>(QApplication::activeModalWidget());
+			if (!editor) return;
+			editors = open_editors();
+			QCOMPARE(editor->nameEdit()->text(), QString("Shout"));   // the style of the line being edited
+			editor->fontSize()->setValue(99);
+			editor->applyButton()->click();
+			editor->okButton()->click();
+		});
+		bar->styleEditButton()->click();
+
+		QCOMPARE(editors, 1);   // modal, so a second click cannot put another one beside it
+		QCOMPARE(open_editors(), 0);
+		// the style's own line in the script carries the new size, so the pages render with it
+		const QString script = QString::fromStdString(w.document().ScriptText());
+		QVERIFY2(script.contains("Style: Shout,Arial,99,"), qPrintable(script));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("style change"));
+	}
+
 	void editBarAppliesToEverySelectedLine() {
 		QTemporaryDir dir;
 		MainWindow w;
