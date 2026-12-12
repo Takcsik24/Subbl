@@ -24,6 +24,8 @@ public:
 
 	size_t PageCount() const { return sizes_.size(); }
 	size_t CurrentPage() const { return current_page_; }
+	/// The page filling most of the screen right now (what CurrentPage follows while scrolling).
+	size_t PageAtView() const;
 	void ScrollToPage(size_t index);   ///< aligns the top of the page with the top of the screen
 
 	/// Display pixels per page pixel (1.0 = 100%, the real size of the image).

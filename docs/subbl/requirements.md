@@ -52,6 +52,10 @@ Licence: check LICENCE and each source file before copying code; check Qt PDF an
 - **Webtoon and long strips (method A with C):** a strip is stitched into one tall page; the screen scrolls continuously over stacked pages and strips with no gaps; the seek slider maps to scroll position with markers at page, strip or chapter boundaries; selecting a grid line scrolls to its position.
 - Inputs: PNG, JPEG, WebP, folders, CBZ, PDF (Qt PDF).
 
+The current page (the one the pages panel, the seek bar and the snapshot commands follow) is the
+page filling most of the screen. The pages are shown one under the other, so when they are zoomed out
+several are on screen at once and the page merely touching the top edge is not the one being read.
+
 ## 6. Main window
 
 Layout: Pages panel on the left (full height, thumbnails, scrollbar); menu bar (File, Edit, Subtitle, Screen, Automation, View, Help); toolbar (same background as menu bar); vertical visual tools bar left of the screen; screen with libass text over the current page or strip; seek bar under the screen (draggable slider with page markers, position as a share of total pages, 100% = last page); edit box; subtitle grid at the bottom.

@@ -560,6 +560,32 @@ private Q_SLOTS:
 		QVERIFY(qAbs(w.screen()->viewport()->height() - 300) <= 2);
 	}
 
+	void currentPageIsTheOneFillingTheScreen() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 300, 2400)));
+		auto *screen = w.screen();
+		QCOMPARE(screen->CurrentPage(), size_t(0));
+
+		// zoomed out, more than one page is on the screen at once
+		screen->SetScale(0.25);
+		QApplication::processEvents();
+		// scroll until the second page fills it and only a little of the first shows at the top edge
+		const QRect second = screen->PageRect(1);
+		screen->verticalScrollBar()->setValue(second.top() + screen->verticalScrollBar()->value() - 40);
+		QApplication::processEvents();
+
+		QVERIFY(screen->PageRect(0).bottom() > 0);   // the first page is still there, as a sliver
+		// it used to be the page under the top edge that counted, so the snapshot came from the first
+		QCOMPARE(screen->PageAtView(), size_t(1));
+		QCOMPARE(screen->CurrentPage(), size_t(1));
+		QCOMPARE(w.seekBar()->value(), 1);           // the seek bar and the pages panel follow it
+	}
+
 	void pictureCanBeDraggedFreelyAndResetCentresIt() {
 		QTemporaryDir dir;
 		MainWindow w;

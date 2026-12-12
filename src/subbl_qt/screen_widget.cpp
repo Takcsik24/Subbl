@@ -9,6 +9,7 @@
 #include <QScrollBar>
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 
 namespace subbl_qt {
@@ -127,13 +128,29 @@ void ScreenWidget::ScrollToPage(size_t index) {
 	viewport()->update();
 }
 
+size_t ScreenWidget::PageAtView() const {
+	// The page that fills most of the screen. Subbl shows the pages one under the other, so when they are
+	// zoomed out several are on screen at once and the page under the top edge is not the one being read.
+	const long long top = verticalScrollBar()->value();
+	const long long bottom = top + viewport()->height();
+	size_t best = 0;
+	long long most = std::numeric_limits<long long>::min();
+	for (size_t i = 0; i < sizes_.size(); ++i) {
+		const long long page_top = offsets_[i];
+		const long long page_bottom = page_top + std::llround(double(sizes_[i].height) * scale_);
+		const long long shown = std::min(bottom, page_bottom) - std::max(top, page_top);
+		if (shown > most) {   // a tie keeps the earlier page, which is the one scrolled to
+			most = shown;
+			best = i;
+		}
+	}
+	return best;
+}
+
 void ScreenWidget::OnScrolled() {
 	viewport()->update();
 	if (programmatic_ || sizes_.empty()) return;
-	// The page under the top edge of the screen.
-	const long long y = verticalScrollBar()->value();
-	size_t page = size_t(std::upper_bound(offsets_.begin(), offsets_.end(), y) - offsets_.begin());
-	page = page == 0 ? 0 : page - 1;
+	const size_t page = PageAtView();
 	if (page != current_page_) {
 		current_page_ = page;
 		if (on_page_changed) on_page_changed(page);
