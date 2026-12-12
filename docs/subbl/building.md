@@ -6,6 +6,8 @@ the quick way to see a change.
 
 ## Once
 
+0. **Git for Windows**, which besides git brings the `sed` and `grep` that LuaJIT's build runs. The
+   script finds them in Git's own `usr\bin` folder, so there is nothing to set up by hand.
 1. **Visual Studio 2022**, Community is fine, with the **Desktop development with C++** workload
    (that gives the MSVC compiler and the Windows SDK).
 2. **Qt 6.8 for MSVC 2022 64-bit**. Either the Qt Online Installer (tick *Qt 6.8 > MSVC 2022 64-bit*),

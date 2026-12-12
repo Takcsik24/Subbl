@@ -75,6 +75,20 @@ if ($python) {
     }
 }
 
+# LuaJIT's build runs sed, grep and friends. Git for Windows ships them in its usr\bin, which its
+# installer leaves off the PATH; the CI runner has them, which is why this only bites here. Appended,
+# not prepended, so Windows' own tools keep winning where the names collide.
+$git = Get-Command git -ErrorAction SilentlyContinue
+if ($git) {
+    $unix = Join-Path (Split-Path -Parent (Split-Path -Parent $git.Source)) 'usr\bin'
+    if ((Test-Path (Join-Path $unix 'sed.exe')) -and ($env:PATH -notlike "*$unix*")) {
+        $env:PATH = "$env:PATH;$unix"
+    }
+}
+if (-not (Get-Command sed -ErrorAction SilentlyContinue)) {
+    throw "sed not found: LuaJIT needs the Unix tools that come with Git for Windows. Install Git from https://git-scm.com/download/win, or add its usr\bin folder to the PATH."
+}
+
 $mesonExe = $null
 $mesonArgs = @()
 if (Get-Command meson -ErrorAction SilentlyContinue) {
