@@ -55,6 +55,12 @@ private:
 	int columns_ = 4;
 };
 
+/// How wide a spin box needs to be for `count` digits, with room for its arrows (Aegisub sizes the
+/// margin boxes from their text too, rather than from the widest value they allow).
+int Digits(QWidget const *box, int count) {
+	return box->fontMetrics().horizontalAdvance(QString(count, QLatin1Char('0'))) + 30;
+}
+
 /// A square in the colour the button sets, in place of Aegisub's fixed button_color_* icons.
 QIcon Swatch(agi::Color colour) {
 	QPixmap pixmap(16, 16);
@@ -136,6 +142,7 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	layer_->setObjectName("layerSpin");
 	layer_->setRange(0, 999);   // as Aegisub's spin control
 	layer_->setToolTip(T("Layer number"));
+	layer_->setMaximumWidth(Digits(layer_, 4));
 	fields_row_->addWidget(layer_);
 	fields_row_->addSpacing(5);
 
@@ -149,6 +156,7 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 		margin_[i]->setRange(-9999, 99999);   // the range Aegisub clamps a typed margin to
 		margin_[i]->setAlignment(Qt::AlignCenter);
 		margin_[i]->setToolTip(T(kMarginTips[i]));
+		margin_[i]->setMaximumWidth(Digits(margin_[i], 5));
 		fields_row_->addWidget(margin_[i]);
 	}
 	fields_row_->addSpacing(5);
@@ -348,12 +356,13 @@ void EditBar::ShowOriginalRow(bool shown) {
 	original_row_->setVisible(shown);
 }
 
-void EditBar::Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split) {
+void EditBar::Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split,
+                     int stretch) {
 	// Aegisub's OnSize: a group shares the row above while both fit, and drops to its own when it does not
 	const int wanted = moved->sizeHint().width();
 	if (split && width() > needed + wanted + 6) {
 		own->removeWidget(moved);
-		shared->addWidget(moved);
+		shared->addWidget(moved, stretch);
 		split = false;
 	}
 	else if (!split && width() < needed + wanted + 6) {
@@ -365,10 +374,11 @@ void EditBar::Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int 
 
 void EditBar::resizeEvent(QResizeEvent *event) {
 	QWidget::resizeEvent(event);
+	// the actor and the effect keep Aegisub's own share of the row (2 and 3, against the style's 2)
 	Reflow(names_, top_row_, names_row_,
 	       comment_->sizeHint().width() + style_->minimumWidth() + style_edit_->sizeHint().width()
 	           + top_row_->spacing() * 3,
-	       names_split_);
+	       names_split_, 5);
 	const int fields = layer_->sizeHint().width() + 10 + margin_[0]->sizeHint().width() * 3
 	                 + fields_row_->spacing() * 4;
 	Reflow(buttons_, fields_row_, button_row_, fields, button_bar_split_);

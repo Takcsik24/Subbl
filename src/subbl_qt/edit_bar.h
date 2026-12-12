@@ -83,7 +83,8 @@ protected:
 
 private:
 	/// Move `moved` between the row it shares when wide and the row of its own when narrow.
-	void Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split);
+	void Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split,
+	            int stretch = 0);
 
 private:
 	QCheckBox *comment_ = nullptr;
