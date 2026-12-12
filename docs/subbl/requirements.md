@@ -139,6 +139,24 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
 - **Renumber:** command and button; renumbers bubbles and their text lines together. Numbers never change automatically; deleting leaves gaps.
 - **Wrapping:** new projects use `WrapStyle: 0`. Lines may carry `\q`, which fit respects.
 
+### What is built so far
+
+- The seven shapes live in `src/subbl/shapes.{h,cpp}`, each an ASS drawing in a 100 x 100 box with the
+  rectangle its text may use. A bubble is that drawing scaled by `\fscx` and `\fscy`, so with the box
+  100 units wide those tags are the bubble's width and height in page pixels and the Scale tool resizes
+  it. The outline is written so a new bubble's border comes out about three pixels whatever its size.
+- `subbl::AddBubble` and `subbl::AddTextForBubble` (`src/subbl/bubble.cpp`) add the lines, each as one
+  undo step. A bubble goes after the last line of its page; its text line right after it, one layer up,
+  centred in the shape's text area. Asking a bubble that already has a text line picks that line.
+- The screen's right-click menu holds Add bubble (shape submenu) and Add text for bubble, and a
+  double-click in Standard mode does the same: on empty space a bubble of the picked shape lands there,
+  on a bubble its text line. The bubble row under the screen has Add bubble with the shape picker,
+  Numbers, Linked move and Renumber, as the owner's prototype has them.
+- The number boxes are drawn by the screen widget over the pages, the same size at any zoom. They are
+  never drawn into `RenderPage`, so snapshots, copies and exports do not carry them.
+- Still to come with the visual tools: dragging a bubble, and with it the linked move the setting
+  already keeps.
+
 ## 10. Fit text to bubble
 
 - Two buttons: selected text line, and whole project (one undo step each).

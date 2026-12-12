@@ -128,6 +128,15 @@ void ScreenWidget::ScrollToPage(size_t index) {
 	viewport()->update();
 }
 
+std::optional<std::pair<size_t, QPointF>> ScreenWidget::PointOnPage(QPoint point) const {
+	for (size_t i = 0; i < sizes_.size(); ++i) {
+		const QRect rect = PageRect(i);
+		if (!rect.contains(point)) continue;
+		return std::pair{i, QPointF((point.x() - rect.x()) / scale_, (point.y() - rect.y()) / scale_)};
+	}
+	return std::nullopt;
+}
+
 size_t ScreenWidget::PageAtView() const {
 	// The page that fills most of the screen. Subbl shows the pages one under the other, so when they are
 	// zoomed out several are on screen at once and the page under the top edge is not the one being read.
@@ -213,6 +222,46 @@ void ScreenWidget::paintEvent(QPaintEvent *) {
 			p.drawImage(target, o.image);
 		}
 	}
+	DrawBubbleMarks(p);
+}
+
+void ScreenWidget::SetBubbleMarks(std::vector<BubbleMark> marks) {
+	if (marks == marks_) return;
+	marks_ = std::move(marks);
+	viewport()->update();
+}
+
+void ScreenWidget::DrawBubbleMarks(QPainter &p) {
+	// A small black box with the number above the bubble's corner, the same size at any zoom
+	// (requirements section 9). It is drawn here and never in RenderPage, so snapshots stay clean.
+	if (marks_.empty()) return;
+	const QRect view = viewport()->rect();
+	QFont font = p.font();
+	font.setPixelSize(11);
+	p.setFont(font);
+	const QFontMetrics metrics(font);
+	for (auto const &mark : marks_) {
+		if (mark.page >= sizes_.size()) continue;
+		const QRect page = PageRect(mark.page);
+		if (!page.intersects(view)) continue;
+		const QString number = QString::number(mark.number);
+		const int width = std::max(14, metrics.horizontalAdvance(number) + 8);
+		const QRect box(int(page.x() + mark.corner.x() * scale_),
+		                int(page.y() + mark.corner.y() * scale_) - 17, width, 15);
+		if (!box.intersects(view)) continue;
+		p.fillRect(box, QColor(0, 0, 0, 200));
+		p.setPen(Qt::white);
+		p.drawText(box, Qt::AlignCenter, number);
+	}
+}
+
+void ScreenWidget::mouseDoubleClickEvent(QMouseEvent *event) {
+	if (event->button() != Qt::LeftButton || !on_double_click) {
+		QAbstractScrollArea::mouseDoubleClickEvent(event);
+		return;
+	}
+	if (auto where = PointOnPage(event->pos())) on_double_click(where->first, where->second);
+	else QAbstractScrollArea::mouseDoubleClickEvent(event);
 }
 
 bool ScreenWidget::viewportEvent(QEvent *event) {

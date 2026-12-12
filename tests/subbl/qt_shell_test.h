@@ -13,6 +13,8 @@
 #include "../../src/subbl_qt/spellcheck_service.h"
 #endif
 #include "../../src/subbl_qt/document_model.h"
+#include "../../src/subbl/bubble.h"
+#include "../../src/subbl/shapes.h"
 #include "../../src/subbl_qt/edit_bar.h"
 #include "../../src/subbl_qt/edit_box.h"
 #include "../../src/subbl_qt/log_window.h"
@@ -287,6 +289,115 @@ private Q_SLOTS:
 		QVERIFY(scroll != nullptr);
 		QCOMPARE(scroll->viewport()->backgroundRole(), QPalette::Window);
 		QCOMPARE(scroll->frameShape(), QFrame::NoFrame);
+	}
+
+	/// A script whose lines carry no serial, so the bubbles added in a test start at 1.
+	static QString WriteAssNoBubbles(QTemporaryDir &dir) {
+		QString path = dir.filePath("plain.ass");
+		QFile f(path);
+		f.open(QIODevice::WriteOnly);
+		f.write("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 600\n\n"
+		        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+		        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
+		        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+		        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+		        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+		        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n");
+		return path;
+	}
+
+	void bubblesAreAddedWhereTheScreenIsClicked() {
+		QSettings settings;
+		const QVariant shape = settings.value("bubble/shape");
+		auto restore = qScopeGuard([&] {
+			if (shape.isValid()) settings.setValue("bubble/shape", shape);
+			else settings.remove("bubble/shape");
+		});
+		settings.setValue("bubble/shape", "oval");
+
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 600)));
+		const int lines = w.document().LineCount();
+
+		// a double-click on empty space puts a bubble there, on the page that was clicked
+		const QRect page = w.screen()->PageRect(0);
+		const QPointF point(80, 120);
+		w.screen()->on_double_click(0, point);
+		QCOMPARE(w.document().LineCount(), lines + 1);
+		const int row = w.document().ActiveRow();
+		QCOMPARE(QString::fromStdString(w.document().Line(row)->Effect.get()), QString("bubble 1"));
+		QCOMPARE(w.document().PageOfLine(row).value_or(99), size_t(0));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("add bubble"));
+		auto box = subbl::ReadBubble(*w.document().Line(row));
+		QVERIFY(box.has_value());
+		QCOMPARE(box->shape, subbl::FindShape("oval"));    // the shape the picker is set to
+		// centred on the point, give or take the two decimals the tags are written with
+		QVERIFY(qAbs(box->x + box->width / 2 - point.x()) < 0.05);
+		QVERIFY(qAbs(box->y + box->height / 2 - point.y()) < 0.05);
+		QVERIFY(page.isValid());
+
+		// a double-click on that bubble gives it a text line, and again picks the same line
+		w.screen()->on_double_click(0, point);
+		QCOMPARE(w.document().LineCount(), lines + 2);
+		const int text_row = w.document().ActiveRow();
+		QCOMPARE(QString::fromStdString(w.document().Line(text_row)->Effect.get()), QString("text 1"));
+		QCOMPARE(w.document().Line(text_row)->Layer, 1);
+		w.document().SetSelection({0}, 0);
+		w.screen()->on_double_click(0, point);
+		QCOMPARE(w.document().LineCount(), lines + 2);
+		QCOMPARE(w.document().ActiveRow(), text_row);
+
+		// outside every bubble a second one is added, with the next number
+		w.screen()->on_double_click(1, QPointF(200, 300));
+		QCOMPARE(QString::fromStdString(w.document().Line(w.document().ActiveRow())->Effect.get()),
+		         QString("bubble 2"));
+		QCOMPARE(w.document().PageOfLine(w.document().ActiveRow()).value_or(99), size_t(1));
+
+		// the number boxes follow the bubbles, and the toggle takes them away
+		QCOMPARE(w.screen()->BubbleMarks().size(), size_t(2));
+		QCOMPARE(w.screen()->BubbleMarks().front().number, 1);
+		QCOMPARE(w.screen()->BubbleMarks().front().corner.x(), box->x);
+		w.actionByName("bubble/numbers")->trigger();
+		QVERIFY(w.screen()->BubbleMarks().empty());
+		QVERIFY(!w.numbersBox()->isChecked());
+		w.actionByName("bubble/numbers")->trigger();
+		QCOMPARE(w.screen()->BubbleMarks().size(), size_t(2));
+
+		// a snapshot never shows them: they are drawn on the screen, not into the page
+		QImage snapshot = w.screen()->RenderPage(0);
+		QCOMPARE(snapshot.size(), QSize(400, 600));
+	}
+
+	void bubblesAreRenumberedTogether() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		auto *shape = subbl::FindShape("rectangle");
+		QVERIFY(shape != nullptr);
+
+		w.AddBubble(*shape);
+		const int first = w.document().ActiveRow();
+		w.AddTextForBubble(first);
+		w.AddBubble(*shape);
+		const int second = w.document().ActiveRow();
+		w.AddTextForBubble(second);
+		// the first bubble and its text go, so the numbers now start at 2
+		w.document().DeleteLines({first, first + 1});
+		QCOMPARE(QString::fromStdString(w.document().Line(w.document().LineCount() - 2)->Effect.get()),
+		         QString("bubble 2"));
+
+		w.RenumberBubbles();
+		QCOMPARE(QString::fromStdString(w.document().Line(w.document().LineCount() - 2)->Effect.get()),
+		         QString("bubble 1"));
+		QCOMPARE(QString::fromStdString(w.document().Line(w.document().LineCount() - 1)->Effect.get()),
+		         QString("text 1"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("renumber bubbles"));
 	}
 
 	void editBarShowsTheLinesFields() {
@@ -1759,11 +1870,13 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 120, 160)));
 
-		// Aegisub's video_context menu, without Copy coordinates to Clipboard (requirements section 6)
+		// Aegisub's video_context menu, without Copy coordinates to Clipboard, with the two bubble
+		// entries the owner's list puts first (requirements section 6)
 		QMenu *menu = w.BuildScreenMenu();
 		QStringList items;
 		for (QAction *a : menu->actions()) if (!a->isSeparator()) items << Plain(a->text());
-		QCOMPARE(items, (QStringList{"Save PNG snapshot", "Copy image to Clipboard",
+		QCOMPARE(items, (QStringList{"Add bubble", "Add text for bubble",
+		                             "Save PNG snapshot", "Copy image to Clipboard",
 		                             "Save PNG snapshot (no subtitles)", "Copy image to Clipboard (no subtitles)",
 		                             "Save PNG snapshot (only subtitles)", "Copy image to Clipboard (only subtitles)",
 		                             "Reset Screen Pan"}));

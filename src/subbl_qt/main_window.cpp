@@ -35,7 +35,9 @@
 #include "subbl/charset.h"
 #include "subbl/document.h"
 #include "subbl/export.h"
+#include "subbl/bubble.h"
 #include "subbl/line_ops.h"
+#include "subbl/shapes.h"
 #include "subbl/styles.h"
 #include "subbl/tag_edit.h"
 
@@ -93,6 +95,7 @@
 #include <QSaveFile>
 #include <QTableView>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QProcess>
 #include <QTimer>
@@ -271,6 +274,17 @@ void MainWindow::BuildMenus() {
 	}
 	AddAction(screen, "screen/reset_pan", T("&Reset Screen Pan"));
 
+	// The bubble commands (requirements section 9). The owner's menu list keeps them off the menu bar:
+	// they live in the screen's right-click menu and in the bubble row under the screen.
+	AddAction(nullptr, "bubble/add", T("Add bubble"));
+	for (auto const &shape : subbl::Shapes())
+		AddAction(nullptr, QString("bubble/add/") + QString::fromUtf8(shape.id.data(), int(shape.id.size())),
+		          T(std::string(shape.name).c_str()));
+	AddAction(nullptr, "bubble/text", T("Add text for bubble"));
+	AddAction(nullptr, "bubble/renumber", T("Renumber bubbles"));
+	AddAction(nullptr, "bubble/numbers", T("Show bubble numbers"))->setCheckable(true);
+	AddAction(nullptr, "bubble/linked_move", T("Linked move"))->setCheckable(true);
+
 	// Right-click menu of the screen (Aegisub's video_context, without Copy coordinates to Clipboard).
 	AddAction(nullptr, "screen/frame/save", T("Save PNG snapshot"));
 	AddAction(nullptr, "screen/frame/copy", T("&Copy image to Clipboard"));
@@ -370,10 +384,14 @@ void MainWindow::BuildCentral() {
 	visual_tools_->setObjectName("visualToolsBar");
 	visual_tools_->setOrientation(Qt::Vertical);
 	visual_tools_->setMovable(false);
+	visual_group_ = new QActionGroup(this);
 	for (const char *name : {"visual/standard", "visual/move", "visual/resize"}) {
 		auto *a = AddAction(nullptr, name, T(name));
+		a->setCheckable(true);
+		visual_group_->addAction(a);
 		visual_tools_->addAction(a);
 	}
+	actionByName("visual/standard")->setChecked(true);
 
 	screen_ = new ScreenWidget;
 	screen_->setObjectName("screen");
@@ -413,12 +431,55 @@ void MainWindow::BuildCentral() {
 	seek_layout->addWidget(zoom_box_);
 	seek_layout->addWidget(seek_, 1);
 
+	// The bubble row under the screen, as the owner's prototype has it: Add bubble with its shape
+	// picker, the two toggles and Renumber (requirements section 9).
+	bubble_button_ = new QToolButton;
+	bubble_button_->setObjectName("addBubbleButton");
+	bubble_button_->setText(T("Add bubble"));
+	bubble_button_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+	bubble_button_->setPopupMode(QToolButton::MenuButtonPopup);
+	auto *shape_menu = new QMenu(bubble_button_);
+	for (auto const &shape : subbl::Shapes())
+		shape_menu->addAction(actionByName(QString("bubble/add/") +
+		                                   QString::fromUtf8(shape.id.data(), int(shape.id.size()))));
+	bubble_button_->setMenu(shape_menu);
+	bubble_button_->setDefaultAction(actionByName("bubble/add"));
+
+	numbers_box_ = new QCheckBox(T("Numbers"));
+	numbers_box_->setObjectName("bubbleNumbersBox");
+	numbers_box_->setToolTip(T("Show bubble numbers"));
+	linked_move_box_ = new QCheckBox(T("Linked move"));
+	linked_move_box_->setObjectName("linkedMoveBox");
+	linked_move_box_->setToolTip(T("Moving a bubble moves its text line with it"));
+	auto *renumber_button = new QPushButton(T("Renumber"));
+	renumber_button->setObjectName("renumberButton");
+	renumber_button->setAutoDefault(false);
+
+	auto *bubble_row = new QWidget;
+	bubble_row->setObjectName("bubbleRow");
+	auto *bubble_layout = new QHBoxLayout(bubble_row);
+	bubble_layout->setContentsMargins(0, 2, 0, 2);
+	bubble_layout->addWidget(bubble_button_);
+	bubble_layout->addWidget(numbers_box_);
+	bubble_layout->addWidget(linked_move_box_);
+	bubble_layout->addWidget(renumber_button);
+	bubble_layout->addStretch(1);
+
+	connect(numbers_box_, &QCheckBox::toggled, this, [this](bool on) {
+		if (!syncing_) SetShowBubbleNumbers(on);
+	});
+	connect(linked_move_box_, &QCheckBox::toggled, this, [this](bool on) {
+		if (!syncing_) SetLinkedMove(on);
+	});
+	connect(renumber_button, &QPushButton::clicked, this, [this] { RenumberBubbles(); });
+
 	auto *screen_block = new QWidget;
 	screen_block_ = screen_block;
 	auto *col = new QVBoxLayout(screen_block);
 	col->setContentsMargins(0, 0, 0, 0);
 	col->setSpacing(0);
 	col->addWidget(screen_row, 1);
+	col->addWidget(bubble_row);
 	col->addWidget(seek_row);
 
 	// The edit box and the controls that belong to it sit beside the screen.
@@ -592,6 +653,8 @@ void MainWindow::WireActions() {
 		SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
 		// Aegisub keeps Show Original in its options and restores it at startup
 		SetShowOriginal(settings.value("subtitle/show_original", false).toBool());
+		SetShowBubbleNumbers(settings.value("bubble/show_numbers", true).toBool());
+		SetLinkedMove(settings.value("bubble/linked_move", true).toBool());
 		ApplyInterfaceStyle();
 		doc_.SetUndoLevels(size_t(std::max(2, settings.value("limits/undo_levels",
 		                                                     OptionsDialog::kDefaultUndoLevels).toInt())));
@@ -608,6 +671,23 @@ void MainWindow::WireActions() {
 	on("screen/zoom/100", [this] { ApplyScale(1.0, true); });
 	on("screen/zoom/200", [this] { ApplyScale(2.0, true); });
 	on("screen/reset_pan", [this] { ResetContentZoom(); });
+
+	// The bubble commands (requirements section 9)
+	on("bubble/add", [this] { AddBubble(CurrentShape(), menu_point_); });
+	for (auto const &shape : subbl::Shapes()) {
+		const QString name = QString("bubble/add/") +
+		                     QString::fromUtf8(shape.id.data(), int(shape.id.size()));
+		subbl::Shape const *picked = &shape;
+		on(name.toUtf8().constData(), [this, picked] {
+			QSettings().setValue("bubble/shape",
+			                     QString::fromUtf8(picked->id.data(), int(picked->id.size())));
+			AddBubble(*picked, menu_point_);
+		});
+	}
+	on("bubble/text", [this] { AddTextForBubble(); });
+	on("bubble/renumber", [this] { RenumberBubbles(); });
+	on("bubble/numbers", [this] { SetShowBubbleNumbers(!show_bubble_numbers_); });
+	on("bubble/linked_move", [this] { SetLinkedMove(!linked_move_); });
 	// The snapshots of the screen (Aegisub video/frame/save and video/frame/copy).
 	auto snapshot = [this](bool raw, bool subs_only) {
 		const QString path = SaveSnapshot(raw, subs_only);
@@ -827,10 +907,20 @@ void MainWindow::WireActions() {
 	});
 	screen_->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(screen_, &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
+		// Add bubble puts it where the screen was clicked, as the owner's prototype does
+		menu_point_ = screen_->PointOnPage(screen_->viewport()->mapFrom(screen_, pos));
 		QMenu *menu = BuildScreenMenu();
 		menu->exec(screen_->mapToGlobal(pos));
 		delete menu;
+		menu_point_.reset();
 	});
+	// Double-click in Standard mode: a bubble gets its text line, empty space gets a new bubble.
+	screen_->on_double_click = [this](size_t page, QPointF point) {
+		if (!actionByName("visual/standard")->isChecked()) return;
+		const int row = BubbleAt(page, point);
+		if (row >= 0) AddTextForBubble(row);
+		else AddBubble(CurrentShape(), std::pair{page, point});
+	};
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
 		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
 	});
@@ -920,6 +1010,7 @@ void MainWindow::FollowSelection() {
 }
 
 void MainWindow::RefreshOverlay() {
+	RefreshBubbleMarks();   // the number boxes follow the bubbles that are there now
 	if (screen_->PageCount() == 0) return;
 	renderer_.SetScript(doc_.ScriptText());
 	screen_->InvalidateOverlays();
@@ -1007,6 +1098,7 @@ void MainWindow::RefreshPages() {
 		actionByName(name)->setEnabled(!pages.empty());
 	renderer_.SetScript(doc_.ScriptText());
 	screen_->InvalidateOverlays();
+	RefreshBubbleMarks();
 	UpdateLineControls();
 }
 
@@ -1287,8 +1379,15 @@ QMenu *MainWindow::BuildGridMenu() {
 }
 
 QMenu *MainWindow::BuildScreenMenu() {
-	// Aegisub's video_context menu, without Copy coordinates to Clipboard (requirements section 6).
+	// Aegisub's video_context menu, without Copy coordinates to Clipboard, with the two bubble entries
+	// the owner's list puts first (requirements section 6).
 	auto *menu = new QMenu(this);
+	auto *shapes = menu->addMenu(T("Add bubble"));
+	for (auto const &shape : subbl::Shapes())
+		shapes->addAction(actionByName(QString("bubble/add/") +
+		                               QString::fromUtf8(shape.id.data(), int(shape.id.size()))));
+	menu->addAction(actionByName("bubble/text"));
+	menu->addSeparator();
 	menu->addAction(actionByName("screen/frame/save"));
 	menu->addAction(actionByName("screen/frame/copy"));
 	menu->addSeparator();
@@ -1362,6 +1461,106 @@ void MainWindow::NextLineCreate() {
 		const int created = doc_.InsertLine(next, std::nullopt);   // same style and page as the last line
 		doc_.SetSelection({created}, created);
 	}
+}
+
+int MainWindow::BubbleAt(size_t page, QPointF point) const {
+	// the last matching line wins: that is the one drawn on top
+	int found = -1;
+	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
+		AssDialogue const *line = doc_.Line(row);
+		if (!line || doc_.PageOfLine(row) != page) continue;
+		const auto serial = subbl::ParseSerial(line->Effect.get());
+		if (!serial || serial->kind != subbl::SerialKind::Bubble) continue;
+		const auto box = subbl::ReadBubble(*line);
+		if (!box) continue;
+		if (point.x() >= box->x && point.x() <= box->x + box->width &&
+		    point.y() >= box->y && point.y() <= box->y + box->height)
+			found = row;
+	}
+	return found;
+}
+
+subbl::Shape const &MainWindow::CurrentShape() const {
+	const QString id = QSettings().value("bubble/shape", "rounded").toString();
+	if (auto const *shape = subbl::FindShape(id.toStdString())) return *shape;
+	return subbl::Shapes().front();
+}
+
+void MainWindow::AddBubble(subbl::Shape const &shape, std::optional<std::pair<size_t, QPointF>> where) {
+	auto const &pages = doc_.Proj().pages;
+	if (pages.empty()) {
+		statusBar()->showMessage(T("Add an image first: a bubble goes on a page."), 4000);
+		return;
+	}
+	const size_t page = where ? where->first : std::min(screen_->CurrentPage(), pages.size() - 1);
+	subbl::BubbleBox box = subbl::DefaultBubbleBox(pages[page].width, pages[page].height);
+	box.shape = &shape;
+	if (where) {
+		// the bubble lands around the point that was clicked, kept inside the page
+		box.x = std::clamp(where->second.x() - box.width / 2, 0.0, std::max(0.0, pages[page].width - box.width));
+		box.y = std::clamp(where->second.y() - box.height / 2, 0.0, std::max(0.0, pages[page].height - box.height));
+	}
+	const int row = subbl::AddBubble(doc_, shape, page, box);
+	if (row >= 0) edit_box_->setFocus();
+}
+
+void MainWindow::AddTextForBubble(int row) {
+	if (row < 0) row = doc_.ActiveRow();
+	if (row < 0) return;
+	if (subbl::AddTextForBubble(doc_, row) < 0) {
+		statusBar()->showMessage(T("Select a bubble first."), 4000);
+		return;
+	}
+	// the caret goes after the tags the new line carries, so typing lands in the bubble
+	edit_box_->setFocus();
+	QTextCursor cursor = edit_box_->textCursor();
+	cursor.movePosition(QTextCursor::End);
+	edit_box_->setTextCursor(cursor);
+}
+
+void MainWindow::RenumberBubbles() {
+	const int bubbles = subbl::Renumber(doc_.Edit());
+	doc_.Commit("renumber bubbles", subbl::DocumentChange::Kind::LineText);
+	statusBar()->showMessage(T("Renumbered"), 4000);
+	(void)bubbles;
+}
+
+void MainWindow::SetShowBubbleNumbers(bool on) {
+	show_bubble_numbers_ = on;
+	QSettings().setValue("bubble/show_numbers", on);
+	const bool guard = syncing_;
+	syncing_ = true;
+	numbers_box_->setChecked(on);
+	actionByName("bubble/numbers")->setChecked(on);
+	syncing_ = guard;
+	RefreshBubbleMarks();
+}
+
+void MainWindow::SetLinkedMove(bool on) {
+	linked_move_ = on;
+	QSettings().setValue("bubble/linked_move", on);
+	const bool guard = syncing_;
+	syncing_ = true;
+	linked_move_box_->setChecked(on);
+	actionByName("bubble/linked_move")->setChecked(on);
+	syncing_ = guard;
+}
+
+void MainWindow::RefreshBubbleMarks() {
+	std::vector<ScreenWidget::BubbleMark> marks;
+	if (show_bubble_numbers_) {
+		for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
+			AssDialogue const *line = doc_.Line(row);
+			if (!line) continue;
+			const auto serial = subbl::ParseSerial(line->Effect.get());
+			if (!serial || serial->kind != subbl::SerialKind::Bubble) continue;
+			const auto box = subbl::ReadBubble(*line);
+			const auto page = doc_.PageOfLine(row);
+			if (!box || !page) continue;
+			marks.push_back({*page, QPointF(box->x, box->y), serial->number});
+		}
+	}
+	screen_->SetBubbleMarks(std::move(marks));
 }
 
 std::pair<int, int> MainWindow::EditBoxSelection() const {

@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QImage>
 #include "subbl/document.h"
+#include "subbl/shapes.h"
 #include "subbl/export.h"
 #include "subbl/page_renderer.h"
 
@@ -27,7 +28,9 @@ class QSplitter;
 class QToolBar;
 class QListWidget;
 class QComboBox;
+class QCheckBox;
 class QSpinBox;
+class QToolButton;
 class QTableView;
 class QCloseEvent;
 class QDialog;
@@ -50,6 +53,29 @@ public:
 	QListWidget *pagesPanel() const { return pages_; }
 	QToolBar *visualToolsBar() const { return visual_tools_; }
 	ScreenWidget *screen() const { return screen_; }
+	/// Add a bubble of this shape. `where` is a point on a page (from a double-click or the right-click
+	/// menu); without one it goes in the middle of the page on the screen.
+	void AddBubble(subbl::Shape const &shape, std::optional<std::pair<size_t, QPointF>> where = std::nullopt);
+	/// The row of the bubble under a point on a page, or -1. The topmost one wins.
+	int BubbleAt(size_t page, QPointF point) const;
+	/// The shape the picker is set to.
+	subbl::Shape const &CurrentShape() const;
+	/// Add or select the text line of the bubble on `row` (the selected line by default).
+	void AddTextForBubble(int row = -1);
+	/// Renumber every bubble and its text line (one undo step).
+	void RenumberBubbles();
+	/// Show or hide the number boxes over the bubbles.
+	void SetShowBubbleNumbers(bool on);
+	bool ShowBubbleNumbers() const { return show_bubble_numbers_; }
+	/// Moving a bubble moves its text line with it (requirements section 9).
+	void SetLinkedMove(bool on);
+	bool LinkedMove() const { return linked_move_; }
+	/// The number boxes the screen draws, worked out from the bubbles in the script.
+	void RefreshBubbleMarks();
+
+	QCheckBox *numbersBox() const { return numbers_box_; }
+	QCheckBox *linkedMoveBox() const { return linked_move_box_; }
+	QToolButton *addBubbleButton() const { return bubble_button_; }
 	QSlider *seekBar() const { return seek_; }
 	QComboBox *zoomBox() const { return zoom_box_; }
 	QSpinBox *pageSpin() const { return page_spin_; }
@@ -267,6 +293,7 @@ private:
 	QComboBox *zoom_box_ = nullptr;
 	std::vector<std::pair<QMenu *, std::string>> recent_menus_;
 	QActionGroup *tags_group_ = nullptr;   ///< Show / Simplify / Hide Tags (radio)
+	QActionGroup *visual_group_ = nullptr;   ///< the visual tools: Standard, Move, Resize (radio)
 	QActionGroup *zoom_group_ = nullptr;   ///< the Set Zoom entries (radio)
 	QSpinBox *page_spin_ = nullptr;
 	QSpinBox *spacing_spin_ = nullptr;
@@ -286,6 +313,12 @@ private:
 	GridDelegate *grid_delegate_ = nullptr;
 	EditBar *edit_bar_ = nullptr;
 	QPlainTextEdit *original_box_ = nullptr;
+	QToolButton *bubble_button_ = nullptr;   ///< Add bubble, with the shape picker on its menu
+	QCheckBox *numbers_box_ = nullptr;
+	QCheckBox *linked_move_box_ = nullptr;
+	bool show_bubble_numbers_ = true;
+	bool linked_move_ = true;
+	std::optional<std::pair<size_t, QPointF>> menu_point_;   ///< where the screen was right-clicked
 	// Aegisub's InitialLineState: the text the active line had when it was picked
 	std::string initial_text_;
 	int initial_line_id_ = 0;

@@ -6,6 +6,8 @@
 #include <QAbstractScrollArea>
 #include <QImage>
 
+class QPainter;
+
 #include <functional>
 #include <optional>
 #include <map>
@@ -54,6 +56,9 @@ public:
 
 	/// Where page `index` is inside the viewport right now (may lie partly or fully outside it).
 	QRect PageRect(size_t index) const;
+	/// The page under a point of the viewport and where that point is on it, in page pixels.
+	/// Nothing when the point is beside the pages or in the gap between two.
+	std::optional<std::pair<size_t, QPointF>> PointOnPage(QPoint point) const;
 
 	/// Called when the person scrolls to another page.
 	std::function<void(size_t)> on_page_changed;
@@ -67,6 +72,23 @@ public:
 	/// True when the mouse comes over the screen, false when it leaves it (Aegisub's visual tools autohide).
 	std::function<void(bool)> on_hover;
 
+	/// A bubble's number box: which page it is on, its top-left corner in page pixels, and the number.
+	struct BubbleMark {
+		size_t page;
+		QPointF corner;
+		int number;
+		bool operator==(BubbleMark const &other) const {
+			return page == other.page && corner == other.corner && number == other.number;
+		}
+	};
+	/// The number boxes to draw over the pages. They are editor marks: RenderPage never draws them, so
+	/// they stay out of snapshots, copies and exports (requirements section 9).
+	void SetBubbleMarks(std::vector<BubbleMark> marks);
+	std::vector<BubbleMark> const &BubbleMarks() const { return marks_; }
+
+	/// Called on a double-click over a page: the page, the point on it, and the bubble number under it.
+	std::function<void(size_t page, QPointF point)> on_double_click;
+
 	/// One page drawn at its real size: the image with the subtitles on top, the image alone (`raw`),
 	/// or the subtitles alone on a transparent background (`subs_only`) — Aegisub's three PNG snapshots.
 	QImage RenderPage(size_t index, bool raw = false, bool subs_only = false);
@@ -78,11 +100,13 @@ protected:
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
+	void mouseDoubleClickEvent(QMouseEvent *event) override;
 	bool viewportEvent(QEvent *event) override;
 
 private:
 	struct OverlayImage { QPoint pos; QImage image; };
 	std::vector<OverlayImage> const& OverlayOf(size_t page);
+	void DrawBubbleMarks(QPainter &painter);
 	void Recompute();
 	void Relayout();   ///< offsets and scroll ranges from the current scale
 	void OnScrolled();
@@ -100,6 +124,7 @@ private:
 	size_t current_page_ = 0;
 	bool programmatic_ = false;
 	subbl::PageRenderer *renderer_ = nullptr;
+	std::vector<BubbleMark> marks_;
 	std::map<size_t, std::vector<OverlayImage>> overlays_;
 };
 

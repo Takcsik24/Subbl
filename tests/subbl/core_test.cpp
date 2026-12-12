@@ -12,6 +12,7 @@
 #include <libaegisub/fs.h>
 #include "subbl/charset.h"
 #include "subbl/font_collect.h"
+#include "subbl/shapes.h"
 #include "subbl/styles.h"
 #include "subbl/tag_edit.h"
 #include "subbl/txt_export.h"
@@ -1145,6 +1146,118 @@ static void TestTagEdit() {
 	CHECK_EQ(parsed.GetInt(parsed.BlockAtPos(1), 40, "\\fs"), 40);   // not set, so the style's size stands
 }
 
+static void TestBubbleShapes() {
+	using namespace subbl;
+	CHECK_EQ(Shapes().size(), size_t(7));
+	for (auto const &shape : Shapes()) {
+		// every shape is drawn in the same 100 x 100 box, so \fscx and \fscy are the bubble's size
+		CHECK(!shape.drawing.empty());
+		CHECK(shape.drawing.substr(0, 2) == "m ");
+		CHECK(shape.text_area.width > 0 && shape.text_area.height > 0);
+		CHECK(shape.text_area.x >= 0 && shape.text_area.y >= 0);
+		CHECK(shape.text_area.x + shape.text_area.width <= 100);
+		CHECK(shape.text_area.y + shape.text_area.height <= 100);
+		CHECK(FindShape(shape.id) == &shape);
+		CHECK(FindShapeByDrawing(shape.drawing) == &shape);
+	}
+	CHECK(FindShape("no such shape") == nullptr);
+
+	// a bubble line carries the shape at the size asked for, from its top-left corner
+	Shape const *oval = FindShape("oval");
+	CHECK(oval != nullptr);
+	BubbleBox box{30, 50, 200, 120, oval};
+	const std::string text = BubbleLineText(*oval, box);
+	CHECK(text.find("\\an7") != std::string::npos);
+	CHECK(text.find("\\pos(30,50)") != std::string::npos);
+	CHECK(text.find("\\fscx200\\fscy120") != std::string::npos);
+	CHECK(text.find("\\c&HFFFFFF&\\3c&H000000&") != std::string::npos);
+	CHECK(text.find("\\p1}") != std::string::npos);
+	CHECK(text.find(std::string(oval->drawing)) != std::string::npos);
+
+	// the text area scales with the bubble, and the text line sits in the middle of it
+	const ShapeRect area = box.TextArea();
+	CHECK_EQ(area.x, 30 + 14.6 * 2);
+	CHECK_EQ(area.width, 70.8 * 2);
+	// the oval's text area is 70.8 wide in the box, so its middle is 30 + (14.6 + 35.4) * 2 across
+	CHECK_EQ(BubbleTextLineText(box), std::string("{\\an5\\pos(130,110)}"));
+
+	// reading a bubble line back gives the same box
+	std::string err;
+	Document doc;
+	CHECK(doc.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1," + text + "\n" +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5\\pos(100,100)}Hi\n" +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,plain line\n", err));
+	auto read = ReadBubble(*doc.Line(0));
+	CHECK(read.has_value());
+	CHECK_EQ(read->x, 30.0);
+	CHECK_EQ(read->y, 50.0);
+	CHECK_EQ(read->width, 200.0);
+	CHECK_EQ(read->height, 120.0);
+	CHECK(read->shape == oval);
+	CHECK(!ReadBubble(*doc.Line(2)).has_value());   // no drawing, no bubble
+
+	// a line with a drawing Subbl did not make still has a box: all of it is text area
+	Document other;
+	CHECK(other.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\\pos(5,7)\\p1}m 0 0 l 50 0 l 50 50\n", err));
+	auto odd = ReadBubble(*other.Line(0));
+	CHECK(odd.has_value());
+	CHECK(odd->shape == nullptr);
+	CHECK_EQ(odd->TextArea().width, 100.0);
+
+	// moving a line moves its \pos, and the partner line is found by its serial
+	CHECK(MoveLine(*doc.Line(0), 10, -20));
+	CHECK_EQ(ReadBubble(*doc.Line(0))->x, 40.0);
+	CHECK_EQ(ReadBubble(*doc.Line(0))->y, 30.0);
+	CHECK(!MoveLine(*doc.Line(2), 10, 10));   // no \pos to move
+	CHECK_EQ(RowsOfSerial(doc.Ass(), Serial{SerialKind::Text, 1}).size(), size_t(1));
+	CHECK_EQ(RowsOfSerial(doc.Ass(), Serial{SerialKind::Text, 1})[0], 1);
+	CHECK(RowsOfSerial(doc.Ass(), Serial{SerialKind::Bubble, 9}).empty());
+
+	// adding a bubble puts it after the last line of its page and selects it, in one undo step
+	Document add;
+	CHECK(add.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,first page line\n", err));
+	const int bubble_row = AddBubble(add, *oval, 0, BubbleBox{10, 20, 150, 90, oval});
+	CHECK_EQ(bubble_row, 1);
+	CHECK_EQ(add.ActiveRow(), 1);
+	CHECK_EQ(add.Line(1)->Effect.get(), std::string("bubble 1"));
+	CHECK_EQ(add.Line(1)->Layer, 0);
+	CHECK_EQ(add.UndoDescription(), std::string("add bubble"));
+	CHECK(ReadBubble(*add.Line(1)).has_value());
+
+	// its text line goes right after it, one layer up, in the middle of the text area
+	const int text_row = AddTextForBubble(add, bubble_row);
+	CHECK_EQ(text_row, 2);
+	CHECK_EQ(add.ActiveRow(), 2);
+	CHECK_EQ(add.Line(2)->Effect.get(), std::string("text 1"));
+	CHECK_EQ(add.Line(2)->Layer, 1);
+	CHECK_EQ(add.Line(2)->Text.get(), BubbleTextLineText(*ReadBubble(*add.Line(1))));
+	CHECK_EQ(add.UndoDescription(), std::string("add text for bubble"));
+
+	// asking again picks the line that is already there instead of adding another
+	add.SetSelection({0}, 0);
+	CHECK_EQ(AddTextForBubble(add, bubble_row), 2);
+	CHECK_EQ(add.ActiveRow(), 2);
+	CHECK_EQ(add.LineCount(), 3);
+	CHECK_EQ(AddTextForBubble(add, 0), -1);   // not a bubble
+
+	// the next bubble takes the next number, and deleting one in the middle leaves its number behind
+	const int second = AddBubble(add, *FindShape("rectangle"), 0, BubbleBox{0, 0, 100, 100});
+	CHECK_EQ(add.Line(second)->Effect.get(), std::string("bubble 2"));
+	const int third = AddBubble(add, *FindShape("rectangle"), 0, BubbleBox{0, 0, 100, 100});
+	CHECK_EQ(add.Line(third)->Effect.get(), std::string("bubble 3"));
+	add.DeleteLines({second});
+	CHECK_EQ(NextSerial(add.Ass()), 4);   // the gap at 2 stays a gap
+
+	// a new bubble is a quarter of the page wide, three to two, in the middle of the page
+	const BubbleBox fresh = DefaultBubbleBox(800, 1200);
+	CHECK_EQ(fresh.width, 200.0);
+	CHECK_EQ(fresh.height, 400.0 / 3);
+	CHECK_EQ(fresh.x, 300.0);
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -1155,6 +1268,7 @@ int main() {
 	TestExport();
 	TestLineOps();
 	TestStyles();
+	TestBubbleShapes();
 	TestTagEdit();
 	TestAttachments();
 	TestCharset();

@@ -594,6 +594,7 @@ subbl_core_src = files(
     'src/subbl/export.cpp',
     'src/subbl/font_collect.cpp',
     'src/subbl/line_ops.cpp',
+    'src/subbl/shapes.cpp',
     'src/subbl/styles.cpp',
     'src/subbl/tag_edit.cpp',
     'src/subbl/json.cpp',
