@@ -24,6 +24,16 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	if (!line) return {};
 	if (role == CommentRole) return line->Comment;
 	if (role == Qt::TextAlignmentRole) return Alignment(index.column());
+	// The warning mark goes in front of the line number, its reasons in that cell's tooltip
+	// (requirements section 11).
+	if (index.column() == Number) {
+		const auto warning = warnings_.find(index.row());
+		if (warning != warnings_.end()) {
+			if (role == Qt::ToolTipRole) return warning->second;
+			if (role == Qt::DisplayRole)
+				return QString::fromUtf8(kWarningMark) + QString(" %1").arg(index.row() + 1);
+		}
+	}
 	// The grid paints a commented line on its own background, as Aegisub does, so the text stays plain.
 	if (role != Qt::DisplayRole && role != Qt::EditRole) return {};
 	switch (index.column()) {
@@ -39,6 +49,14 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	case Text: return TextForGrid(line->Text.get(), tag_mode_, hide_char_);
 	}
 	return {};
+}
+
+void DocumentModel::SetWarnings(std::map<int, QString> reasons) {
+	if (reasons == warnings_) return;
+	warnings_ = std::move(reasons);
+	if (rowCount() > 0)
+		Q_EMIT dataChanged(index(0, Number), index(rowCount() - 1, Number),
+		                   {Qt::DisplayRole, Qt::ToolTipRole});
 }
 
 QString DocumentModel::TextForGrid(std::string const &text, int mode, QString const &symbol) {

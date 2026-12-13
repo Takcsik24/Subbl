@@ -44,6 +44,8 @@
 #include "../../src/subbl_qt/color_picker_dialog.h"
 #include "../../src/subbl_qt/style_editor_dialog.h"
 #include "../../src/subbl_qt/style_manager_dialog.h"
+#include "../../src/subbl_qt/warnings_dialog.h"
+#include "subbl/warnings.h"
 #include <QClipboard>
 #include <algorithm>
 #include <QMessageBox>
@@ -259,7 +261,9 @@ private Q_SLOTS:
 		QCOMPARE(w.grid()->model()->rowCount(), 2);
 		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Hello"));
 		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Style).data().toString(), QString("Default"));
-		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toInt(), 2);
+		// the number, behind the warning mark these two bubbles earn for having no text line yet
+		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toString(),
+		         QString::fromUtf8(subbl_qt::DocumentModel::kWarningMark) + " 2");
 		QVERIFY(w.filePath().isEmpty());   // an import has no project path yet
 		QVERIFY(!w.document().IsModified());
 		// The first line is selected and shown in the edit box.
@@ -548,6 +552,113 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("renumber bubbles"));
 	}
 
+	void warningsMarkTheLinesAndStopASave() {
+		QTemporaryDir dir;
+		QString path = dir.filePath("warn.ass");
+		{
+			QFile f(path);
+			f.open(QIODevice::WriteOnly);
+			f.write("[Script Info]\nScriptType: v4.00+\nPlayResX: 800\nPlayResY: 600\n\n"
+			        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+			        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
+			        "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+			        "Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n"
+			        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+			        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,{\\pos(10,10)\\p1}m 0 0 l 9 9\n"
+			        "Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5\\move(1,2,3,4)}moving\n"
+			        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,plain line\n");
+		}
+		MainWindow w;
+		QVERIFY(w.OpenFile(path));
+
+		// the line that moves is the one warned about
+		const auto warnings = w.Warnings();
+		QCOMPARE(warnings.size(), size_t(1));
+		QCOMPARE(warnings.front().row, 1);
+		QCOMPARE(QString::fromStdString(warnings.front().tags.front()), QString("\\move"));
+
+		// the grid marks it in front of the line number, with the reasons as that cell's tooltip
+		auto *model = w.grid()->model();
+		const QString mark = QString::fromUtf8(subbl_qt::DocumentModel::kWarningMark);
+		QVERIFY(model->data(model->index(1, 0), Qt::DisplayRole).toString().startsWith(mark));
+		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("Animated tags"));
+		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("\\move"));
+		// the lines with nothing wrong carry neither
+		QCOMPARE(model->data(model->index(2, 0), Qt::DisplayRole).toString(), QString("3"));
+		QVERIFY(!model->data(model->index(2, 0), Qt::ToolTipRole).isValid());
+
+		// Saving asks first, and Cancel means no save: the file dialog never opens
+		int asked = 0;
+		size_t listed = 0;
+		auto moment = subbl_qt::WarningsDialog::Moment::Review;
+		w.ask_warnings = [&](subbl_qt::WarningsDialog::Moment at,
+		                     std::vector<subbl::LineWarning> const &list) -> bool {
+			++asked;
+			moment = at;
+			listed = list.size();
+			return false;
+		};
+		w.actionByName("subtitle/save")->trigger();
+		QCOMPARE(asked, 1);
+		QCOMPARE(moment, subbl_qt::WarningsDialog::Moment::Save);
+		QCOMPARE(listed, size_t(1));
+		w.actionByName("tool/export")->trigger();
+		QCOMPARE(asked, 2);
+		QCOMPARE(moment, subbl_qt::WarningsDialog::Moment::Export);
+
+		// Taking the tags off clears the warning and the mark with it
+		QCOMPARE(subbl::RemoveAnimatedTags(w.document(), {1}, "remove animated tags"), 1);
+		QVERIFY(w.Warnings().empty());
+		QCOMPARE(model->data(model->index(1, 0), Qt::DisplayRole).toString(), QString("2"));
+	}
+
+	void warningsDialogListsEveryLine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));   // two bubbles, neither with a text line
+		const auto warnings = w.Warnings();
+		QCOMPARE(warnings.size(), size_t(2));
+
+		subbl_qt::WarningsDialog dialog(warnings, subbl_qt::WarningsDialog::Moment::Save, &w);
+		QCOMPARE(dialog.list()->topLevelItemCount(), 2);
+		QCOMPARE(dialog.list()->topLevelItem(0)->text(0), QString("1"));   // the grid's line number
+		QVERIFY(dialog.list()->topLevelItem(0)->text(2).contains("no text line"));
+		QCOMPARE(dialog.continueButton()->text(), QString("Save anyway"));
+		// nothing to take off these lines, so the button is there but does nothing
+		QVERIFY(!dialog.removeButton()->isEnabled());
+		QVERIFY(w.findChild<QDialog *>("warnings") != nullptr);
+
+		// Go to line picks it in the grid
+		int went_to = -1;
+		dialog.OnGoToLine([&](int row) { went_to = row; });
+		dialog.list()->setCurrentItem(dialog.list()->topLevelItem(1));
+		dialog.goToButton()->click();
+		QCOMPARE(went_to, 1);
+
+		// the first button carries the save on, Cancel stops it
+		dialog.continueButton()->click();
+		QCOMPARE(dialog.result(), int(QDialog::Accepted));
+		QVERIFY(!dialog.RemoveTags());
+
+		// an export says so instead, and a fit has nothing to carry on with
+		subbl_qt::WarningsDialog as_export(warnings, subbl_qt::WarningsDialog::Moment::Export, &w);
+		QCOMPARE(as_export.continueButton()->text(), QString("Export anyway"));
+		QVERIFY(as_export.findChild<QPushButton *>("warningsCancel") != nullptr);
+		subbl_qt::WarningsDialog as_review(warnings, subbl_qt::WarningsDialog::Moment::Review, &w);
+		QCOMPARE(as_review.continueButton()->text(), QString("Close"));
+		QVERIFY(as_review.findChild<QPushButton *>("warningsCancel") == nullptr);
+
+		// with tags to take off, that button closes the dialog asking for it
+		std::vector<subbl::LineWarning> with_tags = warnings;
+		with_tags.front().tags.push_back("\\fad");
+		with_tags.front().kinds.push_back(subbl::WarningKind::AnimatedTags);
+		subbl_qt::WarningsDialog removable(with_tags, subbl_qt::WarningsDialog::Moment::Save, &w);
+		QVERIFY(removable.removeButton()->isEnabled());
+		removable.removeButton()->click();
+		QVERIFY(removable.RemoveTags());
+		QCOMPARE(removable.result(), int(QDialog::Accepted));
+	}
+
 	void textIsFittedIntoItsBubble() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -569,6 +680,17 @@ private Q_SLOTS:
 		auto *fit = w.findChild<QPushButton *>("fitButton");
 		auto *fit_all = w.findChild<QPushButton *>("fitAllButton");
 		QVERIFY(fit && fit_all);
+		// a fit ends by showing what is wrong with the project; the dialog is the hook's job here
+		int asked = 0;
+		auto last_moment = subbl_qt::WarningsDialog::Moment::Save;
+		std::vector<subbl::LineWarning> last_warnings;
+		w.ask_warnings = [&](subbl_qt::WarningsDialog::Moment moment,
+		                     std::vector<subbl::LineWarning> const &warnings) -> bool {
+			++asked;
+			last_moment = moment;
+			last_warnings = warnings;
+			return true;
+		};
 
 		// nothing is selected but the text line: the button breaks and shrinks it, as one undo step
 		w.document().SetSelection({text}, text);
@@ -629,6 +751,21 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), QString::fromStdString(typed));
 		QVERIFY(w.statusBar()->currentMessage().contains("does not fit"));
 		QVERIFY(w.statusBar()->currentMessage().contains(QString::number(text + 1)));
+		// and the line that would not fit is one of the warnings, with its mark in the grid
+		QVERIFY(asked > 0);
+		QCOMPARE(last_moment, subbl_qt::WarningsDialog::Moment::Review);
+		QVERIFY(std::any_of(last_warnings.begin(), last_warnings.end(),
+		                    [&](subbl::LineWarning const &warning) {
+			return warning.row == text &&
+			       std::find(warning.kinds.begin(), warning.kinds.end(),
+			                 subbl::WarningKind::FitFailed) != warning.kinds.end();
+		}));
+		QVERIFY(w.grid()->model()->data(w.grid()->model()->index(text, 0), Qt::ToolTipRole)
+		            .toString().contains("does not fit"));
+		// editing that line again makes the old failure stale
+		w.document().SetLineText(text, "{\\an5}short");
+		QVERIFY(!w.grid()->model()->data(w.grid()->model()->index(text, 0), Qt::ToolTipRole)
+		             .toString().contains("does not fit"));
 	}
 
 	void editBarShowsTheLinesFields() {

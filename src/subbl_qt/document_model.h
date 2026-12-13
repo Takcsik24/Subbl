@@ -4,6 +4,7 @@
 #include "subbl/document.h"
 
 #include <QAbstractTableModel>
+#include <map>
 #include <QString>
 
 namespace subbl_qt {
@@ -42,12 +43,19 @@ public:
 	/// The text of a line as the grid shows it in the given mode.
 	static QString TextForGrid(std::string const &text, int mode, QString const &symbol);
 
+	/// What is wrong with which line (requirements section 11): the mark goes in front of the line
+	/// number and the text becomes that cell's tooltip. Rows not in the map carry no mark.
+	void SetWarnings(std::map<int, QString> reasons);
+	std::map<int, QString> const &Warnings() const { return warnings_; }
+	static constexpr const char *kWarningMark = "\xE2\x9A\xA0";   // U+26A0 WARNING SIGN
+
 	static constexpr const char *kDefaultHideChar = "\xE2\x98\x80";   // U+2600 SUN, as in Aegisub
 
 private:
 	subbl::Document &doc_;
 	int tag_mode_ = 1;   // Aegisub's default: simplify
 	QString hide_char_ = QString::fromUtf8(kDefaultHideChar);
+	std::map<int, QString> warnings_;
 };
 
 }

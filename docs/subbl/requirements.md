@@ -240,6 +240,28 @@ No timecodes exist, so animated tags have no meaning.
 - **Grid warning mark:** one symbol per line, tooltip lists reasons: animated or karaoke tags, failed fit, bubble without text line, text line without bubble, duplicate serial number.
 - libass shows animated tags as one frozen state; known limit of the page-slot design.
 
+### What is built so far
+
+- `subbl::CheckLines` (`src/subbl/warnings.{h,cpp}`) goes through the lines and reports what is wrong
+  with each: animated tags (`\fad`, `\fade`, `\move`, `\t`), karaoke tags (`\k`, `\K`, `\kf`, `\ko`,
+  `\kt`), a line the last fit could not manage, a bubble with no text line, a text line with no bubble,
+  and two lines carrying the same number. A commented line is not drawn, so it is not warned about.
+- `subbl::RemoveAnimatedTags` takes those tags off as one undo step: `\move` becomes a `\pos` where the
+  movement began, `\fad`, `\fade` and whole `\t(...)` go, the karaoke tags go, and a block left with
+  nothing in it goes with them. Every other tag is kept exactly as the person wrote it.
+- The grid puts a warning mark in front of the line number and the reasons in that cell's tooltip.
+- The Warnings dialog lists every warned line by grid line number, with its page and what is wrong
+  with it; Go to line (or a double-click) selects it in the grid and scrolls the screen to its page.
+  It opens before a save and before an export, where its first button is Save anyway or Export anyway
+  and Cancel stops the save, and after a fit, where there is nothing to carry on with and the button
+  says Close. "Remove these tags" is there whenever a listed line has any, and takes them off the
+  listed lines before carrying on. There is no "don't show again", as section 11 asks.
+- The dialog lists everything that is wrong, not only the tags (the owner's choice), so a project with
+  a bubble whose text line has not been written yet is reported too.
+- Automatic saves never open it: it is on the Save and Save as commands and on Export, not on the
+  autosave or on "save on every change".
+- Not built yet: nothing of section 11 is outstanding.
+
 ## 12. Export and TXT
 
 - File > Export Subtitles... opens the Export dialog as in Aegisub: Filters list with checkboxes (Move Up, Move Down, Select All, Select None), description box, Text encoding dropdown. Kept filters: Clean Tags ("Clean subtitle lines by re-arranging ASS tags and override blocks within the lines") and Fix Styles ("Fixes styles by replacing any style that isn't available on file with Default."). Removed: Karaoke template, Transform Framerate. No TXT filter; TXT is an output format (below).

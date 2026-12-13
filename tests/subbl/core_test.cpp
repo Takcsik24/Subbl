@@ -19,6 +19,7 @@
 #include "subbl/fit_text.h"
 #include "subbl/text_measure.h"
 #include "subbl/txt_export.h"
+#include "subbl/warnings.h"
 #include "subbl/zip.h"
 
 #include "ass_attachment.h"
@@ -714,6 +715,85 @@ static PixBox BoxOfAlpha(std::vector<uint8_t> const& bgra, int w, int h) {
 
 static bool BoxNear(PixBox const& b, int x, int y, int w, int h, int tol) {
 	return !b.empty() && std::abs(b.x0 - x) <= tol && std::abs(b.y0 - y) <= tol && std::abs((b.x1 - b.x0) - w) <= tol && std::abs((b.y1 - b.y0) - h) <= tol;
+}
+
+static void TestWarnings() {
+	using namespace subbl;
+
+	// The tags a page has no time for, each found once however often it appears
+	CHECK_EQ(AnimatedTagsIn("{\\pos(1,2)\\b1}plain").size(), size_t(0));
+	{
+		auto found = AnimatedTagsIn("{\\move(1,2,3,4)\\t(0,500,\\frz30)}spin{\\fad(100,200)}");
+		CHECK_EQ(found.size(), size_t(3));
+		CHECK_EQ(found[0], "\\move");
+		CHECK_EQ(found[1], "\\t");
+		CHECK_EQ(found[2], "\\fad");
+	}
+	CHECK_EQ(AnimatedTagsIn("{\\fade(255,0,255,0,1,2,3)}x").front(), "\\fade");
+	CHECK_EQ(AnimatedTagsIn("{\\k50}ka{\\kf20}ra{\\K10}o{\\ko5}ke{\\kt100}!").size(), size_t(5));
+	// tags that only look like them are left alone
+	CHECK(AnimatedTagsIn("{\\fscx50\\fn Movie\\be1}x").empty());
+
+	// Taking them off: the line stays where the movement began, the rest simply goes
+	CHECK_EQ(WithoutAnimatedTags("{\\move(10,20,300,400)}hi"), "{\\pos(10,20)}hi");
+	CHECK_EQ(WithoutAnimatedTags("{\\move(10.5,20,300,400,0,500)\\b1}hi"), "{\\pos(10.5,20)\\b1}hi");
+	CHECK_EQ(WithoutAnimatedTags("{\\an5\\fad(100,200)\\pos(1,2)}hi"), "{\\an5\\pos(1,2)}hi");
+	CHECK_EQ(WithoutAnimatedTags("{\\t(0,500,\\frz30\\fscx120)\\c&HFF&}hi"), "{\\c&HFF&}hi");
+	CHECK_EQ(WithoutAnimatedTags("{\\k50}ka{\\kf20}ra"), "kara");       // the empty blocks go too
+	CHECK_EQ(WithoutAnimatedTags("{\\b1}plain"), "{\\b1}plain");
+	CHECK_EQ(WithoutAnimatedTags("no tags at all"), "no tags at all");
+
+	// What is wrong with a whole project
+	Document doc;
+	std::string err;
+	CHECK(doc.OpenScript(std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,{\\pos(10,10)\\p1}m 0 0 l 9 9\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5\\move(1,2,3,4)}moving\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 2,{\\pos(20,20)\\p1}m 0 0 l 9 9\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 3,{\\an5}orphan\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 3,{\\an5\\k20}twin\n"
+		"Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\\fad(1,2)}commented out\n", err));
+
+	auto found = CheckLines(doc);
+	CHECK_EQ(found.size(), size_t(4));
+	// row 1: the text line that moves
+	CHECK_EQ(found[0].row, 1);
+	CHECK_EQ(found[0].kinds.size(), size_t(1));
+	CHECK(found[0].kinds.front() == WarningKind::AnimatedTags);
+	CHECK_EQ(found[0].tags.front(), "\\move");
+	// row 2: a bubble whose text line never arrived
+	CHECK_EQ(found[1].row, 2);
+	CHECK(found[1].kinds.front() == WarningKind::BubbleWithoutText);
+	// rows 3 and 4: two text lines with the same number and no bubble 3 at all
+	CHECK_EQ(found[2].row, 3);
+	CHECK_EQ(found[2].kinds.size(), size_t(2));
+	CHECK(found[2].kinds[0] == WarningKind::TextWithoutBubble);
+	CHECK(found[2].kinds[1] == WarningKind::DuplicateSerial);
+	CHECK_EQ(found[3].row, 4);
+	CHECK(found[3].kinds[0] == WarningKind::KaraokeTags);
+	// the commented line is not drawn, so it is not warned about
+	CHECK(std::none_of(found.begin(), found.end(), [](LineWarning const& w) { return w.row == 5; }));
+
+	// a row the last fit could not manage is warned about as well
+	auto with_fit = CheckLines(doc, {0});
+	CHECK_EQ(with_fit.size(), size_t(5));
+	CHECK_EQ(with_fit[0].row, 0);
+	CHECK(with_fit[0].kinds.front() == WarningKind::FitFailed);
+
+	// Removing the tags is one undo step and leaves everything else alone
+	CHECK_EQ(RemoveAnimatedTags(doc, {0, 1, 2, 3, 4, 5}, "remove animated tags"), 2);
+	CHECK_EQ(doc.Line(1)->Text.get(), "{\\an5\\pos(1,2)}moving");
+	CHECK_EQ(doc.Line(4)->Text.get(), "{\\an5}twin");
+	CHECK_EQ(doc.UndoDescription(), "remove animated tags");
+	CHECK_EQ(RemoveAnimatedTags(doc, {0, 1, 2, 3, 4, 5}, "remove animated tags"), 0);
+	doc.Undo();
+	CHECK_EQ(doc.Line(1)->Text.get(), "{\\an5\\move(1,2,3,4)}moving");
+
+	// every kind has something to say for itself
+	for (auto kind : {WarningKind::AnimatedTags, WarningKind::KaraokeTags, WarningKind::FitFailed,
+	                  WarningKind::BubbleWithoutText, WarningKind::TextWithoutBubble,
+	                  WarningKind::DuplicateSerial})
+		CHECK(std::string(WarningText(kind)).size() > 10);
 }
 
 static void TestFitText() {
@@ -1576,6 +1656,7 @@ int main() {
 	TestDocumentPages();
 	TestPageScript();
 	TestTextMeasure();
+	TestWarnings();
 	TestFitText();
 	TestFitDocument();
 	TestPageRenderer();

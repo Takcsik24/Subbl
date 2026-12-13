@@ -39,6 +39,7 @@
 #include "subbl/bubble.h"
 #include "subbl/bubble_lines.h"
 #include "subbl/fit_text.h"
+#include "subbl/warnings.h"
 #include "subbl/line_ops.h"
 #include "subbl/shapes.h"
 #include "subbl/styles.h"
@@ -1041,6 +1042,16 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure ||
 	    change.kind == Kind::LineText || change.kind == Kind::Styles)
 		ApplyGridColumns();
+	// What is wrong with the lines follows them (requirements section 11). A row the last fit could
+	// not manage is forgotten as soon as the lines move or that line is edited again.
+	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure) fit_failed_.clear();
+	else if (change.kind == Kind::LineText && !change.rows.empty())
+		fit_failed_.erase(std::remove_if(fit_failed_.begin(), fit_failed_.end(), [&](int row) {
+			return std::find(change.rows.begin(), change.rows.end(), row) != change.rows.end();
+		}), fit_failed_.end());
+	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure ||
+	    change.kind == Kind::LineText)
+		RefreshWarnings();
 	// Aegisub option "App/Auto/Save on Every Change" (subs_controller.cpp): it saves the file itself
 	// after every change, once the project has a name.
 	if (change.kind != Kind::Selection && change.kind != Kind::Saved && !path_.isEmpty() &&
@@ -1673,6 +1684,40 @@ void MainWindow::RenumberBubbles() {
 	(void)bubbles;
 }
 
+std::vector<subbl::LineWarning> MainWindow::Warnings() const {
+	return subbl::CheckLines(doc_, fit_failed_);
+}
+
+void MainWindow::RefreshWarnings() {
+	if (!model_) return;
+	std::map<int, QString> reasons;
+	for (auto const &warning : Warnings())
+		reasons[warning.row] = WarningsDialog::ReasonsText(warning, "\n");
+	model_->SetWarnings(std::move(reasons));
+}
+
+bool MainWindow::WarnAbout(WarningsDialog::Moment moment) {
+	const auto warnings = Warnings();
+	if (warnings.empty()) return true;
+	if (ask_warnings) return ask_warnings(moment, warnings);
+
+	WarningsDialog dialog(warnings, moment, this);
+	dialog.OnGoToLine([this](int row) {
+		doc_.SetSelection({row}, row);
+		ShowLine(row);
+	});
+	const bool carry_on = dialog.exec() == QDialog::Accepted;
+	if (dialog.RemoveTags()) {
+		std::vector<int> rows;
+		for (auto const &warning : warnings)
+			if (!warning.tags.empty()) rows.push_back(warning.row);
+		const int changed = subbl::RemoveAnimatedTags(doc_, rows, "remove animated tags");
+		statusBar()->showMessage(changed == 1 ? T("Tags removed from one line")
+		                                      : T("Tags removed from %1 lines").arg(changed), 4000);
+	}
+	return carry_on;
+}
+
 void MainWindow::FitText(bool all) {
 	std::vector<int> rows;
 	if (all) rows = subbl::TextLineRows(doc_);
@@ -1698,6 +1743,7 @@ void MainWindow::FitText(bool all) {
 	const int fitted = subbl::FitTextLines(doc_, rows, options,
 	                                       all ? "fit all text" : "fit text", &too_small);
 	QApplication::restoreOverrideCursor();
+	fit_failed_ = too_small;
 	if (!too_small.empty()) {
 		const int smallest = int(options.min_font_size);
 		statusBar()->showMessage(too_small.size() == 1
@@ -1706,10 +1752,11 @@ void MainWindow::FitText(bool all) {
 			: T("%1 lines do not fit their bubbles above the minimum font size of %2.")
 			      .arg(int(too_small.size())).arg(smallest),
 			8000);
-		return;
 	}
-	if (fitted == 0) statusBar()->showMessage(T("Nothing to change: the text already fits."), 4000);
+	else if (fitted == 0) statusBar()->showMessage(T("Nothing to change: the text already fits."), 4000);
 	else statusBar()->showMessage(fitted == 1 ? T("Text fitted") : T("%1 lines fitted").arg(fitted), 4000);
+	RefreshWarnings();
+	WarnAbout(WarningsDialog::Moment::Review);
 }
 
 void MainWindow::SetShowBubbleNumbers(bool on) {
@@ -2237,6 +2284,7 @@ bool MainWindow::ExportFile(QString const &path, subbl::ExportFormat format, std
 }
 
 void MainWindow::ExportDialogRun() {
+	if (!WarnAbout(WarningsDialog::Moment::Export)) return;
 	QSettings settings;
 	const auto saved = settings.value("export/format", 0).toInt() == 1 ? subbl::ExportFormat::Txt : subbl::ExportFormat::Ass;
 	auto const &props = doc_.Ass().Properties;
@@ -2954,6 +3002,7 @@ void MainWindow::OpenDialog() {
 }
 
 void MainWindow::SaveDialog(bool force_ask) {
+	if (!WarnAbout(WarningsDialog::Moment::Save)) return;
 	QString path = path_;
 	if (path.isEmpty() || force_ask) {
 		path = QFileDialog::getSaveFileName(this, T("Save Subtitles"), path_, T("Subbl projects (*.subbl)"));
