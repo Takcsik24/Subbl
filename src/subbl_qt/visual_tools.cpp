@@ -23,6 +23,10 @@ namespace {
 /// How near a line's own position a press counts as grabbing it, in script units.
 constexpr double kGrabRadius = 12;
 
+/// Aegisub keeps its own pi in these tools (visual_tool_rotatez.cpp); MSVC has no kPi without a
+/// define, so Subbl does the same.
+constexpr double kPi = 3.1415926535897932;
+
 /// A number for a tag, with no trailing zeroes.
 std::string Num(double value) {
 	std::string text = agi::format("%.2f", value);
@@ -152,7 +156,7 @@ bool VisualTools::Press(size_t page, QPointF point, QPointF view) {
 		if (tool_ == Tool::RotateZ) {
 			// VisualToolRotateZ::InitializeHold
 			const QPointF v = pivot - point;
-			start_angle_ = RotationZOf(*line) + std::atan2(v.y(), v.x()) * 180 / M_PI;
+			start_angle_ = RotationZOf(*line) + std::atan2(v.y(), v.x()) * 180 / kPi;
 		}
 		else {
 			// VisualToolRotateXY::InitializeHold
@@ -266,7 +270,7 @@ void VisualTools::Move(QPointF point, QPointF view) {
 		if (tool_ == Tool::RotateZ) {
 			// VisualToolRotateZ::UpdateHold
 			const QPointF v = PivotOf(*line) - point;
-			double angle = start_angle_ - std::atan2(v.y(), v.x()) * 180 / M_PI;
+			double angle = start_angle_ - std::atan2(v.y(), v.x()) * 180 / kPi;
 			if (ctrl_) angle = std::floor(angle / 30 + 0.5) * 30;
 			angle = std::fmod(angle + 360, 360);
 			SetSelectedTag("\\frz", Num4(angle));
@@ -443,7 +447,7 @@ namespace {
 /// 2500 units away. A point on the plane comes out where it is when nothing is rotated.
 QPointF Project(QPointF p, double rx, double ry, double rz, double fscx, double fscy,
                 double fax, double fay) {
-	const double rad = M_PI / 180;
+	const double rad = kPi / 180;
 	double x = (p.x() + fax * p.y()) * fscx / 100;
 	double y = (p.y() + fay * p.x()) * fscy / 100;
 	double z = 0;
@@ -498,7 +502,7 @@ void VisualTools::AddRotateZShapes(Marks &marks, AssDialogue const &line) const 
 	}
 
 	// the baseline through the pivot, and the small circles where it meets the ring
-	const double rad = angle * M_PI / 180;
+	const double rad = angle * kPi / 180;
 	const QPointF along(std::cos(-rad), std::sin(-rad));
 	const double units = radius / view_scale_;
 	Shape baseline;
@@ -564,7 +568,7 @@ void VisualTools::AddRotateXYShapes(Marks &marks, AssDialogue const &line) const
 	}
 
 	// the three axes, the Z one coming out of the page
-	const double rad = M_PI / 180;
+	const double rad = kPi / 180;
 	auto axis_end = [&](int which) {
 		QPointF flat(which == 0 ? 50.0 : 0.0, which == 1 ? 50.0 : 0.0);
 		if (which != 2) return at(flat.x(), flat.y());
