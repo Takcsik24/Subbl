@@ -56,24 +56,42 @@ $gitHash = git -C $repositoryRootPath rev-parse --short HEAD 2>$null
 $gitVersionString = $gitRevision, $gitBranch, $gitHash -join '-'
 $exactGitTag = git -C $repositoryRootPath describe --exact-match --tags 2>$null
 
-if ($gitVersionString -eq $version['BUILD_GIT_VERSION_STRING']) {
+# The same defaults version.sh writes: a tree with no version tag (a fork before its first release)
+# still needs these, or res.rc will not compile. They are also retyped on the way in, because the
+# header gives every value back as a number or a string: TAGGED_RELEASE goes into an #if, so it has to
+# come out a plain 0 or 1, and RESOURCE_BASE_VERSION has to stay three numbers rather than one string.
+$tagged = $version['TAGGED_RELEASE']
+$version['TAGGED_RELEASE'] = if ($tagged -eq 1 -or "$tagged" -eq 'True') { 1 } else { 0 }
+
+$installer = "$($version['INSTALLER_VERSION'])"
+if ($installer -notmatch '^\d+\.\d+\.\d+') {
+  $installer = '0.0.0'
+}
+$version['INSTALLER_VERSION'] = $installer
+
+$resource = $version['RESOURCE_BASE_VERSION']
+if ($resource -is [object[]] -and $resource.Count -eq 3) {
+  $version['RESOURCE_BASE_VERSION'] = @([int]$resource[0], [int]$resource[1], [int]$resource[2])
+}
+elseif ("$resource" -match '(\d+)\D+(\d+)\D+(\d+)') {
+  $version['RESOURCE_BASE_VERSION'] = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+}
+else {
+  $version['RESOURCE_BASE_VERSION'] = @(0, 0, 0)
+}
+
+# Nothing to do when the version has not moved and the header already holds those three as they are
+# written below; a header from an older version of this script is rewritten even so.
+if ($gitVersionString -eq $version['BUILD_GIT_VERSION_STRING'] -and
+    (Get-Content $gitVersionHeaderPath -Raw -ErrorAction SilentlyContinue) -match
+      "#define TAGGED_RELEASE $($version['TAGGED_RELEASE'])\b" -and
+    (Get-Content $gitVersionHeaderPath -Raw -ErrorAction SilentlyContinue) -match
+      '#define RESOURCE_BASE_VERSION \d+, \d+, \d+') {
   exit 0
 }
 
-# The same defaults version.sh writes: a tree with no version tag (a fork before its first release)
-# still needs these, or res.rc fails to compile with "undefined keyword or key name".
-if (-not ($version['RESOURCE_BASE_VERSION'] -is [object[]])) {
-  $version['RESOURCE_BASE_VERSION'] = @(0, 0, 0)   # read back from the header it is a string, so retype it
-}
-if ($null -eq $version['INSTALLER_VERSION']) {
-  $version['INSTALLER_VERSION'] = '0.0.0'
-}
-if ($null -eq $version['TAGGED_RELEASE']) {
-  $version['TAGGED_RELEASE'] = $false
-}
-
 if ($exactGitTag -match $semVerMatch) {
-  $version['TAGGED_RELEASE'] = $true
+  $version['TAGGED_RELEASE'] = 1
   $version['RESOURCE_BASE_VERSION'] = $Matches[1..3]
   $joinedVersion = $Matches[1..3] -join '.'
 
@@ -83,7 +101,7 @@ if ($exactGitTag -match $semVerMatch) {
   foreach ($rev in (git -C $repositoryRootPath rev-list --tags 2>$null)) {
     $tag = git -C $repositoryRootPath describe --exact-match --tags $rev 2>$null
     if ($tag -match $semVerMatch) {#
-      $version['TAGGED_RELEASE'] = $false
+      $version['TAGGED_RELEASE'] = 0
       $version['RESOURCE_BASE_VERSION'] = $Matches[1..3]
       $version['INSTALLER_VERSION'] = ($Matches[1..3] -join '.')
       break;
