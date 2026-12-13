@@ -387,13 +387,12 @@ void MainWindow::BuildCentral() {
 	visual_tools_->setOrientation(Qt::Vertical);
 	visual_tools_->setMovable(false);
 	// Aegisub's visual tools, with its own names and shortcuts (requirements section 7). Aegisub's
-	// Standard sets the position on a double-click; in Subbl that belongs to the Position tool, because
-	// a double-click in Standard mode adds a bubble.
+	// Standard sets the position on a double-click; in Subbl it adds a bubble, and positioning by
+	// double-click is left to the Drag tool, which Aegisub gives it as well.
 	visual_group_ = new QActionGroup(this);
 	struct ToolEntry { const char *name; const char *label; const char *help; QKeySequence key; };
 	const ToolEntry tools[] = {
-	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", {}},
-	    {"visual/position", "Position", "Standard mode, double click sets position", QKeySequence("A")},
+	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", QKeySequence("A")},
 	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S")},
 	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H")},
 	};
@@ -948,8 +947,8 @@ void MainWindow::WireActions() {
 	// Double-click in Standard mode: a bubble gets its text line, empty space gets a new bubble.
 	// In the Position tool it sets the active line's position, as Aegisub's Standard tool does.
 	screen_->on_double_click = [this](size_t page, QPointF point) {
-		if (tools_.CurrentTool() == VisualTools::Tool::Position) {
-			tools_.SetPosition(page, point * ScriptUnits(page));
+		if (tools_.CurrentTool() == VisualTools::Tool::Drag) {
+			tools_.DoubleClick(page, point * ScriptUnits(page));
 			return;
 		}
 		if (tools_.CurrentTool() != VisualTools::Tool::Standard) return;
@@ -1537,8 +1536,7 @@ double MainWindow::ScriptUnits(size_t page) const {
 void MainWindow::ApplyVisualTool() {
 	using Tool = VisualTools::Tool;
 	Tool tool = Tool::Standard;
-	if (actionByName("visual/position")->isChecked()) tool = Tool::Position;
-	else if (actionByName("visual/drag")->isChecked()) tool = Tool::Drag;
+	if (actionByName("visual/drag")->isChecked()) tool = Tool::Drag;
 	else if (actionByName("visual/scale")->isChecked()) tool = Tool::Scale;
 	tools_.SetTool(tool);
 	tools_.linked_move = linked_move_;

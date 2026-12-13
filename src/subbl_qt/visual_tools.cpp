@@ -172,15 +172,38 @@ std::string VisualTools::CoalesceId() const {
 	return "visual typesetting " + std::to_string(drag_);
 }
 
-bool VisualTools::SetPosition(size_t page, QPointF point) {
-	// Aegisub's Standard tool sets the position on a double-click; in Subbl that is the Position tool
-	if (tool_ != Tool::Position) return false;
-	const int row = doc_.ActiveRow();
-	AssDialogue *line = row >= 0 ? doc_.Line(row) : nullptr;
-	if (!line || doc_.PageOfLine(row) != page) return false;
+bool VisualTools::DoubleClick(size_t page, QPointF point) {
+	// Aegisub's VisualToolDrag::OnDoubleClick: the whole selection moves by the step that puts the
+	// active line under the mouse, and the commit is called "positioning".
+	if (tool_ != Tool::Drag) return false;
+	const int active = doc_.ActiveRow();
+	AssDialogue *line = active >= 0 ? doc_.Line(active) : nullptr;
+	if (!line || doc_.PageOfLine(active) != page) return false;
+	const auto pos = PositionOf(*line);
+	const QPointF delta = point - pos.value_or(QPointF(0, 0));
+
+	std::vector<int> rows = doc_.Selection();
+	if (rows.empty()) rows.push_back(active);
+	std::vector<int> touched;
 	doc_.Edit();
-	SetTag(*line, "\\pos", "(" + Num(point.x()) + "," + Num(point.y()) + ")");
-	doc_.Commit("positioning", subbl::DocumentChange::Kind::LineText, {row});
+	for (int row : rows) {
+		AssDialogue *selected = doc_.Line(row);
+		if (!selected) continue;
+		if (PositionOf(*selected))
+			subbl::MoveLine(*selected, delta.x(), delta.y());
+		else   // no \pos yet: the line goes where it was clicked
+			SetTag(*selected, "\\pos", "(" + Num(point.x()) + "," + Num(point.y()) + ")");
+		touched.push_back(row);
+		if (!linked_move) continue;
+		if (auto const serial = subbl::ParseSerial(selected->Effect.get()))
+			if (serial->kind == subbl::SerialKind::Bubble)
+				for (int text_row : subbl::RowsOfSerial(doc_.Ass(), {subbl::SerialKind::Text, serial->number}))
+					if (AssDialogue *text = doc_.Line(text_row)) {
+						subbl::MoveLine(*text, delta.x(), delta.y());
+						touched.push_back(text_row);
+					}
+	}
+	doc_.Commit("positioning", subbl::DocumentChange::Kind::LineText, touched);
 	return true;
 }
 

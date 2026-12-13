@@ -416,11 +416,12 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
-		// the tools Aegisub has, with its own shortcuts (Standard is Subbl's own, so it has none)
-		QCOMPARE(Plain(w.actionByName("visual/position")->text()), QString("Position"));
-		QCOMPARE(w.actionByName("visual/position")->shortcut(), QKeySequence("A"));
+		// the tools Aegisub has, with its own names and shortcuts
+		QCOMPARE(Plain(w.actionByName("visual/standard")->text()), QString("Standard"));
+		QCOMPARE(w.actionByName("visual/standard")->shortcut(), QKeySequence("A"));
 		QCOMPARE(w.actionByName("visual/drag")->shortcut(), QKeySequence("S"));
 		QCOMPARE(w.actionByName("visual/scale")->shortcut(), QKeySequence("H"));
+		QVERIFY(w.actionByName("visual/position") == nullptr);   // Aegisub has no such tool
 
 		w.screen()->on_double_click(0, QPointF(100, 150));   // Standard: a bubble lands here
 		const int bubble = w.document().ActiveRow();
@@ -483,8 +484,9 @@ private Q_SLOTS:
 		QVERIFY(qAbs(bigger->height - (box->height + 40 * 1.25)) < 0.05);
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("visual typesetting"));
 
-		// the Position tool puts the active line where it is double-clicked
-		w.actionByName("visual/position")->setChecked(true);
+		// a double-click in the Drag tool moves the selection so the active line lands there,
+		// as Aegisub's VisualToolDrag::OnDoubleClick does
+		w.actionByName("visual/drag")->setChecked(true);
 		w.screen()->on_double_click(0, QPointF(60, 70));
 		const auto moved = subbl::ReadBubble(*w.document().Line(row));
 		QCOMPARE(moved->x, 60 * w.ScriptUnits(0));

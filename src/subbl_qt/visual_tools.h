@@ -1,7 +1,7 @@
 // Aegisub's visual typesetting tools over Subbl's pages (requirements section 7).
 //
-// Aegisub has one Standard tool whose double-click sets the position; Subbl's Standard adds bubbles
-// instead, so Aegisub's behaviour lives in a Position tool of its own, with Aegisub's A shortcut.
+// Aegisub's Standard tool sets the position on a double-click; in Subbl that double-click adds a
+// bubble, and positioning by double-click is the Drag tool's, which Aegisub gives it too.
 //
 // Everything here works in script coordinates, the ones \pos and \fscx are written in, except the
 // scale drag, which follows the mouse across the screen as Aegisub's does.
@@ -24,8 +24,7 @@ namespace subbl_qt {
 class VisualTools {
 public:
 	enum class Tool {
-		Standard,   ///< Subbl's own: a double-click adds a bubble
-		Position,   ///< Aegisub's cross: a double-click sets \pos
+		Standard,   ///< Aegisub's cross; in Subbl a double-click adds a bubble instead of positioning
 		Drag,       ///< Aegisub's drag: move a line, and a bubble's text with it
 		Scale,      ///< Aegisub's scale: \fscx and \fscy follow the mouse
 	};
@@ -44,8 +43,9 @@ public:
 	void Release();
 	bool Dragging() const { return dragging_; }
 
-	/// A double-click in the Position tool: put the active line where it was clicked.
-	bool SetPosition(size_t page, QPointF point);
+	/// A double-click in the Drag tool, as Aegisub's VisualToolDrag::OnDoubleClick: every selected line
+	/// moves by the step that puts the active line under the mouse.
+	bool DoubleClick(size_t page, QPointF point);
 
 	/// What the screen should draw over a page, in script coordinates.
 	struct Marks {
