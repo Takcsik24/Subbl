@@ -145,13 +145,19 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   rectangle its text may use. A bubble is that drawing scaled by `\fscx` and `\fscy`, so with the box
   100 units wide those tags are the bubble's width and height in page pixels and the Scale tool resizes
   it. The outline is written so a new bubble's border comes out about three pixels whatever its size.
-- `subbl::AddBubble` and `subbl::AddTextForBubble` (`src/subbl/bubble.cpp`) add the lines, each as one
+- Positions are in the script's own coordinates, not page pixels: the renderer keeps the script's
+  PlayResX (384 when it has none) and fits it to the page, so a page pixel is `PlayResX / page width`
+  script units. `ScriptPage` and `ScriptUnitsPerPixel` in `bubble_lines.h` do the conversion, which is
+  what a click on the screen, the number boxes and the hit test all go through.
+- `subbl::AddBubble` and `subbl::AddTextForBubble` (`src/subbl/bubble_lines.cpp`) add the lines, each as one
   undo step. A bubble goes after the last line of its page; its text line right after it, one layer up,
   centred in the shape's text area. Asking a bubble that already has a text line picks that line.
 - The screen's right-click menu holds Add bubble (shape submenu) and Add text for bubble, and a
   double-click in Standard mode does the same: on empty space a bubble of the picked shape lands there,
-  on a bubble its text line. The bubble row under the screen has Add bubble with the shape picker,
-  Numbers, Linked move and Renumber, as the owner's prototype has them.
+  on a bubble its text line. From the button alone a bubble goes in the middle of the page. Under the
+  screen comes the page bar and then the row of controls, as Aegisub has its video bar and controls:
+  the zoom, Add bubble with the shape picker, Numbers, Linked move and Renumber. That row wraps onto a
+  second line when the screen is too narrow for it.
 - The number boxes are drawn by the screen widget over the pages, the same size at any zoom. They are
   never drawn into `RenderPage`, so snapshots, copies and exports do not carry them.
 - Still to come with the visual tools: dragging a bubble, and with it the linked move the setting

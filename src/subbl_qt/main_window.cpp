@@ -429,8 +429,7 @@ void MainWindow::BuildCentral() {
 	auto *seek_row = new QWidget;
 	auto *seek_layout = new QHBoxLayout(seek_row);
 	seek_layout->setContentsMargins(0, 0, 0, 0);
-	seek_layout->addWidget(zoom_box_);
-	seek_layout->addWidget(seek_, 1);
+	seek_layout->addWidget(seek_, 1);   // the page bar sits straight under the screen, as in Aegisub
 
 	// The bubble row under the screen, as the owner's prototype has it: Add bubble with its shape
 	// picker, the two toggles and Renumber (requirements section 9).
@@ -456,15 +455,33 @@ void MainWindow::BuildCentral() {
 	renumber_button->setObjectName("renumberButton");
 	renumber_button->setAutoDefault(false);
 
+	// the toggles and Renumber travel together, so they can drop to a line of their own on a narrow screen
+	bubble_extras_ = new QWidget;
+	auto *extras = new QHBoxLayout(bubble_extras_);
+	extras->setContentsMargins(0, 0, 0, 0);
+	extras->addWidget(numbers_box_);
+	extras->addWidget(linked_move_box_);
+	extras->addWidget(renumber_button);
+	extras->addStretch(1);
+
 	auto *bubble_row = new QWidget;
 	bubble_row->setObjectName("bubbleRow");
-	auto *bubble_layout = new QHBoxLayout(bubble_row);
-	bubble_layout->setContentsMargins(0, 2, 0, 2);
-	bubble_layout->addWidget(bubble_button_);
-	bubble_layout->addWidget(numbers_box_);
-	bubble_layout->addWidget(linked_move_box_);
-	bubble_layout->addWidget(renumber_button);
-	bubble_layout->addStretch(1);
+	auto *rows = new QVBoxLayout(bubble_row);
+	rows->setContentsMargins(0, 2, 0, 2);
+	rows->setSpacing(2);
+	bubble_main_row_ = new QHBoxLayout;
+	bubble_main_row_->setContentsMargins(0, 0, 0, 0);
+	rows->addLayout(bubble_main_row_);
+	bubble_extra_row_ = new QHBoxLayout;
+	bubble_extra_row_->setContentsMargins(0, 0, 0, 0);
+	rows->addLayout(bubble_extra_row_);
+	bubble_main_row_->addWidget(zoom_box_);   // Aegisub keeps the zoom with the controls, not by the bar
+	bubble_main_row_->addWidget(bubble_button_);
+	bubble_main_row_->addStretch(1);   // what is left over stays at the end of the row
+	bubble_extra_row_->addWidget(bubble_extras_);
+	// the row may be squeezed below what one line needs: the resize below then wraps it
+	bubble_row->setMinimumWidth(1);
+	bubble_row->installEventFilter(this);
 
 	connect(numbers_box_, &QCheckBox::toggled, this, [this](bool on) {
 		if (!syncing_) SetShowBubbleNumbers(on);
@@ -480,8 +497,8 @@ void MainWindow::BuildCentral() {
 	col->setContentsMargins(0, 0, 0, 0);
 	col->setSpacing(0);
 	col->addWidget(screen_row, 1);
-	col->addWidget(bubble_row);
 	col->addWidget(seek_row);
+	col->addWidget(bubble_row);
 
 	// The edit box and the controls that belong to it sit beside the screen.
 	page_spin_ = new QSpinBox;
@@ -1423,6 +1440,26 @@ void MainWindow::SyncSelectionFromDocument() {
 	syncing_ = guard;
 }
 
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+	// The bubble row keeps everything on one line while there is room, and lets the toggles and
+	// Renumber drop below when the screen is narrow, as the edit bar does with its own groups.
+	if (event->type() == QEvent::Resize && bubble_extras_ && watched->objectName() == "bubbleRow") {
+		auto *row = static_cast<QWidget *>(watched);
+		const int needed = zoom_box_->sizeHint().width() + bubble_button_->sizeHint().width() +
+		                   bubble_extras_->sizeHint().width() + 20;
+		const bool split = bubble_extra_row_->indexOf(bubble_extras_) >= 0;
+		if (split && row->width() > needed) {
+			bubble_extra_row_->removeWidget(bubble_extras_);
+			bubble_main_row_->insertWidget(2, bubble_extras_);   // beside Add bubble, before the stretch
+		}
+		else if (!split && row->width() < needed) {
+			bubble_main_row_->removeWidget(bubble_extras_);
+			bubble_extra_row_->addWidget(bubble_extras_);
+		}
+	}
+	return QMainWindow::eventFilter(watched, event);
+}
+
 void MainWindow::ApplyToSelection(std::function<void(AssDialogue *)> const &change,
                                   std::string const &description) {
 	std::vector<int> rows = doc_.Selection();
@@ -1466,6 +1503,9 @@ void MainWindow::NextLineCreate() {
 
 int MainWindow::BubbleAt(size_t page, QPointF point) const {
 	// the last matching line wins: that is the one drawn on top
+	if (page >= doc_.Proj().pages.size()) return -1;
+	const double units = subbl::ScriptUnitsPerPixel(doc_.Ass(), doc_.Proj().pages[page].width);
+	point *= units;   // the boxes are in script coordinates
 	int found = -1;
 	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
 		AssDialogue const *line = doc_.Line(row);
@@ -1494,12 +1534,19 @@ void MainWindow::AddBubble(subbl::Shape const &shape, std::optional<std::pair<si
 		return;
 	}
 	const size_t page = where ? where->first : std::min(screen_->CurrentPage(), pages.size() - 1);
-	subbl::BubbleBox box = subbl::DefaultBubbleBox(pages[page].width, pages[page].height);
+	// \pos is in the script's own coordinates, not page pixels, so the page is measured in those first
+	const subbl::ShapeRect sheet =
+	    subbl::ScriptPage(doc_.Ass(), pages[page].width, pages[page].height);
+	subbl::BubbleBox box = subbl::DefaultBubbleBox(int(std::lround(sheet.width)),
+	                                               int(std::lround(sheet.height)));
 	box.shape = &shape;
 	if (where) {
 		// the bubble lands around the point that was clicked, kept inside the page
-		box.x = std::clamp(where->second.x() - box.width / 2, 0.0, std::max(0.0, pages[page].width - box.width));
-		box.y = std::clamp(where->second.y() - box.height / 2, 0.0, std::max(0.0, pages[page].height - box.height));
+		const double units = subbl::ScriptUnitsPerPixel(doc_.Ass(), pages[page].width);
+		box.x = std::clamp(where->second.x() * units - box.width / 2, 0.0,
+		                   std::max(0.0, sheet.width - box.width));
+		box.y = std::clamp(where->second.y() * units - box.height / 2, 0.0,
+		                   std::max(0.0, sheet.height - box.height));
 	}
 	const int row = subbl::AddBubble(doc_, shape, page, box);
 	if (row >= 0) edit_box_->setFocus();
@@ -1557,8 +1604,11 @@ void MainWindow::RefreshBubbleMarks() {
 			if (!serial || serial->kind != subbl::SerialKind::Bubble) continue;
 			const auto box = subbl::ReadBubble(*line);
 			const auto page = doc_.PageOfLine(row);
-			if (!box || !page) continue;
-			marks.push_back({*page, QPointF(box->x, box->y), serial->number});
+			if (!box || !page || *page >= doc_.Proj().pages.size()) continue;
+			// back from script coordinates into page pixels, which is what the screen draws in
+			const double units = subbl::ScriptUnitsPerPixel(doc_.Ass(), doc_.Proj().pages[*page].width);
+			if (units <= 0) continue;
+			marks.push_back({*page, QPointF(box->x / units, box->y / units), serial->number});
 		}
 	}
 	screen_->SetBubbleMarks(std::move(marks));

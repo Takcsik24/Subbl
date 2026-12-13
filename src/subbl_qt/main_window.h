@@ -29,6 +29,7 @@ class QToolBar;
 class QListWidget;
 class QComboBox;
 class QCheckBox;
+class QHBoxLayout;
 class QSpinBox;
 class QToolButton;
 class QTableView;
@@ -274,6 +275,7 @@ private:
 	void SaveDialog(bool force_ask);
 	void ExportDialogRun();
 	void closeEvent(QCloseEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 	void showEvent(QShowEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
 	/// Give the empty screen the size from the options again (the splitters stretch when the window resizes).
@@ -314,6 +316,9 @@ private:
 	EditBar *edit_bar_ = nullptr;
 	QPlainTextEdit *original_box_ = nullptr;
 	QToolButton *bubble_button_ = nullptr;   ///< Add bubble, with the shape picker on its menu
+	QWidget *bubble_extras_ = nullptr;       ///< Numbers, Linked move and Renumber, moved as one
+	QHBoxLayout *bubble_main_row_ = nullptr;
+	QHBoxLayout *bubble_extra_row_ = nullptr;
 	QCheckBox *numbers_box_ = nullptr;
 	QCheckBox *linked_move_box_ = nullptr;
 	bool show_bubble_numbers_ = true;

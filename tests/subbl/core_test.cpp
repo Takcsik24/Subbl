@@ -1252,6 +1252,31 @@ static void TestBubbleShapes() {
 	add.DeleteLines({second});
 	CHECK_EQ(NextSerial(add.Ass()), 4);   // the gap at 2 stays a gap
 
+	// undo takes the bubble and its text line away again
+	{
+		Document u;
+		CHECK(u.OpenScript(std::string(kHeader) +
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,one line\n", err));
+		const int row = AddBubble(u, *oval, 0, BubbleBox{10, 20, 150, 90, oval});
+		AddTextForBubble(u, row);
+		CHECK_EQ(u.LineCount(), 3);
+		u.Undo();
+		CHECK_EQ(u.LineCount(), 2);
+		u.Undo();
+		CHECK_EQ(u.LineCount(), 1);
+		u.Redo();
+		CHECK_EQ(u.LineCount(), 2);
+	}
+
+	// the tags are written in the script's own coordinates, which a page pixel converts into
+	{
+		Document p;
+		CHECK(p.OpenScript(std::string(kHeader), err));   // the header says PlayResX 800
+		CHECK_EQ(ScriptUnitsPerPixel(p.Ass(), 400), 2.0);
+		CHECK_EQ(ScriptPage(p.Ass(), 400, 600).width, 800.0);
+		CHECK_EQ(ScriptPage(p.Ass(), 400, 600).height, 1200.0);
+	}
+
 	// a new bubble is a quarter of the page wide, three to two, in the middle of the page
 	const BubbleBox fresh = DefaultBubbleBox(800, 1200);
 	CHECK_EQ(fresh.width, 200.0);

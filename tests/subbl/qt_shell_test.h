@@ -78,6 +78,7 @@
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QToolBar>
+#include <QToolButton>
 #include <QtTest>
 
 #include <optional>
@@ -169,10 +170,11 @@ private Q_SLOTS:
 		QVERIFY(pos(w.pagesPanel()).x() < pos(w.visualToolsBar()).x());
 		QVERIFY(pos(w.visualToolsBar()).x() < pos(w.screen()).x());
 		QVERIFY(pos(w.screen()).x() + w.screen()->width() <= pos(w.editBox()).x());
-		// Under the screen: the zoom drop-down left of the seek bar.
+		// Under the screen, as in Aegisub: the page bar, then the row of controls with the zoom in it.
 		QVERIFY(pos(w.screen()).y() < pos(w.seekBar()).y());
-		QVERIFY(pos(w.zoomBox()).x() < pos(w.seekBar()).x());
-		QVERIFY(qAbs(pos(w.zoomBox()).y() - pos(w.seekBar()).y()) < 40);
+		QVERIFY(pos(w.seekBar()).y() < pos(w.zoomBox()).y());
+		QVERIFY(pos(w.zoomBox()).x() < pos(w.addBubbleButton()).x());
+		QVERIFY(qAbs(pos(w.zoomBox()).y() - pos(w.addBubbleButton()).y()) < 40);
 		// The edit box and its controls sit at the height of the screen, the grid is below all of them.
 		QVERIFY(pos(w.pageSpin()).y() < pos(w.editBox()).y());
 		QVERIFY(pos(w.pageSpin()).x() > pos(w.screen()).x() + w.screen()->width() - 1);
@@ -337,9 +339,14 @@ private Q_SLOTS:
 		auto box = subbl::ReadBubble(*w.document().Line(row));
 		QVERIFY(box.has_value());
 		QCOMPARE(box->shape, subbl::FindShape("oval"));    // the shape the picker is set to
-		// centred on the point, give or take the two decimals the tags are written with
-		QVERIFY(qAbs(box->x + box->width / 2 - point.x()) < 0.05);
-		QVERIFY(qAbs(box->y + box->height / 2 - point.y()) < 0.05);
+		// \pos is in the script's coordinates, not page pixels: this script says PlayResX 800 and the
+		// page is 400 wide, so a click at 80 px is 160 script units across
+		const double units = subbl::ScriptUnitsPerPixel(w.document().Ass(), 400);
+		QCOMPARE(units, 2.0);
+		QVERIFY(qAbs(box->x + box->width / 2 - point.x() * units) < 0.05);
+		QVERIFY(qAbs(box->y + box->height / 2 - point.y() * units) < 0.05);
+		// the number box is drawn where the bubble really is, in page pixels
+		QVERIFY(qAbs(w.screen()->BubbleMarks().front().corner.x() - box->x / units) < 0.05);
 		QVERIFY(page.isValid());
 
 		// a double-click on that bubble gives it a text line, and again picks the same line
@@ -362,7 +369,6 @@ private Q_SLOTS:
 		// the number boxes follow the bubbles, and the toggle takes them away
 		QCOMPARE(w.screen()->BubbleMarks().size(), size_t(2));
 		QCOMPARE(w.screen()->BubbleMarks().front().number, 1);
-		QCOMPARE(w.screen()->BubbleMarks().front().corner.x(), box->x);
 		w.actionByName("bubble/numbers")->trigger();
 		QVERIFY(w.screen()->BubbleMarks().empty());
 		QVERIFY(!w.numbersBox()->isChecked());
@@ -372,6 +378,33 @@ private Q_SLOTS:
 		// a snapshot never shows them: they are drawn on the screen, not into the page
 		QImage snapshot = w.screen()->RenderPage(0);
 		QCOMPARE(snapshot.size(), QSize(400, 600));
+	}
+
+	void undoInTheEditBoxUndoesTheDocument() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		const int lines = w.document().LineCount();
+
+		// adding a bubble puts the caret in the edit box; Ctrl+Z there must still undo the document,
+		// as it does in Aegisub, instead of being eaten by the text widget's own stack
+		w.screen()->on_double_click(0, QPointF(100, 100));
+		QCOMPARE(w.document().LineCount(), lines + 1);
+		QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(w.editBox()));
+		QTest::keyClick(w.editBox(), Qt::Key_Z, Qt::ControlModifier);
+		QCOMPARE(w.document().LineCount(), lines);
+
+		// and the same after a text line is added
+		w.screen()->on_double_click(0, QPointF(100, 100));
+		w.AddTextForBubble(w.document().ActiveRow());
+		QCOMPARE(w.document().LineCount(), lines + 2);
+		QTest::keyClick(w.editBox(), Qt::Key_Z, Qt::ControlModifier);
+		QCOMPARE(w.document().LineCount(), lines + 1);
+		QTest::keyClick(w.editBox(), Qt::Key_Y, Qt::ControlModifier);
+		QCOMPARE(w.document().LineCount(), lines + 2);
 	}
 
 	void bubblesAreRenumberedTogether() {

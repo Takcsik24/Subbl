@@ -61,6 +61,18 @@ BubbleBox DefaultBubbleBox(int page_width, int page_height) {
 	return box;
 }
 
+double ScriptUnitsPerPixel(AssFile const &ass, int page_width) {
+	if (page_width <= 0) return 1;
+	int play_res_x = ass.GetScriptInfoAsInt("PlayResX");
+	if (play_res_x <= 0) play_res_x = 384;   // the renderer's own fallback (page_renderer.cpp)
+	return double(play_res_x) / page_width;
+}
+
+ShapeRect ScriptPage(AssFile const &ass, int page_width, int page_height) {
+	const double units = ScriptUnitsPerPixel(ass, page_width);
+	return {0, 0, page_width * units, page_height * units};
+}
+
 std::optional<BubbleBox> ReadBubble(AssDialogue const &line) {
 	BubbleBox box;
 	bool drawing = false;

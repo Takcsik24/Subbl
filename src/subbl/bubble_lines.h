@@ -34,6 +34,12 @@ std::string BubbleTextLineText(BubbleBox const &box);
 /// The size a new bubble gets on a page of this size: a quarter of its width, three units wide to two high.
 BubbleBox DefaultBubbleBox(int page_width, int page_height);
 
+/// The page in the coordinates \pos and \fscx are written in. The renderer keeps the script's own
+/// PlayResX (384 when it has none) and fits it to the page, so a tag's units are not page pixels:
+/// page pixels times `ScriptUnitsPerPixel` are script units.
+ShapeRect ScriptPage(AssFile const &ass, int page_width, int page_height);
+double ScriptUnitsPerPixel(AssFile const &ass, int page_width);
+
 /// Read a bubble line back. Nothing when the line holds no drawing.
 std::optional<BubbleBox> ReadBubble(AssDialogue const &line);
 /// Move a line's \pos by (dx, dy). Returns false when it has no \pos.

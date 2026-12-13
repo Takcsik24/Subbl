@@ -30,6 +30,9 @@ namespace subbl_qt {
 
 EditBox::EditBox(QWidget *parent) : QPlainTextEdit(parent) {
 	setTabChangesFocus(true);   // Aegisub: Tab moves the focus instead of typing a tab
+	// Aegisub's edit box has no undo stack of its own: every change goes into the document, and Ctrl+Z
+	// undoes the document. Qt's own stack would otherwise swallow the keys before the menu sees them.
+	setUndoRedoEnabled(false);
 	highlighter_ = new SyntaxHighlighter(document());
 	ReloadStyle();
 
@@ -116,6 +119,17 @@ void EditBox::ReloadStyle() {
 }
 
 void EditBox::SetKaraokeTemplate(bool on) { highlighter_->SetKaraokeTemplate(on); }
+
+bool EditBox::event(QEvent *event) {
+	if (event->type() == QEvent::ShortcutOverride) {
+		auto *key = static_cast<QKeyEvent *>(event);
+		if (key->matches(QKeySequence::Undo) || key->matches(QKeySequence::Redo)) {
+			event->ignore();   // not ours: the menu's Undo and Redo work on the document
+			return true;
+		}
+	}
+	return QPlainTextEdit::event(event);
+}
 
 void EditBox::keyPressEvent(QKeyEvent *event) {
 	const int key = event->key();

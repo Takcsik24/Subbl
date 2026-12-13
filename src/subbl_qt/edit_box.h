@@ -48,6 +48,9 @@ public:
 	QMenu *BuildContextMenu(QPoint const &pos);
 
 protected:
+	/// Let the window's Undo and Redo act on the document: Qt's text widget would otherwise claim the
+	/// keys for a stack of its own, which Aegisub's edit box has not got.
+	bool event(QEvent *event) override;
 	void keyPressEvent(QKeyEvent *event) override;
 	void focusOutEvent(QFocusEvent *event) override;
 	void insertFromMimeData(const QMimeData *source) override;
