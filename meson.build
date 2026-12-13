@@ -759,8 +759,8 @@ if qt6_dep.found()
 endif
 
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,
-                     c_args: subbl_defines,
-                     cpp_args: subbl_defines,
+                     c_args: aegisub_defines,
+                     cpp_args: aegisub_defines,
                      link_with: [libresrc, libaegisub],
                      link_args: link_args,
                      link_depends: link_depends,
