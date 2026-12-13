@@ -1273,13 +1273,25 @@ private Q_SLOTS:
 		QApplication::processEvents();
 		QVERIFY(w.screen()->width() > before);
 		QVERIFY(w.editBox()->width() < edit_before);
-		// the pane keeps the aspect ratio of the Screen width and Screen height options (960:540)
-		QVERIFY2(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06,
-		         qPrintable(QString("screen %1x%2, window %3x%4").arg(w.screen()->width()).arg(w.screen()->height()).arg(w.width()).arg(w.height())));
+		// The picture area keeps the aspect ratio of the Screen width and Screen height options
+		// (960:540). It is the viewport that is sized to them, as Aegisub sizes its video display;
+		// the widget around it also holds a frame and whatever scroll bars the pages ask for, which
+		// are worth different numbers of pixels on different systems.
+		auto pane = [&] {
+			QWidget *view = w.screen()->viewport();
+			return double(view->width()) / view->height();
+		};
+		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06,
+		         qPrintable(QString("viewport %1x%2, widget %3x%4, window %5x%6")
+		                        .arg(w.screen()->viewport()->width()).arg(w.screen()->viewport()->height())
+		                        .arg(w.screen()->width()).arg(w.screen()->height())
+		                        .arg(w.width()).arg(w.height())));
 		w.zoomBox()->setEditText("1000%");
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
 		QApplication::processEvents();
-		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 960.0 / 540.0) < 0.06);
+		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06,
+		         qPrintable(QString("viewport %1x%2").arg(w.screen()->viewport()->width())
+		                        .arg(w.screen()->viewport()->height())));
 	}
 
 	void screenSizeOptionsAndResetScreenPan() {
