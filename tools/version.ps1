@@ -32,12 +32,18 @@ $gitVersionHeaderPath = Join-Path $BuildRoot 'git_version.h'
 $version = @{}
 if (Test-Path $gitVersionHeaderPath) {
   Get-Content $gitVersionHeaderPath | %{$_.Trim()} | ?{$_} | %{
+    # switch -regex runs every case that matches unless it is told to stop, and a plain number matches
+    # both of these: without the breaks every number came back as a string, which is how
+    # "#define TAGGED_RELEASE 0" turned into "#define TAGGED_RELEASE \"0\"" on the next run and left
+    # src/version.cpp with a string where its #if wants a number.
     switch -regex ($_) {
       $defineNumberMatch {
-        $version[$Matches[1]] = [int]$Matches[2];
+        $version[$Matches[1]] = [int]$Matches[2]
+        break
       }
       $defineStringMatch {
-        $version[$Matches[1]] = $Matches[2];
+        $version[$Matches[1]] = $Matches[2]
+        break
       }
     }
   }
