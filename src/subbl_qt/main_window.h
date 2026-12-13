@@ -72,6 +72,9 @@ public:
 	void AddTextForBubble(int row = -1);
 	/// Renumber every bubble and its text line (one undo step).
 	void RenumberBubbles();
+	/// Break and shrink text lines so they sit inside their bubbles (requirements section 10).
+	/// Without `all` it is the selected lines, with it every text line of the project. One undo step.
+	void FitText(bool all);
 	/// Show or hide the number boxes over the bubbles.
 	void SetShowBubbleNumbers(bool on);
 	bool ShowBubbleNumbers() const { return show_bubble_numbers_; }

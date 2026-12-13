@@ -38,6 +38,7 @@
 #include "subbl/export.h"
 #include "subbl/bubble.h"
 #include "subbl/bubble_lines.h"
+#include "subbl/fit_text.h"
 #include "subbl/line_ops.h"
 #include "subbl/shapes.h"
 #include "subbl/styles.h"
@@ -286,6 +287,9 @@ void MainWindow::BuildMenus() {
 		          T(std::string(shape.name).c_str()));
 	AddAction(nullptr, "bubble/text", T("Add text for bubble"));
 	AddAction(nullptr, "bubble/renumber", T("Renumber bubbles"));
+	// Fitting the text into its bubble (requirements section 10)
+	AddAction(nullptr, "bubble/fit", T("Fit text to bubble"));
+	AddAction(nullptr, "bubble/fit_all", T("Fit all text to bubbles"));
 	AddAction(nullptr, "bubble/numbers", T("Show bubble numbers"))->setCheckable(true);
 	AddAction(nullptr, "bubble/linked_move", T("Linked move"))->setCheckable(true);
 
@@ -468,6 +472,14 @@ void MainWindow::BuildCentral() {
 	auto *renumber_button = new QPushButton(T("Renumber"));
 	renumber_button->setObjectName("renumberButton");
 	renumber_button->setAutoDefault(false);
+	auto *fit_button = new QPushButton(T("Fit"));
+	fit_button->setObjectName("fitButton");
+	fit_button->setToolTip(T("Fit the selected text line into its bubble"));
+	fit_button->setAutoDefault(false);
+	auto *fit_all_button = new QPushButton(T("Fit all"));
+	fit_all_button->setObjectName("fitAllButton");
+	fit_all_button->setToolTip(T("Fit every text line into its bubble"));
+	fit_all_button->setAutoDefault(false);
 
 	// the toggles and Renumber travel together, so they can drop to a line of their own on a narrow screen
 	bubble_extras_ = new QWidget;
@@ -475,6 +487,8 @@ void MainWindow::BuildCentral() {
 	extras->setContentsMargins(0, 0, 0, 0);
 	extras->addWidget(numbers_box_);
 	extras->addWidget(linked_move_box_);
+	extras->addWidget(fit_button);
+	extras->addWidget(fit_all_button);
 	extras->addWidget(renumber_button);
 	extras->addStretch(1);
 
@@ -505,6 +519,8 @@ void MainWindow::BuildCentral() {
 		if (!syncing_) SetLinkedMove(on);
 	});
 	connect(renumber_button, &QPushButton::clicked, this, [this] { RenumberBubbles(); });
+	connect(fit_button, &QPushButton::clicked, this, [this] { FitText(false); });
+	connect(fit_all_button, &QPushButton::clicked, this, [this] { FitText(true); });
 
 	auto *screen_block = new QWidget;
 	screen_block_ = screen_block;
@@ -719,6 +735,8 @@ void MainWindow::WireActions() {
 	}
 	on("bubble/text", [this] { AddTextForBubble(); });
 	on("bubble/renumber", [this] { RenumberBubbles(); });
+	on("bubble/fit", [this] { FitText(false); });
+	on("bubble/fit_all", [this] { FitText(true); });
 	on("bubble/numbers", [this] { SetShowBubbleNumbers(!show_bubble_numbers_); });
 	on("bubble/linked_move", [this] { SetLinkedMove(!linked_move_); });
 	// The snapshots of the screen (Aegisub video/frame/save and video/frame/copy).
@@ -1448,6 +1466,7 @@ QMenu *MainWindow::BuildScreenMenu() {
 		shapes->addAction(actionByName(QString("bubble/add/") +
 		                               QString::fromUtf8(shape.id.data(), int(shape.id.size()))));
 	menu->addAction(actionByName("bubble/text"));
+	menu->addAction(actionByName("bubble/fit"));
 	menu->addSeparator();
 	menu->addAction(actionByName("screen/frame/save"));
 	menu->addAction(actionByName("screen/frame/copy"));
@@ -1652,6 +1671,39 @@ void MainWindow::RenumberBubbles() {
 	doc_.Commit("renumber bubbles", subbl::DocumentChange::Kind::LineText);
 	statusBar()->showMessage(T("Renumbered"), 4000);
 	(void)bubbles;
+}
+
+void MainWindow::FitText(bool all) {
+	std::vector<int> rows;
+	if (all) rows = subbl::TextLineRows(doc_);
+	else
+		for (int row : doc_.Selection()) {
+			AssDialogue const *line = doc_.Line(row);
+			const auto serial = line ? subbl::ParseSerial(line->Effect.get())
+			                         : std::optional<subbl::Serial>();
+			if (serial && serial->kind == subbl::SerialKind::Text) rows.push_back(row);
+		}
+	if (rows.empty()) {
+		statusBar()->showMessage(all ? T("There is no bubble text to fit.")
+		                             : T("Select a bubble's text line first."), 4000);
+		return;
+	}
+
+	std::vector<int> too_small;
+	// a whole project takes a few milliseconds a line: the cursor says so while it runs
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const int fitted = subbl::FitTextLines(doc_, rows, subbl::FitOptions{},
+	                                       all ? "fit all text" : "fit text", &too_small);
+	QApplication::restoreOverrideCursor();
+	if (!too_small.empty()) {
+		statusBar()->showMessage(too_small.size() == 1
+			? T("Line %1 does not fit its bubble, even at the smallest size.").arg(too_small.front() + 1)
+			: T("%1 lines do not fit their bubbles, even at the smallest size.").arg(int(too_small.size())),
+			8000);
+		return;
+	}
+	if (fitted == 0) statusBar()->showMessage(T("Nothing to change: the text already fits."), 4000);
+	else statusBar()->showMessage(fitted == 1 ? T("Text fitted") : T("%1 lines fitted").arg(fitted), 4000);
 }
 
 void MainWindow::SetShowBubbleNumbers(bool on) {

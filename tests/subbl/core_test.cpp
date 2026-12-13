@@ -16,6 +16,8 @@
 #include "subbl/shapes.h"
 #include "subbl/styles.h"
 #include "subbl/tag_edit.h"
+#include "subbl/fit_text.h"
+#include "subbl/text_measure.h"
 #include "subbl/txt_export.h"
 #include "subbl/zip.h"
 
@@ -32,6 +34,7 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -713,6 +716,274 @@ static bool BoxNear(PixBox const& b, int x, int y, int w, int h, int tol) {
 	return !b.empty() && std::abs(b.x0 - x) <= tol && std::abs(b.y0 - y) <= tol && std::abs((b.x1 - b.x0) - w) <= tol && std::abs((b.y1 - b.y0) - h) <= tol;
 }
 
+static void TestFitText() {
+	using namespace subbl;
+	TextMeasure measure{std::string(kHeader)};   // Default is Arial 40 in an 800 x 1200 script
+	const std::string sentence = "The quick brown fox jumps over the lazy dog";
+	FitOptions options;
+
+	// Room enough: the line is left exactly as it is
+	{
+		auto fit = FitTextToArea(measure, "Default", sentence, {0, 0, 2000, 600}, options);
+		CHECK(fit.outcome == FitOutcome::AlreadyFits);
+		CHECK_EQ(fit.text, sentence);
+		CHECK_EQ(fit.ratio, 1.0);
+	}
+
+	// Too wide but tall enough: breaks only, the font size untouched
+	{
+		auto fit = FitTextToArea(measure, "Default", sentence, {0, 0, 400, 600}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK_EQ(fit.ratio, 1.0);
+		CHECK(fit.text.find("\\N") != std::string::npos);
+		CHECK(fit.text.find("\\fs") == std::string::npos);
+		// the words are all still there, in order, and nothing else was added
+		std::string plain = fit.text;
+		for (size_t at = plain.find("\\N"); at != std::string::npos; at = plain.find("\\N", at + 1))
+			plain.replace(at, 2, " ");
+		CHECK_EQ(plain, sentence);
+		// and it really does fit now
+		auto box = measure.Measure("Default", fit.text);
+		CHECK(box.width <= 400 && box.height <= 600);
+	}
+
+	// One line's worth of height: it has to shrink instead
+	{
+		auto fit = FitTextToArea(measure, "Default", sentence, {0, 0, 400, 60}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.ratio < 1 && fit.ratio > 0.3);
+		CHECK(fit.font_size >= options.min_font_size);
+		CHECK(fit.text.compare(0, 4, "{\\fs") == 0);
+		auto box = measure.Measure("Default", fit.text);
+		CHECK(box.width <= 400 && box.height <= 60);
+		// as little as the room allows: one step bigger no longer fits
+		FitResult bigger = fit;
+		bigger.text = "{\\fs" + std::to_string((int)(fit.font_size + 4)) + "}" + sentence;
+		CHECK(measure.Measure("Default", bigger.text).width > 400);
+	}
+
+	// No room at all for it: nothing is changed and the caller is told
+	{
+		auto fit = FitTextToArea(measure, "Default", sentence, {0, 0, 40, 20}, options);
+		CHECK(fit.outcome == FitOutcome::TooSmall);
+		CHECK_EQ(fit.text, sentence);
+	}
+	{
+		auto fit = FitTextToArea(measure, "Default", sentence, {0, 0, 0, 0}, options);
+		CHECK(fit.outcome == FitOutcome::NothingToFit);
+		CHECK_EQ(fit.text, sentence);
+	}
+	// nothing to measure
+	CHECK(FitTextToArea(measure, "Default", "", {0, 0, 400, 400}, options).outcome == FitOutcome::NothingToFit);
+	CHECK(FitTextToArea(measure, "Default", "{\\b1}", {0, 0, 400, 400}, options).outcome == FitOutcome::NothingToFit);
+
+	// The user's own breaks are kept where they are
+	{
+		const std::string typed = "The quick brown fox\\Njumps over the lazy dog";
+		auto fit = FitTextToArea(measure, "Default", typed, {0, 0, 400, 600}, options);
+		CHECK(fit.outcome == FitOutcome::AlreadyFits);
+		CHECK_EQ(fit.text, typed);
+	}
+
+	// Tags are kept as they were written, and only the sizes are rewritten
+	{
+		auto fit = FitTextToArea(measure, "Default", "{\\b1\\c&H00FF00&}" + sentence, {0, 0, 400, 600}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("{\\b1\\c&H00FF00&}") != std::string::npos);
+	}
+	{
+		auto fit = FitTextToArea(measure, "Default", "{\\fs60}" + sentence, {0, 0, 400, 60}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("{\\fs60}") == std::string::npos);
+		CHECK(fit.text.compare(0, 4, "{\\fs") == 0);
+	}
+	// a reset would bring the style's own size back, so the scaled size follows it
+	{
+		auto fit = FitTextToArea(measure, "Default", "{\\fs20}small {\\r}" + sentence, {0, 0, 400, 60}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("{\\r\\fs") != std::string::npos);
+	}
+
+	// Japanese has no spaces: it breaks between characters
+	{
+		const std::string japanese = "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE\xE3\x83\x86\xE3\x82\xAD"
+		                             "\xE3\x82\xB9\xE3\x83\x88\xE3\x81\xA7\xE3\x81\x99";
+		auto fit = FitTextToArea(measure, "Default", japanese, {0, 0, 130, 600}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("\\N") != std::string::npos);
+		// every character is still there, in order, and no space crept in between them
+		std::string plain = fit.text;
+		for (size_t at = plain.find('{'); at != std::string::npos; at = plain.find('{', at))
+			plain.erase(at, plain.find('}', at) - at + 1);
+		for (size_t at = plain.find("\\N"); at != std::string::npos; at = plain.find("\\N", at))
+			plain.erase(at, 2);
+		CHECK_EQ(plain, japanese);
+		CHECK(measure.Measure("Default", fit.text).width <= 130);
+	}
+
+	// \h holds words together: the break goes somewhere else
+	{
+		auto fit = FitTextToArea(measure, "Default", "aaa bbb Mr.\\hSmith ccc", {0, 0, 170, 600}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("Mr.\\hSmith") != std::string::npos);
+		CHECK(fit.text.find("Mr.\\N") == std::string::npos);
+	}
+
+	// A drawing shrinks with the text around it, through its own block
+	{
+		auto fit = FitTextToArea(measure, "Default", "word {\\p1}m 0 0 l 300 0 300 60 0 60{\\p0} word",
+		                         {0, 0, 200, 90}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("\\fscx") != std::string::npos);
+		CHECK(fit.text.find("\\fscy") != std::string::npos);
+		// the drawing itself is untouched, and the scale that follows it is put back
+		CHECK(fit.text.find("m 0 0 l 300 0 300 60 0 60") != std::string::npos);
+		CHECK(fit.text.find("\\fscx100\\fscy100") != std::string::npos);
+		CHECK(measure.Measure("Default", fit.text).width <= 200);
+	}
+	// an existing scale is multiplied, not replaced
+	{
+		auto fit = FitTextToArea(measure, "Default", "{\\fscx50\\fscy50\\p1}m 0 0 l 600 0 600 600 0 600",
+		                         {0, 0, 150, 150}, options);
+		CHECK(fit.outcome == FitOutcome::Fitted);
+		CHECK(fit.text.find("\\fscx50\\fscy50") == std::string::npos);
+		CHECK(measure.Measure("Default", fit.text).width <= 150);
+	}
+}
+
+static void TestFitDocument() {
+	using namespace subbl;
+	Document doc;
+	std::string err;
+	CHECK(doc.OpenScript(std::string(kHeader), err));
+	doc.AddPages({PageInfo{"p1.png", "pages/001.png", true, 800, 1200, 0}}, {{"pages/001.png", "X"}});
+
+	Shape const *rect = FindShape("rectangle");
+	CHECK(rect != nullptr);
+	BubbleBox box{100, 100, 300, 200, rect};
+	const int bubble = AddBubble(doc, *rect, 0, box);
+	const int text = AddTextForBubble(doc, bubble);
+	CHECK(bubble >= 0 && text > bubble);
+
+	const std::string typed = "{\\an5\\pos(250,200)}The quick brown fox jumps over the lazy dog";
+	doc.SetLineText(text, typed);
+
+	std::vector<int> too_small;
+	CHECK_EQ(FitTextLines(doc, TextLineRows(doc), FitOptions{}, "fit text", &too_small), 1);
+	CHECK(too_small.empty());
+	const std::string fitted = doc.Line(text)->Text.get();
+	CHECK(fitted != typed);
+	CHECK(fitted.find("\\N") != std::string::npos);
+	// the line is still where it was put
+	CHECK(fitted.find("{\\an5\\pos(250,200)}") != std::string::npos);
+	// and it fits its bubble's text area
+	{
+		TextMeasure measure{doc.ScriptText()};
+		const auto area = ReadBubble(*doc.Line(bubble))->TextArea();
+		const auto size = measure.Measure(doc.Line(text)->Style, fitted);
+		CHECK(size.width <= area.width && size.height <= area.height);
+	}
+
+	// one undo step for the lot, and fitting again changes nothing
+	CHECK_EQ(doc.UndoDescription(), "fit text");
+	CHECK_EQ(FitTextLines(doc, TextLineRows(doc), FitOptions{}, "fit text", nullptr), 0);
+	doc.Undo();
+	CHECK_EQ(doc.Line(text)->Text.get(), typed);
+
+	// a bubble far too small to hold it: the line is left alone and reported
+	{
+		AssDialogue *line = doc.Line(bubble);
+		line->Text = BubbleLineText(*rect, {100, 100, 30, 20, rect});
+		doc.Commit("shrink bubble", DocumentChange::Kind::LineText, {bubble});
+		too_small.clear();
+		CHECK_EQ(FitTextLines(doc, TextLineRows(doc), FitOptions{}, "fit text", &too_small), 0);
+		CHECK_EQ(too_small.size(), size_t(1));
+		CHECK_EQ(doc.Line(text)->Text.get(), typed);
+	}
+
+	// a line without a bubble of its own is skipped, not fitted
+	{
+		doc.Undo();
+		AssDialogue *line = doc.Line(bubble);
+		line->Effect = "bubble 99";
+		doc.Commit("renumber", DocumentChange::Kind::LineText, {bubble});
+		too_small.clear();
+		CHECK_EQ(FitTextLines(doc, TextLineRows(doc), FitOptions{}, "fit text", &too_small), 0);
+		CHECK(too_small.empty());
+	}
+}
+
+static void TestTextMeasure() {
+	using namespace subbl;
+
+	// Only the tags that would move, hide or cut off the line are dropped
+	CHECK_EQ(StripPositionTags("{\\an5\\pos(10,20)\\b1}hi"), "{\\b1}hi");
+	CHECK_EQ(StripPositionTags("{\\fs30\\clip(1,2,3,4)\\fscx50}x"), "{\\fs30\\fscx50}x");
+	CHECK_EQ(StripPositionTags("{\\alpha&HFF&\\1a&H80&\\c&HFF&}x"), "{\\c&HFF&}x");
+	CHECK_EQ(StripPositionTags("{\\move(1,2,3,4)}x{\\q1\\i1}y"), "x{\\i1}y");
+	CHECK_EQ(StripPositionTags("{\\fade(255,0,255,0,1,2,3)\\fad(10,20)\\bord2}x"), "{\\bord2}x");
+	CHECK_EQ(StripPositionTags("plain text"), "plain text");
+	// a name is only a tag when no letter follows it: \anchor is not \an
+	CHECK_EQ(StripPositionTags("{\\alphabet}x"), "{\\alphabet}x");
+	// a drawing stays whole
+	CHECK_EQ(StripPositionTags("{\\p1\\pos(5,5)}m 0 0 l 9 9"), "{\\p1}m 0 0 l 9 9");
+
+	TextMeasure measure{std::string(kHeader)};
+	CHECK_EQ(measure.FontSize("Default"), 40.0);
+	CHECK_EQ(measure.FontSize("No such style"), 0.0);
+
+	const auto one = measure.Measure("Default", "Hello");
+	CHECK(one.ok && !one.clipped);
+	CHECK(one.width > 40 && one.width < 200);
+	CHECK(one.height > 20 && one.height < 70);
+
+	// more text is wider but no taller
+	const auto more = measure.Measure("Default", "Hello world");
+	CHECK(more.width > one.width * 1.5);
+	CHECK(std::abs(more.height - one.height) < 2);
+
+	// a bigger font is bigger both ways, about twice over
+	const auto big = measure.Measure("Default", "{\\fs80}Hello");
+	CHECK(big.width > one.width * 1.8 && big.width < one.width * 2.2);
+	CHECK(big.height > one.height * 1.6);
+
+	// a break makes two lines: the width of the wider one, the height of both
+	const auto broken = measure.Measure("Default", "Hello\\NHello world");
+	CHECK(std::abs(broken.width - more.width) < 2);
+	CHECK(broken.height > one.height * 1.9);
+
+	// the line's own position and alignment make no difference to its size
+	const auto posed = measure.Measure("Default", "{\\an5\\pos(700,1100)}Hello");
+	CHECK_EQ(posed.width, one.width);
+	CHECK_EQ(posed.height, one.height);
+
+	// nothing drawn, nothing measured
+	CHECK(!measure.Measure("Default", "").ok);
+	CHECK(!measure.Measure("Default", "{\\b1}").ok);
+
+	// \fscx and \fsp count
+	CHECK(measure.Measure("Default", "{\\fscx200}Hello").width > one.width * 1.8);
+	CHECK(measure.Measure("Default", "{\\fsp10}Hello").width > one.width + 30);
+
+	// a drawing is measured by its outline: 200 x 100 units, plus the style's 2-unit border
+	const auto drawing = measure.Measure("Default", "{\\p1\\bord0}m 0 0 l 200 0 200 100 0 100");
+	CHECK(drawing.ok);
+	CHECK(std::abs(drawing.width - 200) < 0.6);
+	CHECK(std::abs(drawing.height - 100) < 0.6);
+
+	// a curve is measured where the curve goes, not where its control points are
+	const auto curve = measure.Measure("Default", "{\\p1\\bord0}m 0 0 b 0 200 200 200 200 0");
+	CHECK(curve.ok && curve.height > 100 && curve.height < 160);
+
+	// an unknown style falls back to the script's first one rather than failing
+	CHECK(measure.Measure("No such style", "Hello").ok);
+
+	// a line far too long for the canvas says so instead of lying about its width
+	std::string huge = "{\\fs400}";
+	for (int i = 0; i < 300; ++i) huge += "wide ";
+	CHECK(measure.Measure("Default", huge).clipped);
+}
+
 static void TestPageRenderer() {
 	using namespace subbl;
 	// A 200x100 rectangle at \pos(100,100) on page 1 (slot 0 to 1 s). Script PlayRes is 800x1200.
@@ -1304,6 +1575,9 @@ int main() {
 	TestUndoSelection();
 	TestDocumentPages();
 	TestPageScript();
+	TestTextMeasure();
+	TestFitText();
+	TestFitDocument();
 	TestPageRenderer();
 	TestJson();
 	TestZip();

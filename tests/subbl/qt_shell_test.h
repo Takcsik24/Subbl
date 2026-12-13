@@ -49,6 +49,8 @@
 #include <QMessageBox>
 #include <QGuiApplication>
 #include "subbl/export.h"
+#include "subbl/fit_text.h"
+#include "subbl/text_measure.h"
 #include <QCheckBox>
 #include <QEnterEvent>
 #include <QGroupBox>
@@ -544,6 +546,76 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(w.document().LineCount() - 1)->Effect.get()),
 		         QString("text 1"));
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("renumber bubbles"));
+	}
+
+	void textIsFittedIntoItsBubble() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		auto *shape = subbl::FindShape("rectangle");
+		QVERIFY(shape != nullptr);
+
+		w.AddBubble(*shape);
+		const int bubble = w.document().ActiveRow();
+		w.AddTextForBubble(bubble);
+		const int text = w.document().ActiveRow();
+		QVERIFY(text > bubble);
+		const std::string typed = w.document().Line(text)->Text.get() +
+		                          std::string("The quick brown fox jumps over the lazy dog");
+		w.document().SetLineText(text, typed);
+
+		auto *fit = w.findChild<QPushButton *>("fitButton");
+		auto *fit_all = w.findChild<QPushButton *>("fitAllButton");
+		QVERIFY(fit && fit_all);
+
+		// nothing is selected but the text line: the button breaks and shrinks it, as one undo step
+		w.document().SetSelection({text}, text);
+		fit->click();
+		const std::string fitted = w.document().Line(text)->Text.get();
+		QVERIFY(fitted != typed);
+		QVERIFY(QString::fromStdString(fitted).contains("\\N"));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("fit text"));
+		// the line stays where it was put and keeps every word
+		QVERIFY(QString::fromStdString(fitted).contains("\\pos("));
+		QVERIFY(QString::fromStdString(fitted).contains("lazy dog"));
+		// and it really is inside the bubble's text area now
+		{
+			subbl::TextMeasure measure{w.document().ScriptText()};
+			const auto area = subbl::ReadBubble(*w.document().Line(bubble))->TextArea();
+			const auto size = measure.Measure(w.document().Line(text)->Style, fitted);
+			QVERIFY(size.ok);
+			QVERIFY(size.width <= area.width && size.height <= area.height);
+		}
+
+		// one Ctrl+Z puts the text back
+		w.document().Undo();
+		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), QString::fromStdString(typed));
+
+		// Fit all finds the text lines itself, whatever is selected
+		w.document().SetSelection({bubble}, bubble);
+		fit_all->click();
+		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), QString::fromStdString(fitted));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("fit all text"));
+		// nothing left to do the second time
+		fit_all->click();
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("fit all text"));
+		QVERIFY(w.statusBar()->currentMessage().contains("already fits"));
+
+		// Fit with a bubble selected says what to select instead of changing anything
+		w.document().SetSelection({bubble}, bubble);
+		fit->click();
+		QVERIFY(w.statusBar()->currentMessage().contains("text line"));
+
+		// A bubble too small for its text: the line is left alone and the row is named
+		w.document().Undo();
+		w.document().SetLineText(bubble, subbl::BubbleLineText(*shape, {100, 100, 24, 16, shape}));
+		w.document().SetSelection({text}, text);
+		fit->click();
+		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), QString::fromStdString(typed));
+		QVERIFY(w.statusBar()->currentMessage().contains("does not fit"));
+		QVERIFY(w.statusBar()->currentMessage().contains(QString::number(text + 1)));
 	}
 
 	void editBarShowsTheLinesFields() {
@@ -2021,7 +2093,7 @@ private Q_SLOTS:
 		QMenu *menu = w.BuildScreenMenu();
 		QStringList items;
 		for (QAction *a : menu->actions()) if (!a->isSeparator()) items << Plain(a->text());
-		QCOMPARE(items, (QStringList{"Add bubble", "Add text for bubble",
+		QCOMPARE(items, (QStringList{"Add bubble", "Add text for bubble", "Fit text to bubble",
 		                             "Save PNG snapshot", "Copy image to Clipboard",
 		                             "Save PNG snapshot (no subtitles)", "Copy image to Clipboard (no subtitles)",
 		                             "Save PNG snapshot (only subtitles)", "Copy image to Clipboard (only subtitles)",

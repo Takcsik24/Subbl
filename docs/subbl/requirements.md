@@ -200,6 +200,35 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
 - When fitting shrinks a line, drawings are scaled by the same ratio via `\fscx`/`\fscy`: existing values are multiplied, equal pairs rewritten in place, tags stay in the drawing's own block.
 - A first version could be an automation macro to test measurement (*verify* that a text measuring function exists in the Lua API).
 
+### What is built so far
+
+- Measuring is done by libass itself (`src/subbl/text_measure.{h,cpp}`), the renderer that draws the
+  page, so every tag it understands counts and nothing has to be modelled twice. One line is put on a
+  measuring canvas of its own and the box its ink covers is read back, in script units. libass's
+  rasterizer leaves a few pixels of room around any outline, always the same number, so a rectangle of
+  a known size is measured once at the start and that much is taken off again: a 200-unit drawing then
+  measures 200 units to within half a unit. A measurement costs about 0.03 ms.
+- Tags that would move the line, hide it or cut it off (`\pos`, `\an`, `\clip`, `\fad`, `\alpha` and the
+  rest) are dropped before measuring; `\bord` and `\blur` are kept, since that ink is on the page too.
+- `subbl::FitTextToArea` (`src/subbl/fit_text.{h,cpp}`) cuts the text into tokens that add back up to
+  the line character for character, so a line that needs no change comes back untouched. Breaks go at
+  ICU's line-break opportunities (the root locale, so the text's own script decides and Japanese breaks
+  between characters), never next to a `\h` or `\n`, and the user's own `\N` stays where it is.
+- Fitting never grows a line. It lays the text out greedily at full size first and only then looks for
+  a smaller size, in half-unit steps down to the minimum (8 units), each step laid out anew and the
+  smallest shrink that fits chosen by a binary search. `\fs` values are all multiplied by the same
+  ratio, the scaled size is put at the end of the block the line already starts with, and a `\r` gets
+  the scaled size of the style it resets to put after it. A drawing is one unbreakable token and takes
+  the ratio through `\fscx` and `\fscy` in its own block, which are multiplied when they are there and
+  added when they are not; the scale in force before it is put back after the drawing ends.
+- `subbl::FitTextLines` fits a list of rows into their own bubbles' text areas as one undo step and
+  names the rows it could not fit. The Fit and Fit all buttons in the bubble row (and "Fit text to
+  bubble" in the screen's right-click menu) call it for the selected text lines or for every text line
+  of the project; the status bar says how many lines changed, or which line does not fit its bubble
+  even at the smallest size. A whole project costs about 3.5 ms a line.
+- Not built yet: the warning dialog of section 11 (the status bar carries the warning for now) and a
+  setting for the minimum font size.
+
 ## 11. Warnings
 
 No timecodes exist, so animated tags have no meaning.
