@@ -11,6 +11,7 @@
 #include <QLineF>
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 
 #include <libaegisub/format.h>
@@ -211,14 +212,19 @@ VisualTools::Marks VisualTools::MarksFor(size_t page) const {
 	Marks marks;
 	if (tool_ != Tool::Drag && tool_ != Tool::Scale) return marks;
 	const int active = doc_.ActiveRow();
+	const auto rows = doc_.Selection();
+	const std::set<int> selection(rows.begin(), rows.end());
 	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
 		AssDialogue const *line = doc_.Line(row);
 		if (!line || doc_.PageOfLine(row) != page) continue;
 		const auto pos = PositionOf(*line);
 		if (!pos) continue;
 		if (tool_ == Tool::Drag) {
-			if (row == active) marks.active_handle = marks.handles.size();
+			// Aegisub colours a feature by what it belongs to: the one being dragged, a selected line,
+			// or any other line (visual_tool.cpp DrawAllFeatures)
+			if (row == row_ && dragging_) marks.active_handle = marks.handles.size();
 			marks.handles.push_back(*pos);
+			marks.selected.push_back(row == active || selection.count(row) > 0);
 		}
 		else if (row == active) {
 			// Aegisub's scale tool draws its guides around the active line alone

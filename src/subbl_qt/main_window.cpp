@@ -1012,6 +1012,9 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) SyncSelectionFromDocument();
 	if (change.kind == Kind::Everything || change.kind == Kind::Pages) RefreshPages();
 	if (change.kind != Kind::Selection && change.kind != Kind::Saved) RefreshOverlay(change.rows);
+	// what the tools draw follows the selection too: which feature is a selected line's, and whose
+	// \fscx and \fscy the scale guides show
+	else if (change.kind == Kind::Selection) RefreshToolMarks();
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
@@ -1567,6 +1570,7 @@ void MainWindow::RefreshToolMarks() {
 		ScreenWidget::ToolMarks out;
 		out.page = page;
 		for (QPointF const &handle : marks.handles) out.handles.push_back(handle / units);
+		out.selected = marks.selected;
 		out.active_handle = marks.active_handle;
 		if (marks.scale_at) {
 			out.scale_at = *marks.scale_at / units;

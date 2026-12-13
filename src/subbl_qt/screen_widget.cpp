@@ -282,7 +282,10 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 			const QPointF at(page.x() + marks.handles[i].x() * scale_,
 			                 page.y() + marks.handles[i].y() * scale_);
 			p.setPen(QPen(kLineSecondary, 1));
-			QColor fill = i == marks.active_handle ? kHighlightActive : kHighlight;
+			// as Aegisub fills them: the one being dragged, the lines that are selected, the rest
+			QColor fill = kHighlight;
+			if (i == marks.active_handle) fill = kHighlightActive;
+			else if (i < marks.selected.size() && marks.selected[i]) fill = kLinePrimary;
 			fill.setAlphaF(0.3f);
 			p.setBrush(fill);
 			p.drawRect(QRectF(at.x() - 6, at.y() - 6, 12, 12));

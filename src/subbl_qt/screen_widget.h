@@ -100,11 +100,13 @@ public:
 	struct ToolMarks {
 		size_t page = 0;
 		std::vector<QPointF> handles;   ///< Aegisub's position features: a square with a cross
-		size_t active_handle = size_t(-1);   ///< the one on the active line, drawn in its own colour
+		std::vector<bool> selected;     ///< which belong to selected lines
+		size_t active_handle = size_t(-1);   ///< the one being dragged, drawn in its own colour
 		QPointF scale_at;               ///< where the scale tool's guides go
 		double scale_x = 0, scale_y = 0; ///< the line's \fscx and \fscy; zero means no scale UI
 		bool operator==(ToolMarks const &o) const {
-			return page == o.page && handles == o.handles && active_handle == o.active_handle &&
+			return page == o.page && handles == o.handles && selected == o.selected &&
+			       active_handle == o.active_handle &&
 			       scale_at == o.scale_at && scale_x == o.scale_x && scale_y == o.scale_y;
 		}
 	};

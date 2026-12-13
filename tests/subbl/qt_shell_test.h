@@ -443,9 +443,16 @@ private Q_SLOTS:
 				QTest::mouseClick(child, Qt::LeftButton, Qt::NoModifier, child->rect().center());
 		QVERIFY(w.actionByName("visual/drag")->isChecked());
 		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::Drag);
-		// Aegisub's position features: a square with a cross on every line that can be grabbed
+		// Aegisub's position features: a square with a cross on every line that can be grabbed, and
+		// the ones on selected lines are coloured apart
 		QVERIFY(!w.screen()->CurrentToolMarks().empty());
 		QVERIFY(w.screen()->CurrentToolMarks().front().handles.size() >= 2);
+		QCOMPARE(w.screen()->CurrentToolMarks().front().selected.size(),
+		         w.screen()->CurrentToolMarks().front().handles.size());
+		// picking another line in the grid alone changes which feature that is
+		const auto selected_before = w.screen()->CurrentToolMarks().front().selected;
+		w.document().SetSelection({bubble}, bubble);
+		QVERIFY(w.screen()->CurrentToolMarks().front().selected != selected_before);
 		const QPointF grab(box->x / units + 10, box->y / units + 10);
 		QVERIFY(w.screen()->on_press(0, grab, QPoint(0, 0)));
 		w.screen()->on_drag(grab + QPointF(30, 20), QPoint(30, 20));
@@ -487,6 +494,13 @@ private Q_SLOTS:
 
 		// Aegisub's scale tool: the size follows the mouse, 1.25 percent to the pixel, up to the right
 		w.actionByName("visual/scale")->setChecked(true);
+		// the guides show the line that is selected now, and follow a change of selection on their own
+		QVERIFY(!w.screen()->CurrentToolMarks().empty());
+		QCOMPARE(w.screen()->CurrentToolMarks().front().scale_x, box->width);
+		w.document().SetSelection({0}, 0);
+		QVERIFY(w.screen()->CurrentToolMarks().empty() ||
+		        w.screen()->CurrentToolMarks().front().scale_x != box->width);
+		w.document().SetSelection({row}, row);
 		QVERIFY(w.screen()->on_press(0, QPointF(10, 10), QPoint(100, 100)));
 		w.screen()->on_drag(QPointF(50, 10), QPoint(140, 60));
 		w.screen()->on_release();

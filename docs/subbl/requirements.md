@@ -131,8 +131,10 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   (`VisualToolDrag::OnDoubleClick`): the whole selection moves by the step that puts the active line
   under the mouse, committed as "positioning". The other tools of section 7 are still to come.
 - Drag draws Aegisub's own position feature on every line of the page that carries a `\pos` — the
-  square with a cross from `visual_feature.cpp` (`DRAG_BIG_SQUARE`), in Aegisub's default tool colours,
-  with the active line's in the lighter fill. A press on a feature grabs that line; a press anywhere
+  square with a cross from `visual_feature.cpp` (`DRAG_BIG_SQUARE`), filled as Aegisub fills them
+  (`DrawAllFeatures`): the selected lines' in the line colour, the one being dragged in the pale
+  highlight, every other line's in the orange one. What the tools draw follows the selection as well as
+  the lines, so picking another line moves the colour and swings the scale guides onto it. A press on a feature grabs that line; a press anywhere
   else inside a bubble grabs the bubble. Either way the line is selected and dragged, and with Linked
   move on a bubble takes its text line with it. One drag is one undo step
   ("visual typesetting", as Aegisub names it).

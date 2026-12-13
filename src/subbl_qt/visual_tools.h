@@ -50,7 +50,8 @@ public:
 	/// What the screen should draw over a page, in script coordinates.
 	struct Marks {
 		std::vector<QPointF> handles;        ///< one per line that can be dragged on this page
-		size_t active_handle = size_t(-1);   ///< which of them is the active line's
+		std::vector<bool> selected;          ///< which of them belong to selected lines
+		size_t active_handle = size_t(-1);   ///< which of them is the line being dragged
 		std::optional<QPointF> scale_at;     ///< where the scale guides go
 		double scale_x = 0, scale_y = 0;     ///< the active line's \fscx and \fscy
 	};
