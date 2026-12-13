@@ -618,7 +618,9 @@ subbl_core_src = files(
     'src/ass_style.cpp',
     'src/ass_style_storage.cpp',
     'src/colorspace.cpp',
+    'src/spline_curve.cpp',
     'src/utils_core.cpp',
+    'src/vector2d.cpp',
     'src/version.cpp',
 )
 subbl_core_deps = [libass_dep, boost_dep, zlib_dep,
@@ -639,9 +641,12 @@ elif conf.has('WITH_FONTCONFIG')
     subbl_core_deps += dependency('fontconfig')
 endif
 
+# Aegisub files that Subbl shares (vector2d.h) use wx for one constructor Subbl has no use for
+subbl_defines = aegisub_defines + ['-DSUBBL_NO_WX']
+
 subbl_core = static_library('subbl_core', subbl_core_src, version_h, aegisub_order_dep,
-                            c_args: aegisub_defines,
-                            cpp_args: aegisub_defines,
+                            c_args: subbl_defines,
+                            cpp_args: subbl_defines,
                             include_directories: subbl_core_inc,
                             build_by_default: false,
                             dependencies: subbl_core_deps)
@@ -651,8 +656,8 @@ subbl_lua_deps = subbl_core_deps + [luajit]
 subbl_lua = executable('subbl-lua',
                        files('src/subbl_lua.cpp', 'src/auto4_lua_api.cpp', 'src/auto4_lua_assfile.cpp'),
                        version_h, aegisub_order_dep,
-                       c_args: aegisub_defines,
-                       cpp_args: aegisub_defines,
+                       c_args: subbl_defines,
+                       cpp_args: subbl_defines,
                        link_with: [subbl_core, libaegisub],
                        include_directories: subbl_core_inc,
                        build_by_default: false,
@@ -660,8 +665,8 @@ subbl_lua = executable('subbl-lua',
 
 subbl_core_test = executable('subbl-core-test', files('tests/subbl/core_test.cpp'),
                              version_h, aegisub_order_dep,
-                             c_args: aegisub_defines,
-                             cpp_args: aegisub_defines,
+                             c_args: subbl_defines,
+                             cpp_args: subbl_defines,
                              link_with: [subbl_core, libaegisub],
                              include_directories: subbl_core_inc,
                              build_by_default: false,
@@ -692,6 +697,7 @@ if qt6_dep.found()
         'src/subbl_qt/edit_bar.cpp',
         'src/subbl_qt/grid_delegate.cpp',
         'src/subbl_qt/theme.cpp',
+        'src/subbl_qt/spline.cpp',
         'src/subbl_qt/visual_tools.cpp',
         'src/subbl_qt/warnings_dialog.cpp',
         'src/subbl_qt/syntax_highlighter.cpp',
@@ -715,7 +721,7 @@ if qt6_dep.found()
         'src/subbl_qt/screen_widget.cpp',
     )
     subbl_qt_deps = subbl_core_deps + [qt6_dep]
-    subbl_qt_args = aegisub_defines + ['-DQT_NO_KEYWORDS']
+    subbl_qt_args = subbl_defines + ['-DQT_NO_KEYWORDS']
     if conf.has('WITH_HUNSPELL')
         subbl_qt_args += '-DSUBBL_HUNSPELL'   # the spell checker is built in
     endif
@@ -724,7 +730,7 @@ if qt6_dep.found()
     subbl_qt_src += subbl_qt_extra
     subbl_qt_lib = static_library('subbl_qt', subbl_qt_src,
                                   version_h, aegisub_order_dep,
-                                  c_args: aegisub_defines,
+                                  c_args: subbl_defines,
                                   cpp_args: subbl_qt_args,
                                   include_directories: subbl_core_inc,
                                   dependencies: subbl_qt_deps,
@@ -737,7 +743,7 @@ if qt6_dep.found()
                link_args: subbl_qt_link_args,
                build_by_default: false, gui_app: true)
     qt6 = import('qt6')
-    subbl_qt_test_args = aegisub_defines
+    subbl_qt_test_args = subbl_defines
     subbl_qt_test_moc_args = []
     if conf.has('WITH_HUNSPELL')
         subbl_qt_test_args += '-DSUBBL_HUNSPELL'
@@ -753,8 +759,8 @@ if qt6_dep.found()
 endif
 
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,
-                     c_args: aegisub_defines,
-                     cpp_args: aegisub_defines,
+                     c_args: subbl_defines,
+                     cpp_args: subbl_defines,
                      link_with: [libresrc, libaegisub],
                      link_args: link_args,
                      link_depends: link_depends,

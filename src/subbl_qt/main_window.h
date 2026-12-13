@@ -57,6 +57,12 @@ public:
 	// Panels, exposed so tests can check the layout.
 	QListWidget *pagesPanel() const { return pages_; }
 	QToolBar *visualToolsBar() const { return visual_tools_; }
+	/// The vector clip's own bar, shown while that tool is on.
+	QToolBar *vectorClipBar() const { return clip_bar_; }
+	/// Hand the picked sub-tool to the vector clip.
+	void ApplyClipMode();
+	/// The action that stands for one of the vector clip's modes.
+	static QString ClipModeAction(VisualTools::ClipMode mode);
 	ScreenWidget *screen() const { return screen_; }
 	/// Add a bubble of this shape. `where` is a point on a page (from a double-click or the right-click
 	/// menu); without one it goes in the middle of the page on the screen.
@@ -314,6 +320,8 @@ private:
 	QListWidget *pages_ = nullptr;
 	QToolBar *toolbar_ = nullptr;
 	QToolBar *visual_tools_ = nullptr;
+	QToolBar *clip_bar_ = nullptr;
+	QActionGroup *clip_group_ = nullptr;
 	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;
 	QComboBox *zoom_box_ = nullptr;

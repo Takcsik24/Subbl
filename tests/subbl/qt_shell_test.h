@@ -553,6 +553,109 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("renumber bubbles"));
 	}
 
+	void vectorClipEditsTheShape() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 900);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		auto *shape = subbl::FindShape("rectangle");
+		w.AddBubble(*shape);
+		w.AddTextForBubble(w.document().ActiveRow());
+		const int text = w.document().ActiveRow();
+		const double units = w.ScriptUnits(0);   // two script units to the page pixel
+		auto line_text = [&] { return QString::fromStdString(w.document().Line(text)->Text.get()); };
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)\\clip(m 100 100 l 300 100 l 300 500 l 100 500)}Clip");
+		w.document().SetSelection({text}, text);
+
+		// the tool's own bar comes with the tool and goes with it
+		QVERIFY(!w.vectorClipBar()->isVisible() || !w.isVisible());
+		QCOMPARE(w.vectorClipBar()->actions().size(), qsizetype(8));
+		w.actionByName("visual/vector_clip")->setChecked(true);
+		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::VectorClip);
+		QVERIFY(w.visualTools().CurrentClipMode() == subbl_qt::VisualTools::ClipMode::Drag);
+
+		// the clip is read into the spline: a move and three lines, with a control point each
+		QCOMPARE(w.visualTools().spline().size(), size_t(4));
+		auto const &marks = w.screen()->CurrentToolMarks().front();
+		QCOMPARE(marks.points.size(), size_t(4));
+		bool shaded = false;
+		for (auto const &drawn : marks.shapes)
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Shade) shaded = true;
+		QVERIFY(shaded);
+
+		// dragging a control point moves it, and the clip is written again
+		QVERIFY(w.screen()->on_press(0, QPointF(300 / units, 100 / units), QPoint(0, 0)));
+		w.screen()->on_drag(QPointF(350 / units, 120 / units), QPoint(0, 0));
+		w.screen()->on_release();
+		QVERIFY2(line_text().contains("l 350 120"), qPrintable(line_text()));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("visual typesetting"));
+
+		// Line mode appends a straight segment where it is clicked
+		w.actionByName("visual/vclip/line")->setChecked(true);
+		QVERIFY(w.visualTools().CurrentClipMode() == subbl_qt::VisualTools::ClipMode::Line);
+		QVERIFY(w.screen()->on_press(0, QPointF(20, 30), QPoint(0, 0)));
+		w.screen()->on_release();
+		QCOMPARE(w.visualTools().spline().size(), size_t(5));
+		QVERIFY2(line_text().contains("40 60"), qPrintable(line_text()));
+
+		// Bicubic appends a curve, which brings its two handles with it
+		w.actionByName("visual/vclip/bicubic")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(60, 260), QPoint(0, 0)));
+		w.screen()->on_drag(QPointF(80, 280), QPoint(0, 0));
+		w.screen()->on_release();
+		QVERIFY2(line_text().contains("b "), qPrintable(line_text()));
+		const size_t curves = w.visualTools().spline().size();
+		QCOMPARE(curves, size_t(6));
+		// three features for a bezier: two square handles and the point it ends at
+		int squares = 0;
+		for (auto const &point : w.screen()->CurrentToolMarks().front().points)
+			if (point.square) ++squares;
+		QCOMPARE(squares, 2);
+
+		// Convert turns that curve back into a line
+		w.actionByName("visual/vclip/convert")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(80, 280), QPoint(0, 0)));
+		w.screen()->on_release();
+		squares = 0;
+		for (auto const &point : w.screen()->CurrentToolMarks().front().points)
+			if (point.square) ++squares;
+		QCOMPARE(squares, 0);
+
+		// Insert adds a control point on the shape, Remove takes one away again
+		w.actionByName("visual/vclip/insert")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(100, 100), QPoint(0, 0)));
+		w.screen()->on_release();
+		QCOMPARE(w.visualTools().spline().size(), curves + 1);
+		w.actionByName("visual/vclip/remove")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(350 / units, 120 / units), QPoint(0, 0)));
+		w.screen()->on_release();
+		QCOMPARE(w.visualTools().spline().size(), curves);
+
+		// Freehand draws a chain of lines and hands the tool back to Drag when the button comes up
+		w.actionByName("visual/vclip/freehand")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(20, 20), QPoint(0, 0)));
+		for (int i = 1; i <= 6; ++i) w.screen()->on_drag(QPointF(20 + i * 60, 20 + i * 60), QPoint(0, 0));
+		w.screen()->on_release();
+		QVERIFY(w.visualTools().spline().size() > 3);
+		QVERIFY(w.visualTools().CurrentClipMode() == subbl_qt::VisualTools::ClipMode::Drag);
+		QVERIFY(w.actionByName("visual/vclip/drag")->isChecked());
+		QVERIFY2(line_text().contains("\\clip(m 40 40"), qPrintable(line_text()));   // page pixels are two script units here
+
+		// A rectangle clip is read as the drawing of that rectangle, and an \iclip stays inverted
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)\\iclip(100,100,300,500)}Clip");
+		w.document().SetSelection({text}, text);
+		w.visualTools().RefreshSpline(true);
+		w.RefreshToolMarks();
+		QCOMPARE(w.visualTools().spline().size(), size_t(4));
+		for (auto const &drawn : w.screen()->CurrentToolMarks().front().shapes)
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Shade) QVERIFY(drawn.inverted);
+		w.actionByName("visual/vclip/line")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(30, 30), QPoint(0, 0)));
+		w.screen()->on_release();
+		QVERIFY2(line_text().contains("\\iclip(m 100 100"), qPrintable(line_text()));
+	}
+
 	void rotationToolsTurnTheLine() {
 		QTemporaryDir dir;
 		MainWindow w;

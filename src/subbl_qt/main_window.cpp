@@ -417,6 +417,36 @@ void MainWindow::BuildCentral() {
 	}
 	actionByName("visual/standard")->setChecked(true);
 
+	// The vector clip's own bar, which Aegisub puts beside the tools while that tool is on
+	// (visual_tool_vector_clip.cpp SetToolbar): drag, line and bezier; convert, insert and remove;
+	// freehand and smoothed freehand.
+	clip_bar_ = new QToolBar(T("Vector clip"));
+	clip_bar_->setObjectName("vectorClipBar");
+	clip_bar_->setOrientation(Qt::Vertical);
+	clip_bar_->setMovable(false);
+	clip_group_ = new QActionGroup(this);
+	struct ClipEntry { const char *name; const char *label; const char *help; };
+	const ClipEntry clip_tools[] = {
+	    {"visual/vclip/drag", "Drag", "Drag control points"},
+	    {"visual/vclip/line", "Line", "Appends a line"},
+	    {"visual/vclip/bicubic", "Bicubic", "Appends a bezier bicubic curve"},
+	    {"visual/vclip/convert", "Convert", "Converts a segment between line and bicubic"},
+	    {"visual/vclip/insert", "Insert", "Inserts a control point"},
+	    {"visual/vclip/remove", "Remove", "Removes a control point"},
+	    {"visual/vclip/freehand", "Freehand", "Draws a freehand shape"},
+	    {"visual/vclip/freehand_smooth", "Freehand smooth", "Draws a smoothed freehand shape"},
+	};
+	for (auto const &entry : clip_tools) {
+		auto *a = AddAction(nullptr, entry.name, T(entry.label));
+		a->setCheckable(true);
+		a->setEnabled(true);
+		a->setToolTip(T(entry.help));
+		clip_group_->addAction(a);
+		clip_bar_->addAction(a);
+	}
+	actionByName("visual/vclip/drag")->setChecked(true);
+	clip_bar_->setVisible(false);
+
 	screen_ = new ScreenWidget;
 	screen_->setObjectName("screen");
 	screen_->setMinimumSize(200, 150);
@@ -426,7 +456,14 @@ void MainWindow::BuildCentral() {
 	auto *row = new QHBoxLayout(screen_row);
 	row->setContentsMargins(0, 0, 0, 0);
 	row->setSpacing(0);
-	row->addWidget(visual_tools_);
+	auto *bars = new QWidget;
+	auto *bars_column = new QVBoxLayout(bars);
+	bars_column->setContentsMargins(0, 0, 0, 0);
+	bars_column->setSpacing(0);
+	bars_column->addWidget(visual_tools_);
+	bars_column->addWidget(clip_bar_);
+	bars_column->addStretch(1);
+	row->addWidget(bars);
 	row->addWidget(screen_, 1);
 
 	// Zoom drop-down and seek bar under the screen, like Aegisub's video controls.
@@ -999,6 +1036,13 @@ void MainWindow::WireActions() {
 	};
 	for (auto *action : visual_group_->actions())
 		connect(action, &QAction::toggled, this, [this](bool on) { if (on) ApplyVisualTool(); });
+	for (auto *action : clip_group_->actions())
+		connect(action, &QAction::toggled, this, [this](bool on) { if (on) ApplyClipMode(); });
+	// the tool goes back to dragging by itself when a freehand shape is done; the bar follows it
+	tools_.on_clip_mode = [this](VisualTools::ClipMode mode) {
+		const QString name = ClipModeAction(mode);
+		if (QAction *action = actionByName(name)) action->setChecked(true);
+	};
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
 		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
 	});
@@ -1596,10 +1640,39 @@ void MainWindow::ApplyVisualTool() {
 	else if (actionByName("visual/vector_clip")->isChecked()) tool = Tool::VectorClip;
 	tools_.SetTool(tool);
 	tools_.linked_move = linked_move_;
+	if (clip_bar_) clip_bar_->setVisible(tool == Tool::VectorClip);
+	RefreshToolMarks();
+}
+
+namespace {
+using ClipMode = VisualTools::ClipMode;
+const struct { const char *name; ClipMode mode; } kClipModes[] = {
+    {"visual/vclip/drag", ClipMode::Drag},
+    {"visual/vclip/line", ClipMode::Line},
+    {"visual/vclip/bicubic", ClipMode::Bicubic},
+    {"visual/vclip/convert", ClipMode::Convert},
+    {"visual/vclip/insert", ClipMode::Insert},
+    {"visual/vclip/remove", ClipMode::Remove},
+    {"visual/vclip/freehand", ClipMode::Freehand},
+    {"visual/vclip/freehand_smooth", ClipMode::FreehandSmooth},
+};
+}
+
+QString MainWindow::ClipModeAction(VisualTools::ClipMode mode) {
+	for (auto const &entry : kClipModes)
+		if (entry.mode == mode) return QLatin1String(entry.name);
+	return QLatin1String("visual/vclip/drag");
+}
+
+void MainWindow::ApplyClipMode() {
+	for (auto const &entry : kClipModes)
+		if (actionByName(entry.name)->isChecked()) { tools_.SetClipMode(entry.mode); break; }
 	RefreshToolMarks();
 }
 
 void MainWindow::RefreshToolMarks() {
+	// the clip follows the line that is picked now
+	tools_.RefreshSpline();
 	std::vector<ScreenWidget::ToolMarks> all;
 	// what a script unit is on screen right now: the parts Aegisub keeps the same size whatever the
 	// zoom (a ring's smallest radius, the grid) are worked out from it
@@ -1607,12 +1680,15 @@ void MainWindow::RefreshToolMarks() {
 		const double units = ScriptUnits(page);
 		if (units > 0) tools_.SetViewScale(screen_->Scale() / units);
 		const auto marks = tools_.MarksFor(page);
-		if (marks.handles.empty() && !marks.scale_at && marks.shapes.empty() && marks.triangles.empty())
+		if (marks.handles.empty() && !marks.scale_at && marks.shapes.empty() && marks.triangles.empty() &&
+		    marks.points.empty())
 			continue;
 		if (units <= 0) continue;
 		ScreenWidget::ToolMarks out;
 		out.page = page;
 		out.shapes = marks.shapes;
+		out.points = marks.points;
+		for (auto &point : out.points) point.at /= units;
 		for (auto &shape : out.shapes)
 			for (QPointF &point : shape.points) point /= units;
 		for (QPointF const &point : marks.triangles) out.triangles.push_back(point / units);

@@ -103,6 +103,7 @@ public:
 	struct ToolMarks {
 		size_t page = 0;
 		std::vector<VisualTools::Shape> shapes;   ///< what the rotation and clip tools draw
+		std::vector<VisualTools::Marks::Point> points;   ///< the vector clip's control points
 		std::vector<QPointF> triangles; ///< Aegisub's DRAG_BIG_TRIANGLE features (an \org point)
 		std::vector<QPointF> handles;   ///< Aegisub's position features: a square with a cross
 		std::vector<bool> selected;     ///< which belong to selected lines
@@ -110,7 +111,7 @@ public:
 		QPointF scale_at;               ///< where the scale tool's guides go
 		double scale_x = 0, scale_y = 0; ///< the line's \fscx and \fscy; zero means no scale UI
 		bool operator==(ToolMarks const &o) const {
-			return page == o.page && handles == o.handles && selected == o.selected &&
+			return page == o.page && handles == o.handles && selected == o.selected && points == o.points &&
 			       active_handle == o.active_handle && triangles == o.triangles &&
 			       scale_at == o.scale_at && scale_x == o.scale_x && scale_y == o.scale_y &&
 			       shapes.size() == o.shapes.size() &&

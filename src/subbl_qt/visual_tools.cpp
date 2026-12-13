@@ -79,6 +79,8 @@ void VisualTools::SetTool(Tool tool) {
 	tool_ = tool;
 	dragging_ = false;
 	row_ = -1;
+	spline_row_ = -1;        // the clip is read from the line again when the tool is picked
+	if (tool == Tool::VectorClip) RefreshSpline(true);
 }
 
 std::optional<QPointF> VisualTools::PositionOf(AssDialogue const &line) const {
@@ -185,6 +187,15 @@ bool VisualTools::Press(size_t page, QPointF point, QPointF view) {
 		return true;
 	}
 
+	if (tool_ == Tool::VectorClip) {
+		const int row = doc_.ActiveRow();
+		if (row < 0 || doc_.PageOfLine(row) != page) return false;
+		row_ = row;
+		RefreshSpline();
+		dragging_ = PressVectorClip(point);
+		return true;   // the tool takes the press either way: a click is its own action in some modes
+	}
+
 	if (tool_ != Tool::Drag) return false;
 	const int row = LineAt(page, point);
 	if (row < 0) return false;
@@ -280,6 +291,7 @@ void VisualTools::Move(QPointF point, QPointF view) {
 	}
 
 	if (tool_ == Tool::Clip) { SetClip(point); return; }
+	if (tool_ == Tool::VectorClip) { MoveVectorClip(point); return; }
 
 	if (tool_ != Tool::Drag) return;
 	const auto pos = PositionOf(*line);
@@ -288,7 +300,9 @@ void VisualTools::Move(QPointF point, QPointF view) {
 }
 
 void VisualTools::Release() {
+	if (tool_ == Tool::VectorClip) ReleaseVectorClip();
 	dragging_ = false;
+	org_drag_ = false;
 	row_ = -1;
 }
 
@@ -603,6 +617,12 @@ void VisualTools::AddClipShapes(Marks &marks, AssDialogue const &line) const {
 VisualTools::Marks VisualTools::MarksFor(size_t page) const {
 	Marks marks;
 	const int active = doc_.ActiveRow();
+	if (tool_ == Tool::VectorClip) {
+		AssDialogue const *line = active >= 0 ? doc_.Line(active) : nullptr;
+		if (!line || doc_.PageOfLine(active) != page) return marks;
+		AddVectorClipShapes(marks);
+		return marks;
+	}
 	if (tool_ == Tool::RotateZ || tool_ == Tool::RotateXY || tool_ == Tool::Clip) {
 		// these draw for the active line alone, on the page that line is on
 		AssDialogue const *line = active >= 0 ? doc_.Line(active) : nullptr;
@@ -645,6 +665,372 @@ VisualTools::Marks VisualTools::MarksFor(size_t page) const {
 		}
 	}
 	return marks;
+}
+
+
+// ---- The vector clip (visual_tool_vector_clip.cpp) ----
+
+namespace {
+
+/// How near a control point a press has to be, in screen pixels, as Aegisub's features are sized.
+constexpr double kClipGrab = 8;
+
+Vector2D ToVector(QPointF point) { return Vector2D(float(point.x()), float(point.y())); }
+QPointF ToPoint(Vector2D v) { return QPointF(v.X(), v.Y()); }
+
+}
+
+/// The text inside the line's `\clip` or `\iclip` when it holds a drawing rather than four numbers,
+/// and the scale in front of it. Aegisub reads it from the parsed tag; Subbl keeps the text as the
+/// person wrote it, so it is taken from the line itself.
+std::string VisualTools::DrawingOfClip(AssDialogue const &line, int &scale) const {
+	scale = 1;
+	for (auto const &block : const_cast<AssDialogue &>(line).ParseTags()) {
+		if (block->GetType() != AssBlockType::OVERRIDE) continue;
+		for (auto const &tag : static_cast<AssDialogueBlockOverride *>(block.get())->Tags) {
+			if (tag.Name != "\\clip" && tag.Name != "\\iclip") continue;
+			if (tag.Params.size() == 1) return tag.Params[0].Get<std::string>("");
+			if (tag.Params.size() == 2) {
+				scale = std::max(1, tag.Params[0].Get<int>(1));
+				return tag.Params[1].Get<std::string>("");
+			}
+		}
+	}
+	return "";
+}
+
+void VisualTools::SetClipMode(ClipMode mode) {
+	const bool changed = clip_mode_ != mode;
+	clip_mode_ = mode;
+	picked_.clear();
+	clip_feature_ = -1;
+	if (changed && on_clip_mode) on_clip_mode(mode);
+}
+
+void VisualTools::MakeClipFeatures() {
+	// VisualToolVectorClip::MakeFeature: a bezier shows its two handles as squares and its end as a
+	// circle; a line or a move shows one circle.
+	clip_features_.clear();
+	picked_.clear();
+	clip_feature_ = -1;
+	for (size_t i = 0; i < spline_.size(); ++i) {
+		SplineCurve const &curve = spline_[i];
+		if (curve.type == SplineCurve::POINT) clip_features_.push_back({i, 0, curve.p1, false});
+		else if (curve.type == SplineCurve::LINE) clip_features_.push_back({i, 1, curve.p2, false});
+		else {
+			clip_features_.push_back({i, 1, curve.p2, true});
+			clip_features_.push_back({i, 2, curve.p3, true});
+			clip_features_.push_back({i, 3, curve.p4, false});
+		}
+	}
+}
+
+void VisualTools::RefreshSpline(bool force) {
+	if (tool_ != Tool::VectorClip) return;
+	if (dragging_ && !force) return;
+	const int active = doc_.ActiveRow();
+	if (!force && active == spline_row_) return;
+	spline_row_ = active;
+	spline_.clear();
+	AssDialogue const *line = active >= 0 ? doc_.Line(active) : nullptr;
+	if (!line) { MakeClipFeatures(); return; }
+
+	// VisualToolBase::GetLineVectorClip: a rectangle clip is read as the drawing of that rectangle
+	int scale = 1;
+	std::string drawing;
+	auto values = NumbersOf(*line, "\\iclip");
+	bool inverse = values.has_value();
+	if (!values) values = NumbersOf(*line, "\\clip");
+	if (values && values->size() == 4) {
+		drawing = agi::format("m %.2f %.2f l %.2f %.2f %.2f %.2f %.2f %.2f",
+		                      (*values)[0], (*values)[1], (*values)[2], (*values)[1],
+		                      (*values)[2], (*values)[3], (*values)[0], (*values)[3]);
+	}
+	else if (values) {
+		// the text of the tag, which the numbers do not carry: read it off the line itself
+		drawing = DrawingOfClip(*line, scale);
+	}
+	clip_inverse_ = inverse;
+	spline_.SetScale(scale);
+	spline_.DecodeFromAss(drawing);
+	MakeClipFeatures();
+}
+
+void VisualTools::SaveSpline() {
+	// VisualToolVectorClip::Save
+	std::string value = "(";
+	if (spline_.GetScale() != 1) value += std::to_string(spline_.GetScale()) + ",";
+	value += spline_.EncodeToAss() + ")";
+
+	std::vector<int> rows = doc_.Selection();
+	const int active = doc_.ActiveRow();
+	if (rows.empty() && active >= 0) rows.push_back(active);
+	doc_.Edit();
+	std::vector<int> touched;
+	for (int row : rows)
+		if (AssDialogue *line = doc_.Line(row)) {
+			const bool inverse = line->Text.get().find("\\iclip") != std::string::npos;
+			SetTag(*line, inverse ? "\\iclip" : "\\clip", value);
+			touched.push_back(row);
+		}
+	doc_.Commit("visual typesetting", subbl::DocumentChange::Kind::LineText, touched, CoalesceId());
+}
+
+int VisualTools::ClipFeatureAt(QPointF point) const {
+	const double reach = kClipGrab / view_scale_;
+	for (int i = int(clip_features_.size()) - 1; i >= 0; --i)
+		if (QLineF(ToPoint(clip_features_[i].pos), point).length() <= reach) return i;
+	return -1;
+}
+
+bool VisualTools::PressVectorClip(QPointF point) {
+	const Vector2D at = ToVector(point);
+	switch (clip_mode_) {
+	case ClipMode::Drag: {
+		clip_feature_ = ClipFeatureAt(point);
+		if (clip_feature_ < 0) {
+			box_select_ = true;
+			box_from_ = box_to_ = point;
+			picked_.clear();
+			return true;
+		}
+		if (!picked_.count(size_t(clip_feature_))) {
+			picked_.clear();
+			picked_.insert(size_t(clip_feature_));
+		}
+		grab_ = point - ToPoint(clip_features_[clip_feature_].pos);
+		return true;
+	}
+	case ClipMode::Line:
+	case ClipMode::Bicubic: {
+		// VisualToolVectorClip::InitializeHold: a new shape starts with a move, otherwise the curve
+		// carries on from where the last one ended
+		SplineCurve curve;
+		if (spline_.empty()) {
+			curve.p1 = at;
+			curve.type = SplineCurve::POINT;
+		}
+		else {
+			curve.p1 = spline_.back().EndPoint();
+			curve.type = clip_mode_ == ClipMode::Line ? SplineCurve::LINE : SplineCurve::BICUBIC;
+		}
+		spline_.push_back(curve);
+		MakeClipFeatures();
+		MoveVectorClip(point);
+		return true;
+	}
+	case ClipMode::Convert:
+	case ClipMode::Insert: {
+		if (spline_.empty()) return false;
+		Spline::iterator curve;
+		float t = 0;
+		Vector2D pt;
+		spline_.GetClosestParametricPoint(at, curve, t, pt);
+		if (clip_mode_ == ClipMode::Convert) {
+			if (curve == spline_.end()) return false;
+			if (curve->type == SplineCurve::LINE) {
+				curve->type = SplineCurve::BICUBIC;
+				curve->p4 = curve->p2;
+				curve->p2 = curve->p1 * 0.75 + curve->p4 * 0.25;
+				curve->p3 = curve->p1 * 0.25 + curve->p4 * 0.75;
+			}
+			else if (curve->type == SplineCurve::BICUBIC) {
+				curve->type = SplineCurve::LINE;
+				curve->p2 = curve->p4;
+			}
+		}
+		else if (curve == spline_.end()) {
+			// the gap that closes the shape: a new line splits it
+			SplineCurve ct(spline_.back().EndPoint(), spline_.front().p1);
+			ct.p2 = ct.p1 * (1 - t) + ct.p2 * t;
+			spline_.push_back(ct);
+		}
+		else {
+			auto split = curve->Split(t);
+			*curve = split.first;
+			spline_.insert(++curve, split.second);
+		}
+		MakeClipFeatures();
+		SaveSpline();
+		return false;
+	}
+	case ClipMode::Remove: {
+		// VisualToolVectorClip::InitializeDrag with the remove mode on
+		const int which = ClipFeatureAt(point);
+		if (which < 0) return false;
+		auto curve = spline_.begin() + clip_features_[which].curve;
+		const int which_point = clip_features_[which].point;
+		if (curve->type == SplineCurve::BICUBIC && (which_point == 1 || which_point == 2)) {
+			curve->type = SplineCurve::LINE;   // its handles go, so the curve becomes a line
+			curve->p2 = curve->p4;
+		}
+		else {
+			auto next = std::next(curve);
+			if (next != spline_.end()) {
+				if (curve->type == SplineCurve::POINT) {
+					next->p1 = next->EndPoint();
+					next->type = SplineCurve::POINT;
+				}
+				else next->p1 = curve->p1;
+			}
+			spline_.erase(curve);
+		}
+		MakeClipFeatures();
+		SaveSpline();
+		return false;
+	}
+	case ClipMode::Freehand:
+	case ClipMode::FreehandSmooth:
+		spline_.clear();
+		spline_.emplace_back(at);
+		MakeClipFeatures();
+		return true;
+	}
+	return false;
+}
+
+void VisualTools::MoveVectorClip(QPointF point) {
+	const Vector2D at = ToVector(point);
+	switch (clip_mode_) {
+	case ClipMode::Drag: {
+		if (box_select_) {
+			// the features inside the box are the picked ones, as Aegisub's box selection does
+			box_to_ = point;
+			const QRectF box = QRectF(box_from_, box_to_).normalized();
+			picked_.clear();
+			for (size_t i = 0; i < clip_features_.size(); ++i)
+				if (box.contains(ToPoint(clip_features_[i].pos))) picked_.insert(i);
+			return;
+		}
+		if (clip_feature_ < 0) return;
+		const QPointF wanted = point - grab_;
+		const Vector2D delta = ToVector(wanted) - clip_features_[clip_feature_].pos;
+		// every picked feature moves by the same step
+		std::set<size_t> moving = picked_;
+		moving.insert(size_t(clip_feature_));
+		for (size_t which : moving) {
+			ClipFeature &feature = clip_features_[which];
+			feature.pos = feature.pos + delta;
+			spline_.MovePoint(spline_.begin() + feature.curve, feature.point, feature.pos);
+		}
+		// the spline's own joins may have moved other points with them
+		for (auto &feature : clip_features_) {
+			SplineCurve const &curve = spline_[feature.curve];
+			feature.pos = feature.point == 0 ? curve.p1
+			            : feature.point == 1 ? curve.p2
+			            : feature.point == 2 ? curve.p3 : curve.p4;
+		}
+		SaveSpline();
+		return;
+	}
+	case ClipMode::Line:
+		if (spline_.empty()) return;
+		spline_.back().EndPoint() = at;
+		MakeClipFeatures();
+		SaveSpline();
+		return;
+	case ClipMode::Bicubic: {
+		if (spline_.empty()) return;
+		SplineCurve &curve = spline_.back();
+		curve.EndPoint() = at;
+		if (spline_.size() > 1) {
+			SplineCurve const &before = spline_[spline_.size() - 2];
+			const float len = (curve.p4 - curve.p1).Len();
+			const Vector2D along = before.type == SplineCurve::LINE ? before.p2 - before.p1
+			                                                        : before.p4 - before.p3;
+			curve.p2 = along.Unit() * (0.25f * len) + curve.p1;
+		}
+		else curve.p2 = curve.p1 * 0.75 + curve.p4 * 0.25;
+		curve.p3 = curve.p1 * 0.25 + curve.p4 * 0.75;
+		MakeClipFeatures();
+		SaveSpline();
+		return;
+	}
+	case ClipMode::Freehand:
+	case ClipMode::FreehandSmooth: {
+		if (spline_.empty()) return;
+		// far enough from the last point, in the squared screen distance Aegisub uses
+		const Vector2D last = spline_.back().EndPoint();
+		const double len = ((last - at) * float(view_scale_)).SquareLen();
+		if ((clip_mode_ == ClipMode::Freehand && len >= 900) ||
+		    (clip_mode_ == ClipMode::FreehandSmooth && len >= 3600)) {
+			spline_.emplace_back(last, at);
+			MakeClipFeatures();
+			SaveSpline();
+		}
+		return;
+	}
+	default:
+		return;
+	}
+}
+
+void VisualTools::ReleaseVectorClip() {
+	if (box_select_) {
+		box_select_ = false;
+		return;
+	}
+	if (clip_mode_ == ClipMode::Freehand || clip_mode_ == ClipMode::FreehandSmooth) {
+		if (clip_mode_ == ClipMode::FreehandSmooth) spline_.Smooth();
+		MakeClipFeatures();
+		SaveSpline();
+		SetClipMode(ClipMode::Drag);   // Aegisub goes back to dragging when the hand is done
+	}
+}
+
+void VisualTools::AddVectorClipShapes(Marks &marks) const {
+	if (spline_.empty()) return;
+	std::vector<int> first, count;
+	auto points = const_cast<Spline &>(spline_).GetPointList(first, count);
+	if (points.empty()) return;
+
+	// the shape itself, and the page shaded outside it (or inside, for an \iclip)
+	Shape shade;
+	shade.kind = Shape::Kind::Shade;
+	shade.fill = Ink::Black;
+	shade.fill_alpha = -1;
+	shade.pen = Ink::LinesPrimary;
+	shade.pen_width = 2;
+	shade.pen_alpha = 0.5;
+	size_t at = 0;
+	for (size_t path = 0; path < count.size(); ++path) {
+		shade.counts.push_back(count[path]);
+		for (int i = 0; i < count[path] && at + 1 < points.size(); ++i, at += 2)
+			shade.points.push_back(QPointF(points[at], points[at + 1]));
+	}
+	shade.inverted = clip_inverse_;
+	marks.shapes.push_back(shade);
+
+	// the dashed lines that tie a bezier's handles to the shape
+	for (auto const &curve : spline_) {
+		if (curve.type != SplineCurve::BICUBIC) continue;
+		for (auto const &pair : {std::make_pair(curve.p1, curve.p2), std::make_pair(curve.p3, curve.p4)}) {
+			Shape handle;
+			handle.kind = Shape::Kind::Line;
+			handle.points = {ToPoint(pair.first), ToPoint(pair.second)};
+			handle.pen = Ink::LinesPrimary;
+			handle.pen_alpha = 0.9;
+			handle.dashed = true;
+			marks.shapes.push_back(handle);
+		}
+	}
+
+	if (box_select_) {
+		Shape box;
+		box.kind = Shape::Kind::Rect;
+		box.points = {box_from_, box_to_};
+		box.pen = Ink::LinesPrimary;
+		box.dashed = true;
+		marks.shapes.push_back(box);
+	}
+
+	for (size_t i = 0; i < clip_features_.size(); ++i) {
+		Marks::Point point;
+		point.at = ToPoint(clip_features_[i].pos);
+		point.square = clip_features_[i].square;
+		point.state = int(i) == clip_feature_ ? 2 : picked_.count(i) ? 1 : 0;
+		marks.points.push_back(point);
+	}
 }
 
 }

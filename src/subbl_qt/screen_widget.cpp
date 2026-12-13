@@ -360,6 +360,20 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 			}
 		}
 
+		// The vector clip's control points: a small square for a bezier's handle, a small circle for
+		// a point the shape runs through (visual_tool_vector_clip.cpp Draw)
+		for (auto const &point : marks.points) {
+			const QPointF at = to_view(point.at);
+			QColor fill = point.state == 2 ? kHighlight : point.state == 1 ? kHighlightActive : kLinePrimary;
+			fill.setAlphaF(0.6f);
+			QColor edge = point.state == 0 ? kLinePrimary : fill;
+			edge.setAlphaF(0.5f);
+			p.setPen(QPen(edge, 1));
+			p.setBrush(fill);
+			if (point.square) p.drawRect(QRectF(at.x() - 3, at.y() - 3, 6, 6));
+			else p.drawEllipse(at, 2, 2);
+		}
+
 		// Aegisub's DRAG_BIG_TRIANGLE feature, which the rotation tools put on the \org point
 		for (QPointF const &point : marks.triangles) {
 			const QPointF at = to_view(point);

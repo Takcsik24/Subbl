@@ -21,7 +21,7 @@
 
 #include "vector2d.h"
 
-#include "utils.h"
+#include "utils_core.h"   // mid() and float_to_string(), without pulling wx in for Subbl
 
 #include <libaegisub/format.h>
 

@@ -7,11 +7,14 @@
 // scale drag, which follows the mouse across the screen as Aegisub's does.
 #pragma once
 
+#include "spline.h"
+
 #include <QPointF>
 #include <QRectF>
 
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -35,6 +38,18 @@ public:
 
 	/// The four Colour/Visual Tools options Aegisub draws its tools with, and plain black for shading.
 	enum class Ink { LinesPrimary, LinesSecondary, HighlightPrimary, HighlightSecondary, Black };
+
+	/// What the vector clip tool's own bar does, in Aegisub's order (visual_tool_vector_clip.h).
+	enum class ClipMode {
+		Drag,            ///< move the control points, or pick several with a box
+		Line,            ///< append a straight line
+		Bicubic,         ///< append a bezier curve
+		Convert,         ///< a line becomes a curve, a curve becomes a line
+		Insert,          ///< add a control point where the shape is clicked
+		Remove,          ///< take one away
+		Freehand,        ///< draw by hand, as a chain of lines
+		FreehandSmooth,  ///< the same, rounded off when the button comes up
+	};
 
 	explicit VisualTools(subbl::Document &doc) : doc_(doc) {}
 
@@ -82,6 +97,15 @@ public:
 
 	/// What the screen should draw over a page, in script coordinates.
 	struct Marks {
+		/// A control point of the vector clip: Aegisub's small square for a bezier handle and small
+		/// circle for a point the shape passes through.
+		struct Point {
+			QPointF at;
+			bool square = false;
+			int state = 0;   ///< 0 as it is, 1 one of several picked, 2 the one being moved
+			bool operator==(Point const &o) const { return at == o.at && square == o.square && state == o.state; }
+		};
+		std::vector<Point> points;           ///< the vector clip's control points
 		std::vector<Shape> shapes;           ///< what the rotation, clip and vector clip tools draw
 		std::vector<QPointF> triangles;      ///< Aegisub's DRAG_BIG_TRIANGLE features (the \org point)
 		std::vector<QPointF> handles;        ///< one per line that can be dragged on this page
@@ -101,6 +125,16 @@ public:
 	std::optional<size_t> ActivePage() const;
 	/// Ctrl snaps rotations to 30 degrees and shift holds one axis, as in Aegisub.
 	void SetModifiers(bool ctrl, bool shift) { ctrl_ = ctrl; shift_ = shift; }
+
+	/// The vector clip's own mode, which its bar switches. The tool switches it back to Drag itself
+	/// when a freehand shape is finished, as Aegisub does, so the bar is told through this.
+	std::function<void(ClipMode)> on_clip_mode;
+	void SetClipMode(ClipMode mode);
+	ClipMode CurrentClipMode() const { return clip_mode_; }
+	/// Read the active line's clip into the spline again, unless one is being drawn right now.
+	void RefreshSpline(bool force = false);
+	/// What the spline holds, for the tests.
+	Spline const &spline() const { return spline_; }
 
 private:
 	/// The topmost line on `page` whose position is within reach of `point`, or -1.
@@ -127,8 +161,34 @@ private:
 	void MoveRows(QPointF delta);
 	std::string CoalesceId() const;
 
+	/// One handle of the spline: which curve it belongs to and which of its points it is.
+	struct ClipFeature {
+		size_t curve = 0;
+		int point = 0;
+		Vector2D pos;
+		bool square = false;
+	};
+	void MakeClipFeatures();
+	void SaveSpline();
+	int ClipFeatureAt(QPointF point) const;
+	void AddVectorClipShapes(Marks &marks) const;
+	bool PressVectorClip(QPointF point);
+	void MoveVectorClip(QPointF point);
+	void ReleaseVectorClip();
+	/// The drawing inside a `\clip` or `\iclip` that holds one, with its scale.
+	std::string DrawingOfClip(AssDialogue const &line, int &scale) const;
+
 	subbl::Document &doc_;
 	Tool tool_ = Tool::Standard;
+	ClipMode clip_mode_ = ClipMode::Drag;
+	Spline spline_;
+	std::vector<ClipFeature> clip_features_;
+	std::set<size_t> picked_;        ///< the features a box or a click has picked out
+	int clip_feature_ = -1;          ///< the one being moved
+	int spline_row_ = -1;            ///< the line the spline was read from
+	bool box_select_ = false;        ///< a box is being dragged over the features
+	QPointF box_from_, box_to_;
+	bool clip_inverse_ = false;   ///< the line's clip is an \iclip, so the shading is the other way
 	double view_scale_ = 1;
 	bool ctrl_ = false, shift_ = false;
 	double start_angle_ = 0, start_x_ = 0, start_y_ = 0;   ///< what a rotation drag began at

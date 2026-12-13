@@ -160,6 +160,16 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
 - The four colours the tools draw with are Aegisub's Colour/Visual Tools options, on the Colors page
   in its own "Visual Typesetting Tools" group, with "Shaded Area" in the group beside it, exactly as
   Aegisub's Colors page has them.
+- Vector clip (K) is `visual_tool_vector_clip.cpp` with Aegisub's own spline: `src/subbl_qt/spline.{h,cpp}`
+  is `spline.cpp` with the coordinate translator taken out, since a Subbl spline is already in script
+  units, and `spline_curve.cpp` and `vector2d.cpp` are compiled as they are (`vector2d.h` needed one
+  guard, as it used wx for a constructor Subbl has no use for). The tool's own bar, below the tools
+  as Aegisub puts it, holds its eight modes: drag the control points or pick several with a box; a
+  line or a bezier appended where the shape is clicked; convert between the two, insert a point, take
+  one away; freehand and smoothed freehand, which hand the tool back to Drag when the button comes up.
+  A bezier shows its handles as squares on dashed lines and the shape itself is drawn with the page
+  shaded outside it, or inside it for an `\iclip`. A rectangle `\clip(x1,y1,x2,y2)` is read as the
+  drawing of that rectangle, exactly as Aegisub reads it.
 - Perspective (G) is not here: this Aegisub has no perspective tool to follow (it is a later
   addition), so there is nothing to port. The letter is left free for it.
 - A drag re-renders the page it is on, so the screen renders each page's subtitles at the size it is
