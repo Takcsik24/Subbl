@@ -1689,16 +1689,22 @@ void MainWindow::FitText(bool all) {
 		return;
 	}
 
+	subbl::FitOptions options;
+	options.min_font_size = QSettings().value("fit/min_size", OptionsDialog::kDefaultFitMinSize).toDouble();
+
 	std::vector<int> too_small;
 	// a whole project takes a few milliseconds a line: the cursor says so while it runs
 	QApplication::setOverrideCursor(Qt::WaitCursor);
-	const int fitted = subbl::FitTextLines(doc_, rows, subbl::FitOptions{},
+	const int fitted = subbl::FitTextLines(doc_, rows, options,
 	                                       all ? "fit all text" : "fit text", &too_small);
 	QApplication::restoreOverrideCursor();
 	if (!too_small.empty()) {
+		const int smallest = int(options.min_font_size);
 		statusBar()->showMessage(too_small.size() == 1
-			? T("Line %1 does not fit its bubble, even at the smallest size.").arg(too_small.front() + 1)
-			: T("%1 lines do not fit their bubbles, even at the smallest size.").arg(int(too_small.size())),
+			? T("Line %1 does not fit its bubble above the minimum font size of %2.")
+			      .arg(too_small.front() + 1).arg(smallest)
+			: T("%1 lines do not fit their bubbles above the minimum font size of %2.")
+			      .arg(int(too_small.size())).arg(smallest),
 			8000);
 		return;
 	}
@@ -2755,6 +2761,7 @@ void MainWindow::OpenOptions() {
 		dialog.SetLoadLinkedFiles(settings.value("app/load_linked_files",
 		                                        OptionsDialog::kDefaultLoadLinked).toInt());
 		dialog.SetUndoLevels(settings.value("limits/undo_levels", OptionsDialog::kDefaultUndoLevels).toInt());
+		dialog.SetFitMinSize(settings.value("fit/min_size", OptionsDialog::kDefaultFitMinSize).toInt());
 		dialog.SetMruFiles(MruLimit());
 		dialog.SetAutosavePath(settings.value("path/autosave",
 		                                      QString::fromLatin1(OptionsDialog::kDefaultAutosavePath)).toString());
@@ -2770,6 +2777,7 @@ void MainWindow::OpenOptions() {
 			settings.setValue("path/screenshot", dialog.ScreenshotPath());
 			settings.setValue("app/load_linked_files", dialog.LoadLinkedFiles());
 			settings.setValue("limits/undo_levels", dialog.UndoLevels());
+			settings.setValue("fit/min_size", dialog.FitMinSize());
 			settings.setValue("limits/mru", dialog.MruFiles());
 			settings.setValue("path/dictionary", dialog.DictionaryPath());
 			settings.setValue("app/call_tips", dialog.CallTips());

@@ -225,9 +225,10 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   names the rows it could not fit. The Fit and Fit all buttons in the bubble row (and "Fit text to
   bubble" in the screen's right-click menu) call it for the selected text lines or for every text line
   of the project; the status bar says how many lines changed, or which line does not fit its bubble
-  even at the smallest size. A whole project costs about 3.5 ms a line.
-- Not built yet: the warning dialog of section 11 (the status bar carries the warning for now) and a
-  setting for the minimum font size.
+  above the minimum font size. A whole project costs about 3.5 ms a line.
+- The minimum font size is the General page's "Minimum font size for fit text" (`fit/min_size`,
+  default 8), so the warning follows whatever the person sets there.
+- Not built yet: the warning dialog of section 11; the status bar carries the warning for now.
 
 ## 11. Warnings
 

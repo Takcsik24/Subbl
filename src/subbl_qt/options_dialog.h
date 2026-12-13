@@ -148,6 +148,10 @@ public:
 	void SetUndoLevels(int levels);
 	int UndoLevels() const;
 	QSpinBox *undoLevelsSpin() const { return undo_levels_; }
+	/// Subbl's own: the font size Fit text will not go under (requirements section 10).
+	void SetFitMinSize(int size);
+	int FitMinSize() const;
+	QSpinBox *fitMinSizeSpin() const { return fit_min_size_; }
 	/// Aegisub option "Limits/MRU" (0..16, default 16): how many files the Recent menus hold.
 	void SetMruFiles(int count);
 	int MruFiles() const;
@@ -174,6 +178,7 @@ public:
 	static constexpr int kDefaultLoadLinked = 1;               // App/Auto/Load Linked Files; Aegisub asks (2)
 	static constexpr int kDefaultUndoLevels = 50;              // Limits/Undo Levels
 	static constexpr int kDefaultMruFiles = 16;                // Limits/MRU
+	static constexpr int kDefaultFitMinSize = 8;               // Subbl's own: Fit text's smallest size
 	static constexpr bool kDefaultAutosaveOn = true;           // App/Auto/Save
 	static constexpr int kDefaultAutosaveSeconds = 60;         // App/Auto/Save Every Seconds
 	static constexpr const char *kDefaultAutosavePath = "?user/autosave";    // Path/Auto/Save
@@ -237,6 +242,7 @@ private:
 	QCheckBox *toolbar_show_ = nullptr;
 	QComboBox *load_linked_ = nullptr;
 	QSpinBox *undo_levels_ = nullptr;
+	QSpinBox *fit_min_size_ = nullptr;
 	QSpinBox *mru_files_ = nullptr;
 };
 

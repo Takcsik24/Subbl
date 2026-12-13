@@ -608,8 +608,21 @@ private Q_SLOTS:
 		fit->click();
 		QVERIFY(w.statusBar()->currentMessage().contains("text line"));
 
+		// The minimum font size is a setting: this line fits at 32, so a minimum of 34 stops it
+		{
+			QSettings().setValue("fit/min_size", 34);
+			auto restore = qScopeGuard([] { QSettings().remove("fit/min_size"); });
+			w.document().Undo();
+			QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()),
+			         QString::fromStdString(typed));
+			w.document().SetSelection({text}, text);
+			fit->click();
+			QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()),
+			         QString::fromStdString(typed));
+			QVERIFY(w.statusBar()->currentMessage().contains("minimum font size of 34"));
+		}
+
 		// A bubble too small for its text: the line is left alone and the row is named
-		w.document().Undo();
 		w.document().SetLineText(bubble, subbl::BubbleLineText(*shape, {100, 100, 24, 16, shape}));
 		w.document().SetSelection({text}, text);
 		fit->click();
@@ -1593,6 +1606,10 @@ private Q_SLOTS:
 		QCOMPARE(d.UndoLevels(), 50);       // Aegisub's Limits/Undo Levels
 		QCOMPARE(d.undoLevelsSpin()->minimum(), 2);
 		QCOMPARE(d.undoLevelsSpin()->maximum(), 10000);
+		QCOMPARE(d.FitMinSize(), 8);        // Subbl's own: the smallest size Fit text may use
+		QCOMPARE(d.fitMinSizeSpin()->minimum(), 1);
+		d.SetFitMinSize(24);
+		QCOMPARE(d.FitMinSize(), 24);
 		QCOMPARE(d.MruFiles(), 16);         // Aegisub's Limits/MRU
 		QCOMPARE(d.mruFilesSpin()->maximum(), 16);
 		d.SetMruFiles(3);

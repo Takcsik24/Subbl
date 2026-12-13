@@ -115,6 +115,15 @@ QWidget *OptionsDialog::BuildGeneralPage() {
 	undo_levels_->setValue(kDefaultUndoLevels);
 	form->addRow(T("Undo Levels"), undo_levels_);
 
+	// Subbl's own (requirements section 10): Fit text shrinks a line no further than this.
+	fit_min_size_ = new QSpinBox;
+	fit_min_size_->setObjectName("fitMinSize");
+	fit_min_size_->setRange(1, 1000);
+	fit_min_size_->setValue(kDefaultFitMinSize);
+	fit_min_size_->setToolTip(T("Fit text never shrinks a line below this font size; a line that would "
+	                            "need less is left as it is and reported instead."));
+	form->addRow(T("Minimum font size for fit text"), fit_min_size_);
+
 	auto *recent = new QGroupBox(T("Recently Used Lists"));
 	auto *recent_form = new QFormLayout(recent);
 	layout->addWidget(recent);
@@ -653,6 +662,8 @@ void OptionsDialog::SetLoadLinkedFiles(int mode) {
 }
 int OptionsDialog::LoadLinkedFiles() const { return load_linked_->currentIndex(); }
 void OptionsDialog::SetUndoLevels(int levels) { undo_levels_->setValue(levels); }
+void OptionsDialog::SetFitMinSize(int size) { fit_min_size_->setValue(size); }
+int OptionsDialog::FitMinSize() const { return fit_min_size_->value(); }
 int OptionsDialog::UndoLevels() const { return undo_levels_->value(); }
 void OptionsDialog::SetMruFiles(int count) { mru_files_->setValue(count); }
 int OptionsDialog::MruFiles() const { return mru_files_->value(); }
