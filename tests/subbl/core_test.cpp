@@ -86,12 +86,14 @@ static void TestNumbering() {
 	using namespace subbl;
 	AssFile ass;
 	Load(ass, std::string(kHeader) +
-		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 5,{\\an7\\p1}m 0 0 l 10 10\n"
-		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 5,{\\an5}Five\n"
-		"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 9,{\\an7\\p1}m 0 0 l 10 10\n"
-		"Dialogue: 1,0:00:01.00,0:00:02.00,Default,,0,0,0,text 9,{\\an5}Nine\n"
+		// out of order on purpose: 9 comes before 5, so renumbering has something to put right
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 9,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 9,{\\an5}Nine\n"
+		"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,bubble 5,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:01.00,0:00:02.00,Default,,0,0,0,text 5,{\\an5}Five\n"
 		"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,plain line\n");
 	CHECK_EQ(NextSerial(ass), 10);
+	// the file's own order decides: the bubble at the top becomes 1, whatever number it carried
 	CHECK_EQ(Renumber(ass), 2);
 	std::vector<std::string> effects;
 	for (auto const& l : ass.Events) effects.push_back(l.Effect.get());
@@ -101,6 +103,26 @@ static void TestNumbering() {
 	CHECK_EQ(effects[3], std::string("text 2"));
 	CHECK_EQ(effects[4], std::string(""));
 	CHECK_EQ(NextSerial(ass), 3);
+
+	// bubbles out of order are counted the way the file reads: 1, 3, 2, 4 comes out 1, 2, 3, 4
+	AssFile jumbled;
+	Load(jumbled, std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 3,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 3,{\\an5}Three\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 2,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 4,{\\an7\\p1}m 0 0 l 10 10\n");
+	CHECK_EQ(Renumber(jumbled), 4);
+	std::vector<std::string> order;
+	for (auto const& l : jumbled.Events) order.push_back(l.Effect.get());
+	CHECK_EQ(order[0], std::string("bubble 1"));
+	CHECK_EQ(order[1], std::string("bubble 2"));
+	CHECK_EQ(order[2], std::string("text 2"));     // the text line keeps up with its own bubble
+	CHECK_EQ(order[3], std::string("bubble 3"));
+	CHECK_EQ(order[4], std::string("bubble 4"));
+	// and running it again changes nothing
+	CHECK_EQ(Renumber(jumbled), 4);
+	CHECK_EQ(jumbled.Events.front().Effect.get(), std::string("bubble 1"));
 
 	AssFile empty;
 	Load(empty, kHeader);

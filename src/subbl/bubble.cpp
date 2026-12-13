@@ -35,13 +35,17 @@ int NextSerial(AssFile const& ass) {
 }
 
 int Renumber(AssFile &ass) {
-	// Distinct old numbers, ascending, mapped to 1..N
-	std::map<int, int> mapping;
-	for (auto const& line : ass.Events)
-		if (auto serial = ParseSerial(line.Effect.get()))
-			mapping.emplace(serial->number, 0);
+	// The order the bubbles are in is the order they are numbered in: the first one in the file
+	// becomes 1 whatever it was called before, so a page read top to bottom counts up. A number is
+	// taken at its first line, which is the bubble itself unless its text line somehow comes first.
+	std::map<int, int> mapping;   // old number -> new one
 	int next = 0;
-	for (auto& entry : mapping) entry.second = ++next;
+	for (auto const& line : ass.Events) {
+		const auto serial = ParseSerial(line.Effect.get());
+		if (!serial) continue;
+		auto [entry, fresh] = mapping.emplace(serial->number, 0);
+		if (fresh) entry->second = ++next;
+	}
 
 	for (auto& line : ass.Events) {
 		if (auto serial = ParseSerial(line.Effect.get()))

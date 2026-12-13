@@ -25,8 +25,9 @@ std::string FormatSerial(Serial serial);
 /// Numbers are never reused automatically, so deleting a bubble leaves a gap.
 int NextSerial(AssFile const& ass);
 
-/// Renumber bubbles and their text lines together as 1..N, keeping the current order.
-/// Returns the number of distinct bubbles after renumbering.
+/// Renumber bubbles and their text lines together as 1..N in the order they sit in the file, so the
+/// first bubble becomes 1 whatever it was called: 1, 3, 2 comes out 1, 2, 3. A bubble keeps its text
+/// line's number with it. Returns the number of distinct bubbles after renumbering.
 int Renumber(AssFile &ass);
 
 }

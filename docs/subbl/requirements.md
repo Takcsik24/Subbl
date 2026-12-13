@@ -160,7 +160,7 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
 - **Number boxes:** small black box with the number above the bubble's top-left corner. Editor overlay only, never in snapshots, copies or exports. A toggle shows or hides all. Constant on-screen size at any zoom.
 - **No margins:** line breaks are controlled by `\N`; `\pos` overrides margins.
 - **Linked move (setting):** moving a bubble moves its text by the same offset.
-- **Renumber:** command and button; renumbers bubbles and their text lines together. Numbers never change automatically; deleting leaves gaps.
+- **Renumber:** command and button; renumbers bubbles and their text lines together, in the order they sit in the file, so 1, 3, 2, 4 comes out 1, 2, 3, 4. Numbers never change automatically; deleting leaves gaps.
 - **Wrapping:** new projects use `WrapStyle: 0`. Lines may carry `\q`, which fit respects.
 
 ### What is built so far
