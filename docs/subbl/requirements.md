@@ -131,8 +131,9 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   (`VisualToolDrag::OnDoubleClick`): the whole selection moves by the step that puts the active line
   under the mouse, committed as "positioning". The other tools of section 7 are still to come.
 - Drag shows a marker on every line of the page that carries a `\pos`, and a dashed frame around the
-  active bubble. Pressing anywhere inside a bubble, or on a line's marker, selects that line and drags
-  it; with Linked move on, a bubble takes its text line with it. One drag is one undo step
+  active bubble. A press on a marker grabs that line, as Aegisub's features do; a press anywhere else
+  inside a bubble grabs the bubble. Either way the line is selected and dragged, and with Linked move
+  on a bubble takes its text line with it. One drag is one undo step
   ("visual typesetting", as Aegisub names it).
 - Scale works as Aegisub's does: the size follows the mouse, 1.25 percent to the pixel, and never goes
   below zero. For a bubble that is `\fscx` and `\fscy`, which is its width and height.

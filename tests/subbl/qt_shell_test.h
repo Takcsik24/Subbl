@@ -418,6 +418,9 @@ private Q_SLOTS:
 		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
 		// the tools Aegisub has, with its own names and shortcuts
 		QCOMPARE(Plain(w.actionByName("visual/standard")->text()), QString("Standard"));
+		// they are switches, not commands: nothing else enables them, so they must come up enabled
+		for (const char *tool : {"visual/standard", "visual/drag", "visual/scale"})
+			QVERIFY2(w.actionByName(tool)->isEnabled(), tool);
 		QCOMPARE(w.actionByName("visual/standard")->shortcut(), QKeySequence("A"));
 		QCOMPARE(w.actionByName("visual/drag")->shortcut(), QKeySequence("S"));
 		QCOMPARE(w.actionByName("visual/scale")->shortcut(), QKeySequence("H"));
@@ -432,8 +435,13 @@ private Q_SLOTS:
 		QVERIFY(box.has_value());
 		const QString before = QString::fromStdString(w.document().Line(text)->Text.get());
 
-		// the drag tool grabs the bubble and moves it; the text line comes along
-		w.actionByName("visual/drag")->setChecked(true);
+		// the drag tool grabs the bubble and moves it; the text line comes along. The button is
+		// clicked the way a person clicks it, not by setting the action.
+		for (auto *child : w.visualToolsBar()->findChildren<QWidget *>())
+			if (child->property("text").toString() == "Drag")
+				QTest::mouseClick(child, Qt::LeftButton, Qt::NoModifier, child->rect().center());
+		QVERIFY(w.actionByName("visual/drag")->isChecked());
+		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::Drag);
 		QVERIFY(!w.screen()->CurrentToolMarks().empty());   // a marker per line it can grab
 		const QPointF grab(box->x / units + 10, box->y / units + 10);
 		QVERIFY(w.screen()->on_press(0, grab, QPoint(0, 0)));

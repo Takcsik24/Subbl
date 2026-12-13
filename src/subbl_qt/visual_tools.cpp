@@ -65,21 +65,21 @@ std::optional<QPointF> VisualTools::PositionOf(AssDialogue const &line) const {
 }
 
 int VisualTools::LineAt(size_t page, QPointF point) const {
-	// the last match wins: it is the line drawn on top
-	int found = -1;
+	// A marker is a target in its own right, as Aegisub's features are, and takes a press before the
+	// bubble under it; otherwise a press anywhere inside a bubble grabs the bubble. The last match
+	// wins in both passes: that is the line drawn on top.
+	int marker = -1, box_hit = -1;
 	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
 		AssDialogue const *line = doc_.Line(row);
 		if (!line || doc_.PageOfLine(row) != page) continue;
-		if (auto const box = subbl::ReadBubble(*line)) {
+		if (auto const pos = PositionOf(*line))
+			if (QLineF(*pos, point).length() <= kGrabRadius) marker = row;
+		if (auto const box = subbl::ReadBubble(*line))
 			if (point.x() >= box->x && point.x() <= box->x + box->width &&
 			    point.y() >= box->y && point.y() <= box->y + box->height)
-				found = row;
-			continue;
-		}
-		if (auto const pos = PositionOf(*line))
-			if (QLineF(*pos, point).length() <= kGrabRadius) found = row;
+				box_hit = row;
 	}
-	return found;
+	return marker >= 0 ? marker : box_hit;
 }
 
 bool VisualTools::Press(size_t page, QPointF point, QPointF view) {

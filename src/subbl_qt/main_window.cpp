@@ -399,6 +399,7 @@ void MainWindow::BuildCentral() {
 	for (auto const &tool : tools) {
 		auto *a = AddAction(nullptr, tool.name, T(tool.label), tool.key);
 		a->setCheckable(true);
+		a->setEnabled(true);   // these are switches, not commands, so no on() handler enables them
 		a->setToolTip(T(tool.help));
 		visual_group_->addAction(a);
 		visual_tools_->addAction(a);
