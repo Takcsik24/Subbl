@@ -475,9 +475,10 @@ void MainWindow::BuildCentral() {
 	bubble_extra_row_ = new QHBoxLayout;
 	bubble_extra_row_->setContentsMargins(0, 0, 0, 0);
 	rows->addLayout(bubble_extra_row_);
-	bubble_main_row_->addWidget(zoom_box_);   // Aegisub keeps the zoom with the controls, not by the bar
 	bubble_main_row_->addWidget(bubble_button_);
-	bubble_main_row_->addStretch(1);   // what is left over stays at the end of the row
+	bubble_main_row_->addStretch(1);
+	// Aegisub's video_box puts the zoom at the right end of the row under the bar; so does Subbl
+	bubble_main_row_->addWidget(zoom_box_);
 	bubble_extra_row_->addWidget(bubble_extras_);
 	// the row may be squeezed below what one line needs: the resize below then wraps it
 	bubble_row->setMinimumWidth(1);
@@ -1450,7 +1451,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 		const bool split = bubble_extra_row_->indexOf(bubble_extras_) >= 0;
 		if (split && row->width() > needed) {
 			bubble_extra_row_->removeWidget(bubble_extras_);
-			bubble_main_row_->insertWidget(2, bubble_extras_);   // beside Add bubble, before the stretch
+			bubble_main_row_->insertWidget(1, bubble_extras_);   // beside Add bubble, before the stretch
 		}
 		else if (!split && row->width() < needed) {
 			bubble_main_row_->removeWidget(bubble_extras_);

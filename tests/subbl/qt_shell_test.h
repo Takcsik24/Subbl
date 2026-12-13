@@ -173,7 +173,8 @@ private Q_SLOTS:
 		// Under the screen, as in Aegisub: the page bar, then the row of controls with the zoom in it.
 		QVERIFY(pos(w.screen()).y() < pos(w.seekBar()).y());
 		QVERIFY(pos(w.seekBar()).y() < pos(w.zoomBox()).y());
-		QVERIFY(pos(w.zoomBox()).x() < pos(w.addBubbleButton()).x());
+		// the zoom sits at the right end of that row, as Aegisub's video_box has it
+		QVERIFY(pos(w.zoomBox()).x() > pos(w.addBubbleButton()).x());
 		QVERIFY(qAbs(pos(w.zoomBox()).y() - pos(w.addBubbleButton()).y()) < 40);
 		// The edit box and its controls sit at the height of the screen, the grid is below all of them.
 		QVERIFY(pos(w.pageSpin()).y() < pos(w.editBox()).y());

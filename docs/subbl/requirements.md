@@ -156,7 +156,8 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   double-click in Standard mode does the same: on empty space a bubble of the picked shape lands there,
   on a bubble its text line. From the button alone a bubble goes in the middle of the page. Under the
   screen comes the page bar and then the row of controls, as Aegisub has its video bar and controls:
-  the zoom, Add bubble with the shape picker, Numbers, Linked move and Renumber. That row wraps onto a
+  Add bubble with the shape picker, Numbers, Linked move and Renumber, with the zoom at the right end
+  of the row where Aegisub's `video_box` keeps it. That row wraps onto a
   second line when the screen is too narrow for it.
 - The number boxes are drawn by the screen widget over the pages, the same size at any zoom. They are
   never drawn into `RenderPage`, so snapshots, copies and exports do not carry them.
