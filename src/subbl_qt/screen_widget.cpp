@@ -223,6 +223,40 @@ void ScreenWidget::paintEvent(QPaintEvent *) {
 		}
 	}
 	DrawBubbleMarks(p);
+	DrawToolMarks(p);
+}
+
+void ScreenWidget::SetToolMarks(std::vector<ToolMarks> marks) {
+	if (marks == tool_marks_) return;
+	tool_marks_ = std::move(marks);
+	viewport()->update();
+}
+
+void ScreenWidget::DrawToolMarks(QPainter &p) {
+	// Aegisub draws a marker on every line the drag tool can grab, and the active line's own box
+	const QRect view = viewport()->rect();
+	for (auto const &marks : tool_marks_) {
+		if (marks.page >= sizes_.size()) continue;
+		const QRect page = PageRect(marks.page);
+		if (!page.intersects(view)) continue;
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing, true);
+		if (marks.has_frame) {
+			QPen pen(QColor(255, 120, 0));
+			pen.setStyle(Qt::DashLine);
+			p.setPen(pen);
+			p.setBrush(Qt::NoBrush);
+			p.drawRect(QRectF(page.x() + marks.frame.x() * scale_, page.y() + marks.frame.y() * scale_,
+			                  marks.frame.width() * scale_, marks.frame.height() * scale_));
+		}
+		p.setPen(QPen(QColor(0, 0, 0, 160)));
+		p.setBrush(QColor(255, 255, 255, 200));
+		for (QPointF const &handle : marks.handles) {
+			const QPointF at(page.x() + handle.x() * scale_, page.y() + handle.y() * scale_);
+			p.drawEllipse(at, 4, 4);
+		}
+		p.restore();
+	}
 }
 
 void ScreenWidget::SetBubbleMarks(std::vector<BubbleMark> marks) {
@@ -361,6 +395,15 @@ void ScreenWidget::wheelEvent(QWheelEvent *event) {
 }
 
 void ScreenWidget::mousePressEvent(QMouseEvent *event) {
+	if (event->button() == Qt::LeftButton && on_press) {
+		if (auto where = PointOnPage(event->pos()))
+			if (on_press(where->first, where->second, event->pos())) {
+				tool_dragging_ = true;
+				tool_page_ = where->first;
+				event->accept();
+				return;
+			}
+	}
 	if (event->button() == Qt::MiddleButton) {
 		panning_ = true;
 		pan_from_ = event->pos();
@@ -372,6 +415,15 @@ void ScreenWidget::mousePressEvent(QMouseEvent *event) {
 }
 
 void ScreenWidget::mouseMoveEvent(QMouseEvent *event) {
+	if (tool_dragging_ && on_drag) {
+		// outside the pages the drag keeps going, measured against the page it started on
+		const QRect page = PageRect(tool_page_);
+		const QPointF on_page((event->pos().x() - page.x()) / scale_,
+		                      (event->pos().y() - page.y()) / scale_);
+		on_drag(on_page, event->pos());
+		event->accept();
+		return;
+	}
 	if (panning_) {
 		QPoint d = event->pos() - pan_from_;
 		pan_from_ = event->pos();
@@ -384,6 +436,12 @@ void ScreenWidget::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void ScreenWidget::mouseReleaseEvent(QMouseEvent *event) {
+	if (tool_dragging_ && event->button() == Qt::LeftButton) {
+		tool_dragging_ = false;
+		if (on_release) on_release();
+		event->accept();
+		return;
+	}
 	if (panning_ && event->button() == Qt::MiddleButton) {
 		panning_ = false;
 		viewport()->unsetCursor();

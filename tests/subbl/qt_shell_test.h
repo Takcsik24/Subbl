@@ -408,6 +408,90 @@ private Q_SLOTS:
 		QCOMPARE(w.document().LineCount(), lines + 2);
 	}
 
+	void dragToolMovesABubbleWithItsText() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		// the tools Aegisub has, with its own shortcuts (Standard is Subbl's own, so it has none)
+		QCOMPARE(Plain(w.actionByName("visual/position")->text()), QString("Position"));
+		QCOMPARE(w.actionByName("visual/position")->shortcut(), QKeySequence("A"));
+		QCOMPARE(w.actionByName("visual/drag")->shortcut(), QKeySequence("S"));
+		QCOMPARE(w.actionByName("visual/scale")->shortcut(), QKeySequence("H"));
+
+		w.screen()->on_double_click(0, QPointF(100, 150));   // Standard: a bubble lands here
+		const int bubble = w.document().ActiveRow();
+		w.AddTextForBubble(bubble);
+		const int text = w.document().ActiveRow();
+		const double units = w.ScriptUnits(0);
+		auto box = subbl::ReadBubble(*w.document().Line(bubble));
+		QVERIFY(box.has_value());
+		const QString before = QString::fromStdString(w.document().Line(text)->Text.get());
+
+		// the drag tool grabs the bubble and moves it; the text line comes along
+		w.actionByName("visual/drag")->setChecked(true);
+		QVERIFY(!w.screen()->CurrentToolMarks().empty());   // a marker per line it can grab
+		const QPointF grab(box->x / units + 10, box->y / units + 10);
+		QVERIFY(w.screen()->on_press(0, grab, QPoint(0, 0)));
+		w.screen()->on_drag(grab + QPointF(30, 20), QPoint(30, 20));
+		w.screen()->on_release();
+
+		auto moved = subbl::ReadBubble(*w.document().Line(bubble));
+		QVERIFY(moved.has_value());
+		QVERIFY(qAbs(moved->x - (box->x + 30 * units)) < 0.05);
+		QVERIFY(qAbs(moved->y - (box->y + 20 * units)) < 0.05);
+		QVERIFY(QString::fromStdString(w.document().Line(text)->Text.get()) != before);
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("visual typesetting"));
+
+		// one drag is one undo step, and it puts both lines back
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(subbl::ReadBubble(*w.document().Line(bubble))->x, box->x);
+		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), before);
+
+		// with linked move off the text stays where it is
+		w.SetLinkedMove(false);
+		QVERIFY(w.screen()->on_press(0, grab, QPoint(0, 0)));
+		w.screen()->on_drag(grab + QPointF(10, 0), QPoint(10, 0));
+		w.screen()->on_release();
+		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), before);
+		w.SetLinkedMove(true);
+	}
+
+	void scaleToolResizesTheBubble() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		w.AddBubble(*subbl::FindShape("rectangle"));
+		const int row = w.document().ActiveRow();
+		const auto box = subbl::ReadBubble(*w.document().Line(row));
+		QVERIFY(box.has_value());
+
+		// Aegisub's scale tool: the size follows the mouse, 1.25 percent to the pixel, up to the right
+		w.actionByName("visual/scale")->setChecked(true);
+		QVERIFY(w.screen()->on_press(0, QPointF(10, 10), QPoint(100, 100)));
+		w.screen()->on_drag(QPointF(50, 10), QPoint(140, 60));
+		w.screen()->on_release();
+		const auto bigger = subbl::ReadBubble(*w.document().Line(row));
+		QVERIFY(qAbs(bigger->width - (box->width + 40 * 1.25)) < 0.05);
+		QVERIFY(qAbs(bigger->height - (box->height + 40 * 1.25)) < 0.05);
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("visual typesetting"));
+
+		// the Position tool puts the active line where it is double-clicked
+		w.actionByName("visual/position")->setChecked(true);
+		w.screen()->on_double_click(0, QPointF(60, 70));
+		const auto moved = subbl::ReadBubble(*w.document().Line(row));
+		QCOMPARE(moved->x, 60 * w.ScriptUnits(0));
+		QCOMPARE(moved->y, 70 * w.ScriptUnits(0));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("positioning"));
+	}
+
 	void bubblesAreRenumberedTogether() {
 		QTemporaryDir dir;
 		MainWindow w;

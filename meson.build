@@ -688,6 +688,7 @@ if qt6_dep.found()
         'src/subbl_qt/edit_bar.cpp',
         'src/subbl_qt/grid_delegate.cpp',
         'src/subbl_qt/theme.cpp',
+        'src/subbl_qt/visual_tools.cpp',
         'src/subbl_qt/syntax_highlighter.cpp',
         'src/subbl_qt/fonts_collector_dialog.cpp',
         'src/subbl_qt/core_init.cpp',

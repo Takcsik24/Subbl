@@ -123,6 +123,20 @@ Kept, with Aegisub's shortcuts: Standard mode; Position (A); Drag subtitles (S);
 
 In Standard mode double-click adds bubbles; setting a position by double-click stays in the Position tool. The drag tool moves a bubble together with its text when linked move is on.
 
+### What is built so far
+
+- The bar holds Standard, Position (A), Drag (S) and Scale (H), with Aegisub's own names and help text.
+  Aegisub's Standard sets the position on a double-click; in Subbl a double-click in Standard mode adds
+  a bubble, so that behaviour has a Position tool of its own, keeping Aegisub's A. The other tools of
+  section 7 are still to come, and they take the letters listed above when they arrive.
+- Drag shows a marker on every line of the page that carries a `\pos`, and a dashed frame around the
+  active bubble. Pressing anywhere inside a bubble, or on a line's marker, selects that line and drags
+  it; with Linked move on, a bubble takes its text line with it. One drag is one undo step
+  ("visual typesetting", as Aegisub names it).
+- Scale works as Aegisub's does: the size follows the mouse, 1.25 percent to the pixel, and never goes
+  below zero. For a bubble that is `\fscx` and `\fscy`, which is its width and height.
+- Position puts the active line where it is double-clicked, committed as "positioning".
+
 ## 8. Layers
 
 ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their text lines on layer 1. The layer field accepts negative values.

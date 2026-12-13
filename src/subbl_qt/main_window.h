@@ -4,6 +4,7 @@
 #include <QImage>
 #include "subbl/document.h"
 #include "subbl/shapes.h"
+#include "visual_tools.h"
 #include "subbl/export.h"
 #include "subbl/page_renderer.h"
 
@@ -57,6 +58,12 @@ public:
 	/// Add a bubble of this shape. `where` is a point on a page (from a double-click or the right-click
 	/// menu); without one it goes in the middle of the page on the screen.
 	void AddBubble(subbl::Shape const &shape, std::optional<std::pair<size_t, QPointF>> where = std::nullopt);
+	/// Script units to the page pixel for that page (what \pos is written in).
+	double ScriptUnits(size_t page) const;
+	/// Hand the picked tool to the visual tools and refresh what they draw.
+	void ApplyVisualTool();
+	void RefreshToolMarks();
+	VisualTools &visualTools() { return tools_; }
 	/// The row of the bubble under a point on a page, or -1. The topmost one wins.
 	int BubbleAt(size_t page, QPointF point) const;
 	/// The shape the picker is set to.
@@ -295,7 +302,8 @@ private:
 	QComboBox *zoom_box_ = nullptr;
 	std::vector<std::pair<QMenu *, std::string>> recent_menus_;
 	QActionGroup *tags_group_ = nullptr;   ///< Show / Simplify / Hide Tags (radio)
-	QActionGroup *visual_group_ = nullptr;   ///< the visual tools: Standard, Move, Resize (radio)
+	QActionGroup *visual_group_ = nullptr;   ///< the visual tools, as a radio group
+	VisualTools tools_{doc_};
 	QActionGroup *zoom_group_ = nullptr;   ///< the Set Zoom entries (radio)
 	QSpinBox *page_spin_ = nullptr;
 	QSpinBox *spacing_spin_ = nullptr;

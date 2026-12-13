@@ -86,8 +86,25 @@ public:
 	void SetBubbleMarks(std::vector<BubbleMark> marks);
 	std::vector<BubbleMark> const &BubbleMarks() const { return marks_; }
 
-	/// Called on a double-click over a page: the page, the point on it, and the bubble number under it.
+	/// Called on a double-click over a page: the page and the point on it, in page pixels.
 	std::function<void(size_t page, QPointF point)> on_double_click;
+	/// The visual tools: a press on a page (true when the tool took it), then moves and the release.
+	std::function<bool(size_t page, QPointF point, QPoint view)> on_press;
+	std::function<void(QPointF point, QPoint view)> on_drag;
+	std::function<void()> on_release;
+
+	/// What a visual tool wants drawn over the pages, in page pixels.
+	struct ToolMarks {
+		size_t page = 0;
+		std::vector<QPointF> handles;
+		QRectF frame;          ///< empty when there is none
+		bool has_frame = false;
+		bool operator==(ToolMarks const &o) const {
+			return page == o.page && handles == o.handles && frame == o.frame && has_frame == o.has_frame;
+		}
+	};
+	void SetToolMarks(std::vector<ToolMarks> marks);
+	std::vector<ToolMarks> const &CurrentToolMarks() const { return tool_marks_; }
 
 	/// One page drawn at its real size: the image with the subtitles on top, the image alone (`raw`),
 	/// or the subtitles alone on a transparent background (`subs_only`) — Aegisub's three PNG snapshots.
@@ -107,6 +124,7 @@ private:
 	struct OverlayImage { QPoint pos; QImage image; };
 	std::vector<OverlayImage> const& OverlayOf(size_t page);
 	void DrawBubbleMarks(QPainter &painter);
+	void DrawToolMarks(QPainter &painter);
 	void Recompute();
 	void Relayout();   ///< offsets and scroll ranges from the current scale
 	void OnScrolled();
@@ -125,6 +143,9 @@ private:
 	bool programmatic_ = false;
 	subbl::PageRenderer *renderer_ = nullptr;
 	std::vector<BubbleMark> marks_;
+	std::vector<ToolMarks> tool_marks_;
+	bool tool_dragging_ = false;
+	size_t tool_page_ = 0;
 	std::map<size_t, std::vector<OverlayImage>> overlays_;
 };
 

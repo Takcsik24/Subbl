@@ -27,6 +27,7 @@
 #include "screen_widget.h"
 #include "syntax_highlighter.h"
 #include "theme.h"
+#include "visual_tools.h"
 #include "translations.h"
 #ifdef SUBBL_HUNSPELL
 #include "spellcheck_dialog.h"
@@ -385,10 +386,21 @@ void MainWindow::BuildCentral() {
 	visual_tools_->setObjectName("visualToolsBar");
 	visual_tools_->setOrientation(Qt::Vertical);
 	visual_tools_->setMovable(false);
+	// Aegisub's visual tools, with its own names and shortcuts (requirements section 7). Aegisub's
+	// Standard sets the position on a double-click; in Subbl that belongs to the Position tool, because
+	// a double-click in Standard mode adds a bubble.
 	visual_group_ = new QActionGroup(this);
-	for (const char *name : {"visual/standard", "visual/move", "visual/resize"}) {
-		auto *a = AddAction(nullptr, name, T(name));
+	struct ToolEntry { const char *name; const char *label; const char *help; QKeySequence key; };
+	const ToolEntry tools[] = {
+	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", {}},
+	    {"visual/position", "Position", "Standard mode, double click sets position", QKeySequence("A")},
+	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S")},
+	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H")},
+	};
+	for (auto const &tool : tools) {
+		auto *a = AddAction(nullptr, tool.name, T(tool.label), tool.key);
 		a->setCheckable(true);
+		a->setToolTip(T(tool.help));
 		visual_group_->addAction(a);
 		visual_tools_->addAction(a);
 	}
@@ -934,12 +946,26 @@ void MainWindow::WireActions() {
 		menu_point_.reset();
 	});
 	// Double-click in Standard mode: a bubble gets its text line, empty space gets a new bubble.
+	// In the Position tool it sets the active line's position, as Aegisub's Standard tool does.
 	screen_->on_double_click = [this](size_t page, QPointF point) {
-		if (!actionByName("visual/standard")->isChecked()) return;
+		if (tools_.CurrentTool() == VisualTools::Tool::Position) {
+			tools_.SetPosition(page, point * ScriptUnits(page));
+			return;
+		}
+		if (tools_.CurrentTool() != VisualTools::Tool::Standard) return;
 		const int row = BubbleAt(page, point);
 		if (row >= 0) AddTextForBubble(row);
 		else AddBubble(CurrentShape(), std::pair{page, point});
 	};
+	screen_->on_press = [this](size_t page, QPointF point, QPoint view) {
+		return tools_.Press(page, point * ScriptUnits(page), QPointF(view));
+	};
+	screen_->on_drag = [this](QPointF point, QPoint view) {
+		tools_.Move(point * ScriptUnits(screen_->CurrentPage()), QPointF(view));
+	};
+	screen_->on_release = [this] { tools_.Release(); };
+	for (auto *action : visual_group_->actions())
+		connect(action, &QAction::toggled, this, [this](bool on) { if (on) ApplyVisualTool(); });
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
 		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
 	});
@@ -1502,6 +1528,43 @@ void MainWindow::NextLineCreate() {
 	}
 }
 
+double MainWindow::ScriptUnits(size_t page) const {
+	auto const &pages = doc_.Proj().pages;
+	if (page >= pages.size()) return 1;
+	return subbl::ScriptUnitsPerPixel(doc_.Ass(), pages[page].width);
+}
+
+void MainWindow::ApplyVisualTool() {
+	using Tool = VisualTools::Tool;
+	Tool tool = Tool::Standard;
+	if (actionByName("visual/position")->isChecked()) tool = Tool::Position;
+	else if (actionByName("visual/drag")->isChecked()) tool = Tool::Drag;
+	else if (actionByName("visual/scale")->isChecked()) tool = Tool::Scale;
+	tools_.SetTool(tool);
+	tools_.linked_move = linked_move_;
+	RefreshToolMarks();
+}
+
+void MainWindow::RefreshToolMarks() {
+	std::vector<ScreenWidget::ToolMarks> all;
+	for (size_t page = 0, pages = doc_.Proj().pages.size(); page < pages; ++page) {
+		const auto marks = tools_.MarksFor(page);
+		if (marks.handles.empty() && !marks.frame) continue;
+		const double units = ScriptUnits(page);
+		if (units <= 0) continue;
+		ScreenWidget::ToolMarks out;
+		out.page = page;
+		for (QPointF const &handle : marks.handles) out.handles.push_back(handle / units);
+		if (marks.frame) {
+			out.has_frame = true;
+			out.frame = QRectF(marks.frame->x() / units, marks.frame->y() / units,
+			                   marks.frame->width() / units, marks.frame->height() / units);
+		}
+		all.push_back(std::move(out));
+	}
+	screen_->SetToolMarks(std::move(all));
+}
+
 int MainWindow::BubbleAt(size_t page, QPointF point) const {
 	// the last matching line wins: that is the one drawn on top
 	if (page >= doc_.Proj().pages.size()) return -1;
@@ -1587,6 +1650,7 @@ void MainWindow::SetShowBubbleNumbers(bool on) {
 
 void MainWindow::SetLinkedMove(bool on) {
 	linked_move_ = on;
+	tools_.linked_move = on;
 	QSettings().setValue("bubble/linked_move", on);
 	const bool guard = syncing_;
 	syncing_ = true;
@@ -1613,6 +1677,7 @@ void MainWindow::RefreshBubbleMarks() {
 		}
 	}
 	screen_->SetBubbleMarks(std::move(marks));
+	RefreshToolMarks();   // the tools' own marks follow the same lines
 }
 
 std::pair<int, int> MainWindow::EditBoxSelection() const {
