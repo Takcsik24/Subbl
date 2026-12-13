@@ -71,6 +71,8 @@
 #include <QDir>
 #include <QLineEdit>
 #include <QScrollBar>
+
+#include <set>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <algorithm>
@@ -963,7 +965,10 @@ void MainWindow::WireActions() {
 	screen_->on_drag = [this](QPointF point, QPoint view) {
 		tools_.Move(point * ScriptUnits(screen_->CurrentPage()), QPointF(view));
 	};
-	screen_->on_release = [this] { tools_.Release(); };
+	screen_->on_release = [this] {
+		tools_.Release();
+		LoadEditBox();   // the box was left alone while the drag ran
+	};
 	for (auto *action : visual_group_->actions())
 		connect(action, &QAction::toggled, this, [this](bool on) { if (on) ApplyVisualTool(); });
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
@@ -1006,7 +1011,7 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	syncing_ = guard;
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) SyncSelectionFromDocument();
 	if (change.kind == Kind::Everything || change.kind == Kind::Pages) RefreshPages();
-	if (change.kind != Kind::Selection && change.kind != Kind::Saved) RefreshOverlay();
+	if (change.kind != Kind::Selection && change.kind != Kind::Saved) RefreshOverlay(change.rows);
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
@@ -1054,11 +1059,19 @@ void MainWindow::FollowSelection() {
 	syncing_ = guard;
 }
 
-void MainWindow::RefreshOverlay() {
+void MainWindow::RefreshOverlay(std::vector<int> const &rows) {
 	RefreshBubbleMarks();   // the number boxes follow the bubbles that are there now
 	if (screen_->PageCount() == 0) return;
 	renderer_.SetScript(doc_.ScriptText());
-	screen_->InvalidateOverlays();
+	// an edit to known lines can only stale their own pages, and rendering a page is the dear part
+	std::set<size_t> pages;
+	for (int row : rows) {
+		const auto page = doc_.PageOfLine(row);
+		if (!page) { pages.clear(); break; }
+		pages.insert(*page);
+	}
+	if (rows.empty() || pages.empty()) screen_->InvalidateOverlays();
+	else for (size_t page : pages) screen_->InvalidateOverlay(page);
 }
 
 static QPixmap MakeThumbnail(QImage const &img) {
@@ -1548,16 +1561,17 @@ void MainWindow::RefreshToolMarks() {
 	std::vector<ScreenWidget::ToolMarks> all;
 	for (size_t page = 0, pages = doc_.Proj().pages.size(); page < pages; ++page) {
 		const auto marks = tools_.MarksFor(page);
-		if (marks.handles.empty() && !marks.frame) continue;
+		if (marks.handles.empty() && !marks.scale_at) continue;
 		const double units = ScriptUnits(page);
 		if (units <= 0) continue;
 		ScreenWidget::ToolMarks out;
 		out.page = page;
 		for (QPointF const &handle : marks.handles) out.handles.push_back(handle / units);
-		if (marks.frame) {
-			out.has_frame = true;
-			out.frame = QRectF(marks.frame->x() / units, marks.frame->y() / units,
-			                   marks.frame->width() / units, marks.frame->height() / units);
+		out.active_handle = marks.active_handle;
+		if (marks.scale_at) {
+			out.scale_at = *marks.scale_at / units;
+			out.scale_x = marks.scale_x;
+			out.scale_y = marks.scale_y;
 		}
 		all.push_back(std::move(out));
 	}
@@ -1866,6 +1880,10 @@ void MainWindow::EditLineStyle() {
 }
 
 void MainWindow::LoadEditBox() {
+	// While a visual tool drags, the active line's text is reloaded and highlighted on every step,
+	// which the drag does not need; the release reloads it once.
+	if (tools_.Dragging()) return;
+
 	const bool guard = syncing_;
 	syncing_ = true;
 	int row = doc_.ActiveRow();

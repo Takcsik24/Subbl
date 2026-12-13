@@ -214,11 +214,28 @@ VisualTools::Marks VisualTools::MarksFor(size_t page) const {
 	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
 		AssDialogue const *line = doc_.Line(row);
 		if (!line || doc_.PageOfLine(row) != page) continue;
-		const auto box = subbl::ReadBubble(*line);
-		if (const auto pos = PositionOf(*line))
-			if (tool_ == Tool::Drag) marks.handles.push_back(*pos);
-		if (box && row == active)
-			marks.frame = QRectF(box->x, box->y, box->width, box->height);
+		const auto pos = PositionOf(*line);
+		if (!pos) continue;
+		if (tool_ == Tool::Drag) {
+			if (row == active) marks.active_handle = marks.handles.size();
+			marks.handles.push_back(*pos);
+		}
+		else if (row == active) {
+			// Aegisub's scale tool draws its guides around the active line alone
+			marks.scale_at = *pos;
+			const auto box = subbl::ReadBubble(*line);
+			marks.scale_x = box ? box->width : 100;
+			marks.scale_y = box ? box->height : 100;
+			if (!box) {
+				for (auto const &block : const_cast<AssDialogue *>(line)->ParseTags()) {
+					if (block->GetType() != AssBlockType::OVERRIDE) continue;
+					for (auto const &tag : static_cast<AssDialogueBlockOverride *>(block.get())->Tags) {
+						if (tag.Name == "\\fscx") marks.scale_x = tag.Params[0].Get<double>(100.0);
+						if (tag.Name == "\\fscy") marks.scale_y = tag.Params[0].Get<double>(100.0);
+					}
+				}
+			}
+		}
 	}
 	return marks;
 }

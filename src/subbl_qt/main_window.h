@@ -272,7 +272,7 @@ private:
 	void ApplyDefaultZoom();
 	void SetPanelCurrent(int row);
 	void UpdateLineControls();
-	void RefreshOverlay();
+	void RefreshOverlay(std::vector<int> const &rows = {});
 	void FollowSelection();
 	void OpenImagesDialog();
 	void OpenOptions();

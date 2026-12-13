@@ -130,13 +130,20 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   positioning by double-click is the Drag tool's, which Aegisub gives it too
   (`VisualToolDrag::OnDoubleClick`): the whole selection moves by the step that puts the active line
   under the mouse, committed as "positioning". The other tools of section 7 are still to come.
-- Drag shows a marker on every line of the page that carries a `\pos`, and a dashed frame around the
-  active bubble. A press on a marker grabs that line, as Aegisub's features do; a press anywhere else
-  inside a bubble grabs the bubble. Either way the line is selected and dragged, and with Linked move
-  on a bubble takes its text line with it. One drag is one undo step
+- Drag draws Aegisub's own position feature on every line of the page that carries a `\pos` — the
+  square with a cross from `visual_feature.cpp` (`DRAG_BIG_SQUARE`), in Aegisub's default tool colours,
+  with the active line's in the lighter fill. A press on a feature grabs that line; a press anywhere
+  else inside a bubble grabs the bubble. Either way the line is selected and dragged, and with Linked
+  move on a bubble takes its text line with it. One drag is one undo step
   ("visual typesetting", as Aegisub names it).
-- Scale works as Aegisub's does: the size follows the mouse, 1.25 percent to the pixel, and never goes
-  below zero. For a bubble that is `\fscx` and `\fscy`, which is its width and height.
+- Scale works as Aegisub's does, and draws what Aegisub draws (`visual_tool_scale.cpp`): the 160 pixel
+  guides with their feet, the two bars showing the current `\fscx` and `\fscy`, and the four round
+  handles. The size follows the mouse, 1.25 percent to the pixel, and never goes below zero. For a
+  bubble that is its width and height.
+- A drag re-renders the page it is on, so the screen renders each page's subtitles at the size it is
+  shown at rather than at the page's own size, keeps each page's scaled bitmap, throws away only the
+  overlay of the page that changed, and thins the moves to twenty-five a second, with the last one
+  applied when the button comes up. A snapshot still renders the page at its own size.
 
 ## 8. Layers
 

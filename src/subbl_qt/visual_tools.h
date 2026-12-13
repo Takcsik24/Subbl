@@ -49,8 +49,10 @@ public:
 
 	/// What the screen should draw over a page, in script coordinates.
 	struct Marks {
-		std::vector<QPointF> handles;    ///< one per line that can be dragged on this page
-		std::optional<QRectF> frame;     ///< the active line's box, when it is a bubble
+		std::vector<QPointF> handles;        ///< one per line that can be dragged on this page
+		size_t active_handle = size_t(-1);   ///< which of them is the active line's
+		std::optional<QPointF> scale_at;     ///< where the scale guides go
+		double scale_x = 0, scale_y = 0;     ///< the active line's \fscx and \fscy
 	};
 	Marks MarksFor(size_t page) const;
 

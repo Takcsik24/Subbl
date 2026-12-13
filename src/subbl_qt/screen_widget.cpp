@@ -26,9 +26,15 @@ void ScreenWidget::SetPages(std::vector<QImage> images, std::vector<subbl::Page>
 	images_ = std::move(images);
 	sizes_ = std::move(sizes);
 	overlays_.clear();
+	scaled_.clear();
 	if (current_page_ >= sizes_.size()) current_page_ = 0;
 	Recompute();
 	ScrollToPage(current_page_);
+}
+
+void ScreenWidget::InvalidateOverlay(size_t page) {
+	overlays_.erase(page);
+	viewport()->update();
 }
 
 void ScreenWidget::InvalidateOverlays() {
@@ -176,29 +182,42 @@ QRect ScreenWidget::PageRect(size_t index) const {
 	return QRect(int(x), int(offsets_[index] - verticalScrollBar()->value()), w, h);
 }
 
+std::vector<ScreenWidget::OverlayImage> ScreenWidget::RenderOverlay(size_t page, subbl::Page size) {
+	std::vector<OverlayImage> result;
+	if (!renderer_) return result;
+	subbl::Overlay overlay = renderer_->Render(size, page);
+	for (auto const &m : overlay.images) {
+		if (m.w <= 0 || m.h <= 0) continue;
+		// libass colour is 0xRRGGBBAA where AA is transparency (0 = opaque).
+		const int r = (m.color >> 24) & 0xFF, g = (m.color >> 16) & 0xFF, b = (m.color >> 8) & 0xFF;
+		const int opacity = 255 - int(m.color & 0xFF);
+		QImage img(m.w, m.h, QImage::Format_ARGB32_Premultiplied);
+		for (int y = 0; y < m.h; ++y) {
+			auto *row = reinterpret_cast<uint32_t *>(img.scanLine(y));
+			for (int x = 0; x < m.w; ++x) {
+				const int a = m.alpha[size_t(y) * size_t(m.w) + size_t(x)] * opacity / 255;
+				row[x] = (uint32_t(a) << 24) | (uint32_t(r * a / 255) << 16) | (uint32_t(g * a / 255) << 8) | uint32_t(b * a / 255);
+			}
+		}
+		result.push_back({QPoint(m.x, m.y), std::move(img)});
+	}
+	return result;
+}
+
 std::vector<ScreenWidget::OverlayImage> const& ScreenWidget::OverlayOf(size_t page) {
+	// The screen's overlay is rendered at the size the page is shown at, not at the page's own size:
+	// libass does a quarter of the work at half zoom, and the images are drawn without scaling.
+	if (overlay_scale_ != scale_) {
+		overlays_.clear();
+		overlay_scale_ = scale_;
+	}
 	auto it = overlays_.find(page);
 	if (it != overlays_.end()) return it->second;
-	std::vector<OverlayImage> result;
-	if (renderer_) {
-		subbl::Overlay overlay = renderer_->Render(sizes_[page], page);
-		for (auto const &m : overlay.images) {
-			if (m.w <= 0 || m.h <= 0) continue;
-			// libass colour is 0xRRGGBBAA where AA is transparency (0 = opaque).
-			const int r = (m.color >> 24) & 0xFF, g = (m.color >> 16) & 0xFF, b = (m.color >> 8) & 0xFF;
-			const int opacity = 255 - int(m.color & 0xFF);
-			QImage img(m.w, m.h, QImage::Format_ARGB32_Premultiplied);
-			for (int y = 0; y < m.h; ++y) {
-				auto *row = reinterpret_cast<uint32_t *>(img.scanLine(y));
-				for (int x = 0; x < m.w; ++x) {
-					const int a = m.alpha[size_t(y) * size_t(m.w) + size_t(x)] * opacity / 255;
-					row[x] = (uint32_t(a) << 24) | (uint32_t(r * a / 255) << 16) | (uint32_t(g * a / 255) << 8) | uint32_t(b * a / 255);
-				}
-			}
-			result.push_back({QPoint(m.x, m.y), std::move(img)});
-		}
-	}
-	return overlays_.emplace(page, std::move(result)).first->second;
+	const QRect shown = PageRect(page);
+	subbl::Page size = sizes_[page];
+	size.width = std::max(1, shown.width());
+	size.height = std::max(1, shown.height());
+	return overlays_.emplace(page, RenderOverlay(page, size)).first->second;
 }
 
 void ScreenWidget::paintEvent(QPaintEvent *) {
@@ -214,16 +233,27 @@ void ScreenWidget::paintEvent(QPaintEvent *) {
 	for (size_t i = 0; i < sizes_.size(); ++i) {
 		QRect r = PageRect(i);
 		if (!r.intersects(view)) continue;
-		if (i < images_.size() && !images_[i].isNull()) p.drawImage(r, images_[i]);
+		if (i < images_.size() && !images_[i].isNull()) p.drawImage(r.topLeft(), ScaledPage(i, r.size()));
 		else p.fillRect(r, QColor(110, 110, 110));
-		for (auto const &o : OverlayOf(i)) {
-			QRectF target(r.x() + o.pos.x() * scale_, r.y() + o.pos.y() * scale_,
-			              o.image.width() * scale_, o.image.height() * scale_);
-			p.drawImage(target, o.image);
-		}
+		for (auto const &o : OverlayOf(i)) p.drawImage(r.topLeft() + o.pos, o.image);
 	}
 	DrawBubbleMarks(p);
 	DrawToolMarks(p);
+}
+
+QImage const &ScreenWidget::ScaledPage(size_t index, QSize size) {
+	// Scaling a full page to the screen costs more than everything else in a repaint, and a drag asks
+	// for repaints by the dozen, so each page is kept at the size it is being shown at.
+	auto &cached = scaled_[index];
+	if (cached.size() != size) {
+		if (scaled_.size() > 12) {   // only the pages on screen are worth keeping
+			auto kept = std::move(scaled_[index]);
+			scaled_.clear();
+			scaled_[index] = std::move(kept);
+		}
+		cached = images_[index].scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+	}
+	return cached;
 }
 
 void ScreenWidget::SetToolMarks(std::vector<ToolMarks> marks) {
@@ -233,7 +263,13 @@ void ScreenWidget::SetToolMarks(std::vector<ToolMarks> marks) {
 }
 
 void ScreenWidget::DrawToolMarks(QPainter &p) {
-	// Aegisub draws a marker on every line the drag tool can grab, and the active line's own box
+	// Aegisub's own tool graphics: the position feature from visual_feature.cpp (DRAG_BIG_SQUARE) and
+	// the scale guides from visual_tool_scale.cpp, in Aegisub's default colours.
+	static const QColor kLinePrimary(187, 0, 0);
+	static const QColor kLineSecondary(106, 32, 19);
+	static const QColor kHighlight(255, 169, 40);
+	static const QColor kHighlightActive(255, 253, 185);
+
 	const QRect view = viewport()->rect();
 	for (auto const &marks : tool_marks_) {
 		if (marks.page >= sizes_.size()) continue;
@@ -241,19 +277,49 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 		if (!page.intersects(view)) continue;
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing, true);
-		if (marks.has_frame) {
-			QPen pen(QColor(255, 120, 0));
-			pen.setStyle(Qt::DashLine);
-			p.setPen(pen);
-			p.setBrush(Qt::NoBrush);
-			p.drawRect(QRectF(page.x() + marks.frame.x() * scale_, page.y() + marks.frame.y() * scale_,
-			                  marks.frame.width() * scale_, marks.frame.height() * scale_));
+
+		for (size_t i = 0; i < marks.handles.size(); ++i) {
+			const QPointF at(page.x() + marks.handles[i].x() * scale_,
+			                 page.y() + marks.handles[i].y() * scale_);
+			p.setPen(QPen(kLineSecondary, 1));
+			QColor fill = i == marks.active_handle ? kHighlightActive : kHighlight;
+			fill.setAlphaF(0.3f);
+			p.setBrush(fill);
+			p.drawRect(QRectF(at.x() - 6, at.y() - 6, 12, 12));
+			p.drawLine(QPointF(at.x(), at.y() - 12), QPointF(at.x(), at.y() + 12));
+			p.drawLine(QPointF(at.x() - 12, at.y()), QPointF(at.x() + 12, at.y()));
 		}
-		p.setPen(QPen(QColor(0, 0, 0, 160)));
-		p.setBrush(QColor(255, 255, 255, 200));
-		for (QPointF const &handle : marks.handles) {
-			const QPointF at(page.x() + handle.x() * scale_, page.y() + handle.y() * scale_);
-			p.drawEllipse(at, 4, 4);
+
+		if (marks.scale_x > 0 || marks.scale_y > 0) {
+			// visual_tool_scale.cpp Draw(): a 160 pixel square of guides, kept on screen
+			const double base_len = 160, guide = 10, half = base_len / 2;
+			const double minor = half + guide * 1.5;
+			QPointF at(page.x() + marks.scale_at.x() * scale_, page.y() + marks.scale_at.y() * scale_);
+			at.setX(std::clamp(at.x(), double(half + guide), double(view.width() - half - guide * 3)));
+			at.setY(std::clamp(at.y(), double(half + guide), double(view.height() - half - guide * 3)));
+			p.translate(at);
+
+			const double half_x = marks.scale_x * base_len / 200, half_y = marks.scale_y * base_len / 200;
+			p.setPen(QPen(kLinePrimary, 2));
+			p.drawLine(QPointF(minor, -half_y), QPointF(minor, half_y));
+			p.drawLine(QPointF(-half_x, minor), QPointF(half_x, minor));
+
+			QColor fill = kHighlight;
+			fill.setAlphaF(0.3f);
+			p.setPen(QPen(kLineSecondary, 1));
+			p.setBrush(fill);
+			for (QPointF const &end : {QPointF(minor, -half_y), QPointF(minor, half_y),
+			                           QPointF(-half_x, minor), QPointF(half_x, minor)})
+				p.drawEllipse(end, 4, 4);
+
+			p.drawRect(QRectF(half, -half, guide, base_len));   // the guides keep the same fill
+			p.drawRect(QRectF(-half, half, base_len, guide));
+
+			p.setPen(QPen(kLineSecondary, 2));   // the feet
+			p.drawLine(QPointF(half + guide, -half), QPointF(half + guide * 1.5, -half));
+			p.drawLine(QPointF(half + guide, half), QPointF(half + guide * 1.5, half));
+			p.drawLine(QPointF(-half, half + guide), QPointF(-half, half + guide * 1.5));
+			p.drawLine(QPointF(half, half + guide), QPointF(half, half + guide * 1.5));
 		}
 		p.restore();
 	}
@@ -314,8 +380,10 @@ QImage ScreenWidget::RenderPage(size_t index, bool raw, bool subs_only) {
 	QPainter p(&out);
 	if (!subs_only && index < images_.size() && !images_[index].isNull())
 		p.drawImage(QRect(0, 0, page.width, page.height), images_[index]);
+	// a snapshot is the page at its own size, so its overlay is rendered afresh, not taken from the
+	// screen's cache, which holds it at the size it is being shown at
 	if (!raw)
-		for (auto const &o : OverlayOf(index)) p.drawImage(o.pos, o.image);
+		for (auto const &o : RenderOverlay(index, page)) p.drawImage(o.pos, o.image);
 	return out;
 }
 
@@ -400,6 +468,8 @@ void ScreenWidget::mousePressEvent(QMouseEvent *event) {
 			if (on_press(where->first, where->second, event->pos())) {
 				tool_dragging_ = true;
 				tool_page_ = where->first;
+				drag_clock_.start();
+				drag_pending_ = false;
 				event->accept();
 				return;
 			}
@@ -420,6 +490,17 @@ void ScreenWidget::mouseMoveEvent(QMouseEvent *event) {
 		const QRect page = PageRect(tool_page_);
 		const QPointF on_page((event->pos().x() - page.x()) / scale_,
 		                      (event->pos().y() - page.y()) / scale_);
+		// Every step re-renders the page, so they are thinned to 25 a second; the one left over is
+		// applied when the button comes up, so the line lands exactly where it was dropped.
+		if (drag_clock_.isValid() && drag_clock_.elapsed() < 40) {
+			drag_pending_ = true;
+			pending_page_ = on_page;
+			pending_view_ = event->pos();
+			event->accept();
+			return;
+		}
+		drag_clock_.restart();
+		drag_pending_ = false;
 		on_drag(on_page, event->pos());
 		event->accept();
 		return;
@@ -438,6 +519,9 @@ void ScreenWidget::mouseMoveEvent(QMouseEvent *event) {
 void ScreenWidget::mouseReleaseEvent(QMouseEvent *event) {
 	if (tool_dragging_ && event->button() == Qt::LeftButton) {
 		tool_dragging_ = false;
+		if (drag_pending_ && on_drag) on_drag(pending_page_, pending_view_);
+		drag_pending_ = false;
+		drag_clock_.invalidate();
 		if (on_release) on_release();
 		event->accept();
 		return;

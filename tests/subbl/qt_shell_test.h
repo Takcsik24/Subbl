@@ -76,6 +76,7 @@
 #include <QScrollBar>
 #include <QSlider>
 #include <QTableView>
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QToolButton>
@@ -442,7 +443,9 @@ private Q_SLOTS:
 				QTest::mouseClick(child, Qt::LeftButton, Qt::NoModifier, child->rect().center());
 		QVERIFY(w.actionByName("visual/drag")->isChecked());
 		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::Drag);
-		QVERIFY(!w.screen()->CurrentToolMarks().empty());   // a marker per line it can grab
+		// Aegisub's position features: a square with a cross on every line that can be grabbed
+		QVERIFY(!w.screen()->CurrentToolMarks().empty());
+		QVERIFY(w.screen()->CurrentToolMarks().front().handles.size() >= 2);
 		const QPointF grab(box->x / units + 10, box->y / units + 10);
 		QVERIFY(w.screen()->on_press(0, grab, QPoint(0, 0)));
 		w.screen()->on_drag(grab + QPointF(30, 20), QPoint(30, 20));

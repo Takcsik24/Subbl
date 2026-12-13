@@ -4,6 +4,7 @@
 #include "subbl/page_renderer.h"
 
 #include <QAbstractScrollArea>
+#include <QElapsedTimer>
 #include <QImage>
 
 class QPainter;
@@ -22,7 +23,9 @@ public:
 	/// Page images (a null image is drawn as a grey placeholder) and the real page sizes.
 	void SetPages(std::vector<QImage> images, std::vector<subbl::Page> sizes);
 	void SetRenderer(subbl::PageRenderer *renderer) { renderer_ = renderer; }
-	void InvalidateOverlays();   ///< call when the script changed
+	void InvalidateOverlays();
+	/// Throw away just one page's overlay, which is all a line edit on that page can stale.
+	void InvalidateOverlay(size_t page);   ///< call when the script changed
 
 	size_t PageCount() const { return sizes_.size(); }
 	size_t CurrentPage() const { return current_page_; }
@@ -96,11 +99,13 @@ public:
 	/// What a visual tool wants drawn over the pages, in page pixels.
 	struct ToolMarks {
 		size_t page = 0;
-		std::vector<QPointF> handles;
-		QRectF frame;          ///< empty when there is none
-		bool has_frame = false;
+		std::vector<QPointF> handles;   ///< Aegisub's position features: a square with a cross
+		size_t active_handle = size_t(-1);   ///< the one on the active line, drawn in its own colour
+		QPointF scale_at;               ///< where the scale tool's guides go
+		double scale_x = 0, scale_y = 0; ///< the line's \fscx and \fscy; zero means no scale UI
 		bool operator==(ToolMarks const &o) const {
-			return page == o.page && handles == o.handles && frame == o.frame && has_frame == o.has_frame;
+			return page == o.page && handles == o.handles && active_handle == o.active_handle &&
+			       scale_at == o.scale_at && scale_x == o.scale_x && scale_y == o.scale_y;
 		}
 	};
 	void SetToolMarks(std::vector<ToolMarks> marks);
@@ -123,7 +128,11 @@ protected:
 private:
 	struct OverlayImage { QPoint pos; QImage image; };
 	std::vector<OverlayImage> const& OverlayOf(size_t page);
+	/// Render one page's subtitles at `size`, without touching the cache.
+	std::vector<OverlayImage> RenderOverlay(size_t page, subbl::Page size);
 	void DrawBubbleMarks(QPainter &painter);
+	/// Page `index` scaled to `size`, kept for the next repaint.
+	QImage const &ScaledPage(size_t index, QSize size);
 	void DrawToolMarks(QPainter &painter);
 	void Recompute();
 	void Relayout();   ///< offsets and scroll ranges from the current scale
@@ -144,8 +153,15 @@ private:
 	subbl::PageRenderer *renderer_ = nullptr;
 	std::vector<BubbleMark> marks_;
 	std::vector<ToolMarks> tool_marks_;
+	std::map<size_t, QImage> scaled_;   ///< pages at the size they are drawn
+	double overlay_scale_ = 0;         ///< the zoom the cached overlays were rendered at
 	bool tool_dragging_ = false;
 	size_t tool_page_ = 0;
+	// a drag asks for a new overlay every time, so the moves are thinned out to keep the screen alive
+	QElapsedTimer drag_clock_;
+	bool drag_pending_ = false;
+	QPointF pending_page_;
+	QPoint pending_view_;
 	std::map<size_t, std::vector<OverlayImage>> overlays_;
 };
 
