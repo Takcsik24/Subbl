@@ -401,7 +401,11 @@ void MainWindow::BuildCentral() {
 	const ToolEntry tools[] = {
 	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", QKeySequence("A")},
 	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S")},
+	    {"visual/rotate/z", "Rotate Z", "Rotate subtitles on their Z axis", QKeySequence("D")},
+	    {"visual/rotate/xy", "Rotate XY", "Rotate subtitles on their X and Y axes", QKeySequence("F")},
 	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H")},
+	    {"visual/clip", "Clip", "Clip subtitles to a rectangle", QKeySequence("J")},
+	    {"visual/vector_clip", "Vector Clip", "Clip subtitles to a vectorial area", QKeySequence("K")},
 	};
 	for (auto const &tool : tools) {
 		auto *a = AddAction(nullptr, tool.name, T(tool.label), tool.key);
@@ -979,9 +983,14 @@ void MainWindow::WireActions() {
 		else AddBubble(CurrentShape(), std::pair{page, point});
 	};
 	screen_->on_press = [this](size_t page, QPointF point, QPoint view) {
+		// Ctrl snaps a rotation to 30 degrees and Shift holds one axis, as in Aegisub
+		const auto keys = QApplication::keyboardModifiers();
+		tools_.SetModifiers(keys & Qt::ControlModifier, keys & Qt::ShiftModifier);
 		return tools_.Press(page, point * ScriptUnits(page), QPointF(view));
 	};
 	screen_->on_drag = [this](QPointF point, QPoint view) {
+		const auto keys = QApplication::keyboardModifiers();
+		tools_.SetModifiers(keys & Qt::ControlModifier, keys & Qt::ShiftModifier);
 		tools_.Move(point * ScriptUnits(screen_->CurrentPage()), QPointF(view));
 	};
 	screen_->on_release = [this] {
@@ -1031,9 +1040,9 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) SyncSelectionFromDocument();
 	if (change.kind == Kind::Everything || change.kind == Kind::Pages) RefreshPages();
 	if (change.kind != Kind::Selection && change.kind != Kind::Saved) RefreshOverlay(change.rows);
-	// what the tools draw follows the selection too: which feature is a selected line's, and whose
-	// \fscx and \fscy the scale guides show
-	else if (change.kind == Kind::Selection) RefreshToolMarks();
+	// what the tools draw follows the lines and the selection both: which feature is a selected
+	// line's, whose \fscx and \fscy the scale guides show, where a rotation ring sits
+	if (change.kind != Kind::Saved) RefreshToolMarks();
 	if (change.kind != Kind::LineText && change.kind != Kind::Saved) FollowSelection();
 	LoadEditBox();
 	UpdateUi();
@@ -1580,7 +1589,11 @@ void MainWindow::ApplyVisualTool() {
 	using Tool = VisualTools::Tool;
 	Tool tool = Tool::Standard;
 	if (actionByName("visual/drag")->isChecked()) tool = Tool::Drag;
+	else if (actionByName("visual/rotate/z")->isChecked()) tool = Tool::RotateZ;
+	else if (actionByName("visual/rotate/xy")->isChecked()) tool = Tool::RotateXY;
 	else if (actionByName("visual/scale")->isChecked()) tool = Tool::Scale;
+	else if (actionByName("visual/clip")->isChecked()) tool = Tool::Clip;
+	else if (actionByName("visual/vector_clip")->isChecked()) tool = Tool::VectorClip;
 	tools_.SetTool(tool);
 	tools_.linked_move = linked_move_;
 	RefreshToolMarks();
@@ -1588,13 +1601,21 @@ void MainWindow::ApplyVisualTool() {
 
 void MainWindow::RefreshToolMarks() {
 	std::vector<ScreenWidget::ToolMarks> all;
+	// what a script unit is on screen right now: the parts Aegisub keeps the same size whatever the
+	// zoom (a ring's smallest radius, the grid) are worked out from it
 	for (size_t page = 0, pages = doc_.Proj().pages.size(); page < pages; ++page) {
-		const auto marks = tools_.MarksFor(page);
-		if (marks.handles.empty() && !marks.scale_at) continue;
 		const double units = ScriptUnits(page);
+		if (units > 0) tools_.SetViewScale(screen_->Scale() / units);
+		const auto marks = tools_.MarksFor(page);
+		if (marks.handles.empty() && !marks.scale_at && marks.shapes.empty() && marks.triangles.empty())
+			continue;
 		if (units <= 0) continue;
 		ScreenWidget::ToolMarks out;
 		out.page = page;
+		out.shapes = marks.shapes;
+		for (auto &shape : out.shapes)
+			for (QPointF &point : shape.points) point /= units;
+		for (QPointF const &point : marks.triangles) out.triangles.push_back(point / units);
 		for (QPointF const &handle : marks.handles) out.handles.push_back(handle / units);
 		out.selected = marks.selected;
 		out.active_handle = marks.active_handle;
@@ -2812,6 +2833,7 @@ void MainWindow::OpenOptions() {
 		                                        OptionsDialog::kDefaultLoadLinked).toInt());
 		dialog.SetUndoLevels(settings.value("limits/undo_levels", OptionsDialog::kDefaultUndoLevels).toInt());
 		dialog.SetFitMinSize(settings.value("fit/min_size", OptionsDialog::kDefaultFitMinSize).toInt());
+		dialog.SetShadedAreaAlpha(colours::ShadedAreaAlpha());
 		dialog.SetMruFiles(MruLimit());
 		dialog.SetAutosavePath(settings.value("path/autosave",
 		                                      QString::fromLatin1(OptionsDialog::kDefaultAutosavePath)).toString());
@@ -2828,6 +2850,7 @@ void MainWindow::OpenOptions() {
 			settings.setValue("app/load_linked_files", dialog.LoadLinkedFiles());
 			settings.setValue("limits/undo_levels", dialog.UndoLevels());
 			settings.setValue("fit/min_size", dialog.FitMinSize());
+			colours::SetShadedAreaAlpha(dialog.ShadedAreaAlpha());
 			settings.setValue("limits/mru", dialog.MruFiles());
 			settings.setValue("path/dictionary", dialog.DictionaryPath());
 			settings.setValue("app/call_tips", dialog.CallTips());

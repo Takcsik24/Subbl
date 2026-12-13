@@ -1,5 +1,9 @@
 #include "screen_widget.h"
 
+#include "colours.h"
+
+#include <QPainterPath>
+
 #include <utility>
 
 #include <QMouseEvent>
@@ -264,11 +268,11 @@ void ScreenWidget::SetToolMarks(std::vector<ToolMarks> marks) {
 
 void ScreenWidget::DrawToolMarks(QPainter &p) {
 	// Aegisub's own tool graphics: the position feature from visual_feature.cpp (DRAG_BIG_SQUARE) and
-	// the scale guides from visual_tool_scale.cpp, in Aegisub's default colours.
-	static const QColor kLinePrimary(187, 0, 0);
-	static const QColor kLineSecondary(106, 32, 19);
-	static const QColor kHighlight(255, 169, 40);
-	static const QColor kHighlightActive(255, 253, 185);
+	// the scale guides from visual_tool_scale.cpp, in the colours of its Colour/Visual Tools options.
+	const QColor kLinePrimary = colours::Get("Visual Tools/Lines Primary");
+	const QColor kLineSecondary = colours::Get("Visual Tools/Lines Secondary");
+	const QColor kHighlight = colours::Get("Visual Tools/Highlight Primary");
+	const QColor kHighlightActive = colours::Get("Visual Tools/Highlight Secondary");
 
 	const QRect view = viewport()->rect();
 	for (auto const &marks : tool_marks_) {
@@ -277,6 +281,97 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 		if (!page.intersects(view)) continue;
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing, true);
+
+		// What the rotation and clip tools draw, in the order the tool put it in
+		const QColor inks[] = {kLinePrimary, kLineSecondary, kHighlight, kHighlightActive, QColor(0, 0, 0)};
+		const double shaded = colours::ShadedAreaAlpha();
+		auto to_view = [&](QPointF point) {
+			return QPointF(page.x() + point.x() * scale_, page.y() + point.y() * scale_);
+		};
+		for (auto const &shape : marks.shapes) {
+			QColor pen_colour = inks[int(shape.pen)];
+			pen_colour.setAlphaF(shape.pen_alpha);
+			QPen pen(pen_colour, shape.pen_width);
+			if (shape.dashed) pen.setStyle(Qt::DashLine);
+			p.setPen(shape.pen_width > 0 ? pen : QPen(Qt::NoPen));
+			QColor fill_colour = inks[int(shape.fill)];
+			fill_colour.setAlphaF(shape.fill_alpha < 0 ? shaded : shape.fill_alpha);
+			p.setBrush(shape.fill_alpha == 0 ? QBrush(Qt::NoBrush) : QBrush(fill_colour));
+
+			switch (shape.kind) {
+			case VisualTools::Shape::Kind::Line:
+				if (shape.points.size() >= 2) p.drawLine(to_view(shape.points[0]), to_view(shape.points[1]));
+				break;
+			case VisualTools::Shape::Kind::Polyline:
+			case VisualTools::Shape::Kind::Polygon: {
+				QPolygonF path;
+				for (auto const &point : shape.points) path << to_view(point);
+				if (shape.kind == VisualTools::Shape::Kind::Polygon) p.drawPolygon(path);
+				else p.drawPolyline(path);
+				break;
+			}
+			case VisualTools::Shape::Kind::Rect:
+				if (shape.points.size() >= 2)
+					p.drawRect(QRectF(to_view(shape.points[0]), to_view(shape.points[1])).normalized());
+				break;
+			case VisualTools::Shape::Kind::Circle:
+				if (!shape.points.empty()) p.drawEllipse(to_view(shape.points[0]), shape.radius, shape.radius);
+				break;
+			case VisualTools::Shape::Kind::Ring: {
+				if (shape.points.empty()) break;
+				// a ring is the space between two circles: the arc of the outer one and back along
+				// the inner one, which fills the band and nothing inside it
+				const QPointF at = to_view(shape.points[0]);
+				QPainterPath ring;
+				const QRectF outer(at.x() - shape.radius, at.y() - shape.radius,
+				                   shape.radius * 2, shape.radius * 2);
+				const QRectF inner(at.x() - shape.inner, at.y() - shape.inner,
+				                   shape.inner * 2, shape.inner * 2);
+				if (shape.span >= 360) {
+					ring.addEllipse(outer);
+					ring.addEllipse(inner);
+					ring.setFillRule(Qt::OddEvenFill);
+				}
+				else {
+					ring.arcMoveTo(outer, shape.from_angle);
+					ring.arcTo(outer, shape.from_angle, shape.span);
+					ring.arcTo(inner, shape.from_angle + shape.span, -shape.span);
+					ring.closeSubpath();
+				}
+				p.drawPath(ring);
+				break;
+			}
+			case VisualTools::Shape::Kind::Shade: {
+				// the page, with the clip taken out of it: what is shaded is everything else
+				QPainterPath shade;
+				shade.addRect(QRectF(page));
+				QPainterPath hole;
+				size_t at = 0;
+				for (int count : shape.counts) {
+					QPolygonF polygon;
+					for (int i = 0; i < count && at < shape.points.size(); ++i, ++at)
+						polygon << to_view(shape.points[at]);
+					hole.addPolygon(polygon);
+				}
+				hole.closeSubpath();
+				p.drawPath(shape.inverted ? hole : shade.subtracted(hole));
+				break;
+			}
+			}
+		}
+
+		// Aegisub's DRAG_BIG_TRIANGLE feature, which the rotation tools put on the \org point
+		for (QPointF const &point : marks.triangles) {
+			const QPointF at = to_view(point);
+			QColor fill = kHighlight;
+			fill.setAlphaF(0.3f);
+			p.setPen(QPen(kLineSecondary, 1));
+			p.setBrush(fill);
+			QPolygonF triangle;
+			triangle << QPointF(at.x(), at.y() - 10) << QPointF(at.x() + 9, at.y() + 5)
+			         << QPointF(at.x() - 9, at.y() + 5);
+			p.drawPolygon(triangle);
+		}
 
 		for (size_t i = 0; i < marks.handles.size(); ++i) {
 			const QPointF at(page.x() + marks.handles[i].x() * scale_,

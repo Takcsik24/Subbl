@@ -14,6 +14,7 @@ class QComboBox;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QDoubleSpinBox;
 
 namespace subbl_qt {
 
@@ -148,6 +149,10 @@ public:
 	void SetUndoLevels(int levels);
 	int UndoLevels() const;
 	QSpinBox *undoLevelsSpin() const { return undo_levels_; }
+	/// Aegisub option "Colour/Visual Tools/Shaded Area Alpha" (0..1 by 0.1, default 0.5).
+	void SetShadedAreaAlpha(double alpha);
+	double ShadedAreaAlpha() const;
+	QDoubleSpinBox *shadedAlphaSpin() const { return shaded_alpha_; }
 	/// Subbl's own: the font size Fit text will not go under (requirements section 10).
 	void SetFitMinSize(int size);
 	int FitMinSize() const;
@@ -243,6 +248,7 @@ private:
 	QComboBox *load_linked_ = nullptr;
 	QSpinBox *undo_levels_ = nullptr;
 	QSpinBox *fit_min_size_ = nullptr;
+	QDoubleSpinBox *shaded_alpha_ = nullptr;
 	QSpinBox *mru_files_ = nullptr;
 };
 

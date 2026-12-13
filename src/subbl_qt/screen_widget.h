@@ -1,5 +1,8 @@
 // The screen: all pages stacked top to bottom (webtoon scrolling) with the subtitle overlay on top.
 #pragma once
+#include "visual_tools.h"
+
+#include <algorithm>
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
 
@@ -99,6 +102,8 @@ public:
 	/// What a visual tool wants drawn over the pages, in page pixels.
 	struct ToolMarks {
 		size_t page = 0;
+		std::vector<VisualTools::Shape> shapes;   ///< what the rotation and clip tools draw
+		std::vector<QPointF> triangles; ///< Aegisub's DRAG_BIG_TRIANGLE features (an \org point)
 		std::vector<QPointF> handles;   ///< Aegisub's position features: a square with a cross
 		std::vector<bool> selected;     ///< which belong to selected lines
 		size_t active_handle = size_t(-1);   ///< the one being dragged, drawn in its own colour
@@ -106,8 +111,19 @@ public:
 		double scale_x = 0, scale_y = 0; ///< the line's \fscx and \fscy; zero means no scale UI
 		bool operator==(ToolMarks const &o) const {
 			return page == o.page && handles == o.handles && selected == o.selected &&
-			       active_handle == o.active_handle &&
-			       scale_at == o.scale_at && scale_x == o.scale_x && scale_y == o.scale_y;
+			       active_handle == o.active_handle && triangles == o.triangles &&
+			       scale_at == o.scale_at && scale_x == o.scale_x && scale_y == o.scale_y &&
+			       shapes.size() == o.shapes.size() &&
+			       std::equal(shapes.begin(), shapes.end(), o.shapes.begin(),
+			                  [](VisualTools::Shape const &a, VisualTools::Shape const &b) {
+			                      return a.kind == b.kind && a.points == b.points &&
+			                             a.radius == b.radius && a.inner == b.inner &&
+			                             a.from_angle == b.from_angle && a.span == b.span &&
+			                             a.pen == b.pen && a.fill == b.fill &&
+			                             a.fill_alpha == b.fill_alpha && a.pen_width == b.pen_width &&
+			                             a.pen_alpha == b.pen_alpha && a.dashed == b.dashed &&
+			                             a.inverted == b.inverted && a.counts == b.counts;
+			                  });
 		}
 	};
 	void SetToolMarks(std::vector<ToolMarks> marks);

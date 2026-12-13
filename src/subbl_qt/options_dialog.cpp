@@ -25,6 +25,7 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QScrollArea>
+#include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -331,8 +332,7 @@ QWidget *OptionsDialog::BuildScreenPage(int scroll_step) {
 }
 
 QWidget *OptionsDialog::BuildColoursPage() {
-	// Aegisub's Interface > Colors page, without the audio groups: Subbl has no audio display, and the
-	// visual tools draw nothing yet (requirements section 13).
+	// Aegisub's Interface > Colors page, without the audio groups: Subbl has no audio display.
 	auto *page = new QWidget;
 	auto *layout = new QVBoxLayout(page);
 	// The themes beside "Factory" are sgt0's, shipped as data files under their own GPL-3 licence, so
@@ -367,8 +367,11 @@ QWidget *OptionsDialog::BuildColoursPage() {
 	auto *syntax_form = new QFormLayout(syntax_group);
 	auto *grid_group = new QGroupBox(T("Subtitle Grid"));
 	auto *grid_form = new QFormLayout(grid_group);
+	auto *tools_group = new QGroupBox(T("Visual Typesetting Tools"));
+	auto *tools_form = new QFormLayout(tools_group);
 	layout->addWidget(syntax_group);
 	layout->addWidget(grid_group);
+	layout->addWidget(tools_group);
 
 	// Aegisub's own labels, in its order.
 	struct Row { const char *name, *label; };
@@ -400,6 +403,13 @@ QWidget *OptionsDialog::BuildColoursPage() {
 		{"Subtitle Grid/Active Border", "Active Line Border"},
 		{"Subtitle Grid/Lines", "Lines"},
 	};
+	// Aegisub's own Visual Typesetting Tools group, in its order
+	static const Row kTools[] = {
+		{"Visual Tools/Lines Primary", "Primary Lines"},
+		{"Visual Tools/Lines Secondary", "Secondary Lines"},
+		{"Visual Tools/Highlight Primary", "Primary Highlight"},
+		{"Visual Tools/Highlight Secondary", "Secondary Highlight"},
+	};
 	auto add_rows = [this](QFormLayout *form, Row const *rows, size_t count) {
 		for (size_t i = 0; i < count; ++i) {
 			const QString name = QLatin1String(rows[i].name);
@@ -415,6 +425,20 @@ QWidget *OptionsDialog::BuildColoursPage() {
 	};
 	add_rows(syntax_form, kSyntax, sizeof(kSyntax) / sizeof(kSyntax[0]));
 	add_rows(grid_form, kGrid, sizeof(kGrid) / sizeof(kGrid[0]));
+	add_rows(tools_form, kTools, sizeof(kTools) / sizeof(kTools[0]));
+
+	// Aegisub keeps the alpha in a group of its own, so the colour buttons above are not stretched
+	auto *alpha_group = new QGroupBox(T("Visual Typesetting Tools Alpha"));
+	auto *alpha_form = new QFormLayout(alpha_group);
+	shaded_alpha_ = new QDoubleSpinBox;
+	shaded_alpha_->setObjectName("shadedAreaAlpha");
+	shaded_alpha_->setRange(0, 1);
+	shaded_alpha_->setSingleStep(0.1);
+	shaded_alpha_->setDecimals(2);
+	shaded_alpha_->setValue(colours::ShadedAreaAlpha());
+	shaded_alpha_->setToolTip(T("How solid the shade over the clipped-out part of a page is"));
+	alpha_form->addRow(T("Shaded Area"), shaded_alpha_);
+	layout->addWidget(alpha_group);
 
 	// Aegisub's Highlight visible subtitles belongs to the grid's look, so it sits with these.
 	highlight_page_ = new QCheckBox(T("Highlight the lines of the page on the screen"));
@@ -662,6 +686,8 @@ void OptionsDialog::SetLoadLinkedFiles(int mode) {
 }
 int OptionsDialog::LoadLinkedFiles() const { return load_linked_->currentIndex(); }
 void OptionsDialog::SetUndoLevels(int levels) { undo_levels_->setValue(levels); }
+void OptionsDialog::SetShadedAreaAlpha(double alpha) { shaded_alpha_->setValue(alpha); }
+double OptionsDialog::ShadedAreaAlpha() const { return shaded_alpha_->value(); }
 void OptionsDialog::SetFitMinSize(int size) { fit_min_size_->setValue(size); }
 int OptionsDialog::FitMinSize() const { return fit_min_size_->value(); }
 int OptionsDialog::UndoLevels() const { return undo_levels_->value(); }

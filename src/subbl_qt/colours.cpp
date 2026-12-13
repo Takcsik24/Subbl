@@ -52,6 +52,11 @@ const Entry kEntries[] = {
 	{"Subtitle Grid/Left Column",             196, 236, 201, false},
 	{"Subtitle Grid/Active Border",           255,  91, 239, false},
 	{"Subtitle Grid/Lines",                   190, 190, 190, false},
+	// Colour/Visual Tools: what the visual typesetting tools draw with (requirements section 7)
+	{"Visual Tools/Lines Primary",            187,   0,   0, false},
+	{"Visual Tools/Lines Secondary",          106,  32,  19, false},
+	{"Visual Tools/Highlight Primary",        255, 169,  40, false},
+	{"Visual Tools/Highlight Secondary",      255, 253, 185, false},
 };
 
 Entry const *Find(QString const& name) {
@@ -167,6 +172,16 @@ void Set(QString const& name, QColor const& colour) {
 bool Bold(QString const& name) {
 	Entry const *entry = Find(name);
 	return entry && entry->bold;
+}
+
+double ShadedAreaAlpha() {
+	const double alpha = QSettings().value("colour/visual_tools_shaded_area_alpha",
+	                                       kDefaultShadedAreaAlpha).toDouble();
+	return std::clamp(alpha, 0.0, 1.0);
+}
+
+void SetShadedAreaAlpha(double alpha) {
+	QSettings().setValue("colour/visual_tools_shaded_area_alpha", std::clamp(alpha, 0.0, 1.0));
 }
 
 QStringList Names() {

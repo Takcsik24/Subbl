@@ -19,6 +19,12 @@ bool Bold(QString const& name);
 /// The names this knows, in the order the Options window shows them.
 QStringList Names();
 
+/// Aegisub option "Colour/Visual Tools/Shaded Area Alpha": how solid the shade over the clipped-out
+/// part of a page is, 0 to 1. A number rather than a colour, but it belongs to the same group.
+double ShadedAreaAlpha();
+void SetShadedAreaAlpha(double alpha);
+constexpr double kDefaultShadedAreaAlpha = 0.5;
+
 /// The colour themes: "Factory" (Aegisub's own, built in) and every theme file in ?data/themes and
 /// ?user/themes, by name, sorted. The files are sgt0's aegisub-themes sets; see themes/README.md.
 QStringList Themes();

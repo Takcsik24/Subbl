@@ -142,6 +142,26 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   guides with their feet, the two bars showing the current `\fscx` and `\fscy`, and the four round
   handles. The size follows the mouse, 1.25 percent to the pixel, and never goes below zero. For a
   bubble that is its width and height.
+- Rotate Z (D) draws what Aegisub's does (`visual_tool_rotatez.cpp`): the ring round the point the
+  line turns about with its six markers, the baseline at the current angle with a circle at each end,
+  the line out to the text and the line under it, and Aegisub's triangle feature on the `\org` point.
+  A drag turns the line about that point and writes `\frz`, with Ctrl snapping to 30 degrees; dragging
+  the triangle moves `\org` on every selected line by the same step.
+- Rotate XY (F) draws the grid and the three axes of `visual_tool_rotatexy.cpp`, projected the way
+  Aegisub projects them (`gl_wrap.cpp` SetRotation: the point is sheared, scaled, turned about Z, X
+  and Y, and thrown through a perspective 2500 units away). A drag writes `\frx` and `\fry` at twice
+  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. Aegisub fades each grid
+  line along its own length and draws arrow heads on the axes; Subbl fades a line as a whole and
+  leaves the heads off.
+- Clip (J) is `visual_tool_clip.cpp`: a drag draws the rectangle, every corner is a feature that
+  drags on its own with the opposite corner staying put, the rectangle is kept inside the page, and
+  the rest of the page is shaded at the Shaded Area alpha. A line that already carries an `\iclip`
+  keeps it, and then the shade is on the inside instead.
+- The four colours the tools draw with are Aegisub's Colour/Visual Tools options, on the Colors page
+  in its own "Visual Typesetting Tools" group, with "Shaded Area" in the group beside it, exactly as
+  Aegisub's Colors page has them.
+- Perspective (G) is not here: this Aegisub has no perspective tool to follow (it is a later
+  addition), so there is nothing to port. The letter is left free for it.
 - A drag re-renders the page it is on, so the screen renders each page's subtitles at the size it is
   shown at rather than at the page's own size, keeps each page's scaled bitmap, throws away only the
   overlay of the page that changed, and thins the moves to twenty-five a second, with the last one

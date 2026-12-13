@@ -54,6 +54,7 @@
 #include "subbl/fit_text.h"
 #include "subbl/text_measure.h"
 #include <QCheckBox>
+#include <QDoubleSpinBox>
 #include <QEnterEvent>
 #include <QGroupBox>
 #include <QPushButton>
@@ -550,6 +551,151 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(w.document().LineCount() - 1)->Effect.get()),
 		         QString("text 1"));
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("renumber bubbles"));
+	}
+
+	void rotationToolsTurnTheLine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		auto *shape = subbl::FindShape("rectangle");
+		w.AddBubble(*shape);
+		w.AddTextForBubble(w.document().ActiveRow());
+		const int text = w.document().ActiveRow();
+		const double units = w.ScriptUnits(0);   // 2 script units to the page pixel here
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)}Turn me");
+		w.document().SetSelection({text}, text);
+
+		// Rotate Z, with Aegisub's own shortcut
+		QCOMPARE(w.actionByName("visual/rotate/z")->shortcut(), QKeySequence("D"));
+		QCOMPARE(w.actionByName("visual/rotate/xy")->shortcut(), QKeySequence("F"));
+		QCOMPARE(w.actionByName("visual/clip")->shortcut(), QKeySequence("J"));
+		QCOMPARE(w.actionByName("visual/vector_clip")->shortcut(), QKeySequence("K"));
+		w.actionByName("visual/rotate/z")->setChecked(true);
+		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::RotateZ);
+
+		// the ring, its six markers and the \org triangle are drawn for the active line
+		QVERIFY(!w.screen()->CurrentToolMarks().empty());
+		auto const &marks = w.screen()->CurrentToolMarks().front();
+		QCOMPARE(marks.triangles.size(), size_t(1));
+		int rings = 0;
+		for (auto const &drawn : marks.shapes)
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Ring) ++rings;
+		QCOMPARE(rings, 7);   // the ring itself and the six markers around it
+
+		// turning: the press takes the angle it started at, the move writes \frz
+		const QPointF pivot(400 / units, 300 / units);
+		QVERIFY(w.screen()->on_press(0, pivot + QPointF(40, 0), QPoint(0, 0)));
+		w.screen()->on_drag(pivot + QPointF(0, -40), QPoint(0, 0));
+		w.screen()->on_release();
+		QString turned = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(turned.contains("\\frz90"), qPrintable(turned));
+		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("visual typesetting"));
+
+		// the \org feature moves the point it turns about, for the whole selection
+		QVERIFY(w.screen()->on_press(0, pivot, QPoint(0, 0)));
+		w.screen()->on_drag(pivot + QPointF(20, 10), QPoint(0, 0));
+		w.screen()->on_release();
+		turned = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(turned.contains("\\org(440,320)"), qPrintable(turned));
+
+		// Rotate XY: the mouse step is doubled, down is positive X and right is positive Y
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)}Turn me");
+		w.actionByName("visual/rotate/xy")->setChecked(true);
+		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::RotateXY);
+		QVERIFY(w.screen()->on_press(0, pivot + QPointF(60, 60), QPoint(100, 100)));
+		w.screen()->on_drag(pivot + QPointF(70, 70), QPoint(110, 120));
+		w.screen()->on_release();
+		const QString rotated = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(rotated.contains("\\frx") && rotated.contains("\\fry"), qPrintable(rotated));
+		// the grid is drawn as a set of lines that follow the perspective
+		int lines = 0;
+		for (auto const &drawn : w.screen()->CurrentToolMarks().front().shapes)
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Polyline) ++lines;
+		QCOMPARE(lines, 62);   // 31 lines each way
+	}
+
+	void clipToolShadesWhatIsCutAway() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		auto *shape = subbl::FindShape("rectangle");
+		w.AddBubble(*shape);
+		w.AddTextForBubble(w.document().ActiveRow());
+		const int text = w.document().ActiveRow();
+		const double units = w.ScriptUnits(0);
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)}Clip me");
+		w.document().SetSelection({text}, text);
+		w.actionByName("visual/clip")->setChecked(true);
+
+		// dragging out a rectangle writes it on the selected line
+		QVERIFY(w.screen()->on_press(0, QPointF(50, 60), QPoint(0, 0)));
+		w.screen()->on_drag(QPointF(150, 260), QPoint(0, 0));
+		w.screen()->on_release();
+		QString clipped = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(clipped.contains("\\clip(100,120,300,520)"), qPrintable(clipped));
+
+		// the page outside it is shaded, the rectangle drawn, and every corner is a feature
+		auto const &marks = w.screen()->CurrentToolMarks().front();
+		QCOMPARE(marks.handles.size(), size_t(4));
+		bool shaded = false, outlined = false;
+		for (auto const &drawn : marks.shapes) {
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Shade) shaded = !drawn.inverted;
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Rect) outlined = true;
+		}
+		QVERIFY(shaded && outlined);
+
+		// a corner drags on its own, with the one across from it staying put
+		QVERIFY(w.screen()->on_press(0, QPointF(300 / units, 520 / units), QPoint(0, 0)));
+		w.screen()->on_drag(QPointF(200, 300), QPoint(0, 0));
+		w.screen()->on_release();
+		clipped = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(clipped.contains("\\clip(100,120,400,600)"), qPrintable(clipped));
+
+		// a line that was written with \iclip keeps it, and its shading is the other way round
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)\\iclip(10,10,20,20)}Clip me");
+		QVERIFY(w.screen()->on_press(0, QPointF(50, 60), QPoint(0, 0)));
+		w.screen()->on_drag(QPointF(150, 260), QPoint(0, 0));
+		w.screen()->on_release();
+		clipped = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(clipped.contains("\\iclip(100,120,300,520)"), qPrintable(clipped));
+		QVERIFY2(!clipped.contains("\\clip("), qPrintable(clipped));
+		for (auto const &drawn : w.screen()->CurrentToolMarks().front().shapes)
+			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Shade) QVERIFY(drawn.inverted);
+	}
+
+	void visualToolColoursAndAlpha() {
+		// Aegisub's Colour/Visual Tools group, and the shaded area alpha beside it
+		auto restore = qScopeGuard([] {
+			subbl_qt::colours::Set("Visual Tools/Lines Primary", QColor());
+			QSettings().remove("colour/visual_tools_shaded_area_alpha");
+		});
+		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Lines Primary"), QColor(187, 0, 0));
+		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Lines Secondary"), QColor(106, 32, 19));
+		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Highlight Primary"), QColor(255, 169, 40));
+		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Highlight Secondary"), QColor(255, 253, 185));
+		QCOMPARE(subbl_qt::colours::ShadedAreaAlpha(), 0.5);
+
+		subbl_qt::OptionsDialog d(240);
+		QVERIFY(d.findChild<QPushButton *>("colour:Visual Tools/Lines Primary") != nullptr);
+		QVERIFY(d.findChild<QPushButton *>("colour:Visual Tools/Highlight Secondary") != nullptr);
+		QCOMPARE(d.ShadedAreaAlpha(), 0.5);
+		QCOMPARE(d.shadedAlphaSpin()->minimum(), 0.0);
+		QCOMPARE(d.shadedAlphaSpin()->maximum(), 1.0);
+		QCOMPARE(d.shadedAlphaSpin()->singleStep(), 0.1);
+		d.SetShadedAreaAlpha(0.8);
+		QCOMPARE(d.ShadedAreaAlpha(), 0.8);
+
+		// what the window writes is what the tools then draw with
+		subbl_qt::colours::SetShadedAreaAlpha(0.8);
+		QCOMPARE(subbl_qt::colours::ShadedAreaAlpha(), 0.8);
+		subbl_qt::colours::Set("Visual Tools/Lines Primary", QColor(1, 2, 3));
+		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Lines Primary"), QColor(1, 2, 3));
+		subbl_qt::colours::Set("Visual Tools/Lines Primary", QColor());
+		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Lines Primary"), QColor(187, 0, 0));
 	}
 
 	void warningsMarkTheLinesAndStopASave() {
