@@ -256,8 +256,9 @@ No timecodes exist, so animated tags have no meaning.
   and Cancel stops the save, and after a fit, where there is nothing to carry on with and the button
   says Close. "Remove these tags" is there whenever a listed line has any, and takes them off the
   listed lines before carrying on. There is no "don't show again", as section 11 asks.
-- The dialog lists everything that is wrong, not only the tags (the owner's choice), so a project with
-  a bubble whose text line has not been written yet is reported too.
+- What opens it is a line with animated or karaoke tags; what it then lists is everything that is
+  wrong, the owner's choice. So a project with a bubble whose text line is still to come, or a line
+  that would not fit, is marked in the grid and said in the status bar but does not stop a save.
 - Automatic saves never open it: it is on the Save and Save as commands and on Export, not on the
   autosave or on "save on every change".
 - Not built yet: nothing of section 11 is outstanding.

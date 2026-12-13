@@ -619,6 +619,16 @@ private Q_SLOTS:
 		const auto warnings = w.Warnings();
 		QCOMPARE(warnings.size(), size_t(2));
 
+		// neither line carries a tag, so a save is not interrupted over them: the grid marks say it
+		int asked = 0;
+		w.ask_warnings = [&](subbl_qt::WarningsDialog::Moment,
+		                     std::vector<subbl::LineWarning> const &) -> bool { ++asked; return false; };
+		QVERIFY(w.WarnAbout(subbl_qt::WarningsDialog::Moment::Save));
+		QVERIFY(w.WarnAbout(subbl_qt::WarningsDialog::Moment::Export));
+		QCOMPARE(asked, 0);
+		QVERIFY(w.grid()->model()->data(w.grid()->model()->index(0, 0), Qt::ToolTipRole)
+		            .toString().contains("no text line"));
+
 		subbl_qt::WarningsDialog dialog(warnings, subbl_qt::WarningsDialog::Moment::Save, &w);
 		QCOMPARE(dialog.list()->topLevelItemCount(), 2);
 		QCOMPARE(dialog.list()->topLevelItem(0)->text(0), QString("1"));   // the grid's line number
@@ -680,15 +690,12 @@ private Q_SLOTS:
 		auto *fit = w.findChild<QPushButton *>("fitButton");
 		auto *fit_all = w.findChild<QPushButton *>("fitAllButton");
 		QVERIFY(fit && fit_all);
-		// a fit ends by showing what is wrong with the project; the dialog is the hook's job here
+		// This project carries no animated tags, so a fit never opens the warnings dialog: what it
+		// could not do is the status bar's and the grid mark's to say.
 		int asked = 0;
-		auto last_moment = subbl_qt::WarningsDialog::Moment::Save;
-		std::vector<subbl::LineWarning> last_warnings;
-		w.ask_warnings = [&](subbl_qt::WarningsDialog::Moment moment,
-		                     std::vector<subbl::LineWarning> const &warnings) -> bool {
+		w.ask_warnings = [&](subbl_qt::WarningsDialog::Moment,
+		                     std::vector<subbl::LineWarning> const &) -> bool {
 			++asked;
-			last_moment = moment;
-			last_warnings = warnings;
 			return true;
 		};
 
@@ -751,11 +758,11 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(text)->Text.get()), QString::fromStdString(typed));
 		QVERIFY(w.statusBar()->currentMessage().contains("does not fit"));
 		QVERIFY(w.statusBar()->currentMessage().contains(QString::number(text + 1)));
-		// and the line that would not fit is one of the warnings, with its mark in the grid
-		QVERIFY(asked > 0);
-		QCOMPARE(last_moment, subbl_qt::WarningsDialog::Moment::Review);
-		QVERIFY(std::any_of(last_warnings.begin(), last_warnings.end(),
-		                    [&](subbl::LineWarning const &warning) {
+		// the line that would not fit is one of the warnings, with its mark in the grid, and no
+		// dialog was opened over it
+		QCOMPARE(asked, 0);
+		const auto warnings = w.Warnings();
+		QVERIFY(std::any_of(warnings.begin(), warnings.end(), [&](subbl::LineWarning const &warning) {
 			return warning.row == text &&
 			       std::find(warning.kinds.begin(), warning.kinds.end(),
 			                 subbl::WarningKind::FitFailed) != warning.kinds.end();

@@ -76,7 +76,8 @@ public:
 	/// What is wrong with the project right now, the rows the last fit could not manage included.
 	std::vector<subbl::LineWarning> Warnings() const;
 	/// Show those warnings before a save or an export, or after a fit (requirements section 11).
-	/// True when there is nothing to warn about or the person said to carry on anyway.
+	/// The dialog opens only when a line carries tags that have nothing to animate over; the other
+	/// warnings stay in the grid's marks. True when it did not open or the person said to carry on.
 	bool WarnAbout(WarningsDialog::Moment moment);
 	/// Hook the tests replace; the default opens the Warnings dialog.
 	std::function<bool(WarningsDialog::Moment moment, std::vector<subbl::LineWarning> const &warnings)> ask_warnings;

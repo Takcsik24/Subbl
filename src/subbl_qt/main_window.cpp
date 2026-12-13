@@ -1698,7 +1698,13 @@ void MainWindow::RefreshWarnings() {
 
 bool MainWindow::WarnAbout(WarningsDialog::Moment moment) {
 	const auto warnings = Warnings();
-	if (warnings.empty()) return true;
+	// Only the tags that have nothing to animate over open the dialog. The other warnings — a bubble
+	// whose text line is still to come, a line that would not fit — are the grid's marks and the
+	// status bar's business, so an ordinary half-finished page does not stop every save. What the
+	// dialog lists once it is open is still everything that is wrong (requirements section 11).
+	const bool tags = std::any_of(warnings.begin(), warnings.end(),
+	                              [](subbl::LineWarning const &warning) { return !warning.tags.empty(); });
+	if (!tags) return true;
 	if (ask_warnings) return ask_warnings(moment, warnings);
 
 	WarningsDialog dialog(warnings, moment, this);
