@@ -606,10 +606,22 @@ private Q_SLOTS:
 		QCOMPARE(asked, 2);
 		QCOMPARE(moment, subbl_qt::WarningsDialog::Moment::Export);
 
-		// Taking the tags off clears the warning and the mark with it
+		// Taking the tags off clears that warning. The text still spills out of its bubble, so the
+		// line keeps its mark and says so instead (requirements section 11).
 		QCOMPARE(subbl::RemoveAnimatedTags(w.document(), {1}, "remove animated tags"), 1);
-		QVERIFY(w.Warnings().empty());
-		QCOMPARE(model->data(model->index(1, 0), Qt::DisplayRole).toString(), QString("2"));
+		const auto left = w.Warnings();
+		QCOMPARE(left.size(), size_t(1));
+		QCOMPARE(left.front().row, 1);
+		QVERIFY(left.front().tags.empty());
+		QCOMPARE(left.front().kinds.size(), size_t(1));
+		QCOMPARE(left.front().kinds.front(), subbl::WarningKind::DoesNotFit);
+		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("does not fit"));
+		// and with nothing left that a tag causes, a save is no longer interrupted
+		int asked_again = 0;
+		w.ask_warnings = [&](subbl_qt::WarningsDialog::Moment,
+		                     std::vector<subbl::LineWarning> const &) -> bool { ++asked_again; return false; };
+		QVERIFY(w.WarnAbout(subbl_qt::WarningsDialog::Moment::Save));
+		QCOMPARE(asked_again, 0);
 	}
 
 	void warningsDialogListsEveryLine() {
@@ -765,12 +777,14 @@ private Q_SLOTS:
 		QVERIFY(std::any_of(warnings.begin(), warnings.end(), [&](subbl::LineWarning const &warning) {
 			return warning.row == text &&
 			       std::find(warning.kinds.begin(), warning.kinds.end(),
-			                 subbl::WarningKind::FitFailed) != warning.kinds.end();
+			                 subbl::WarningKind::DoesNotFit) != warning.kinds.end();
 		}));
 		QVERIFY(w.grid()->model()->data(w.grid()->model()->index(text, 0), Qt::ToolTipRole)
 		            .toString().contains("does not fit"));
-		// editing that line again makes the old failure stale
-		w.document().SetLineText(text, "{\\an5}short");
+		// the mark is a measurement, not a memory of the fit: a bubble big enough for the text
+		// clears it without anyone pressing Fit again
+		w.document().SetLineText(bubble, subbl::BubbleLineText(*shape, {100, 100, 600, 400, shape}));
+		w.document().SetLineText(text, "{\\an5\\pos(400,300)}short");
 		QVERIFY(!w.grid()->model()->data(w.grid()->model()->index(text, 0), Qt::ToolTipRole)
 		             .toString().contains("does not fit"));
 	}

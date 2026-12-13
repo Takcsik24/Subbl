@@ -1042,15 +1042,11 @@ void MainWindow::OnDocumentChanged(subbl::DocumentChange const &change) {
 	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure ||
 	    change.kind == Kind::LineText || change.kind == Kind::Styles)
 		ApplyGridColumns();
-	// What is wrong with the lines follows them (requirements section 11). A row the last fit could
-	// not manage is forgotten as soon as the lines move or that line is edited again.
-	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure) fit_failed_.clear();
-	else if (change.kind == Kind::LineText && !change.rows.empty())
-		fit_failed_.erase(std::remove_if(fit_failed_.begin(), fit_failed_.end(), [&](int row) {
-			return std::find(change.rows.begin(), change.rows.end(), row) != change.rows.end();
-		}), fit_failed_.end());
+	// What is wrong with the lines follows them (requirements section 11). The styles are what the
+	// text is measured against, so a change to them starts the measuring over.
+	if (change.kind == Kind::Everything || change.kind == Kind::Styles) fit_check_.reset();
 	if (change.kind == Kind::Everything || change.kind == Kind::LineStructure ||
-	    change.kind == Kind::LineText)
+	    change.kind == Kind::LineText || change.kind == Kind::Styles)
 		RefreshWarnings();
 	// Aegisub option "App/Auto/Save on Every Change" (subs_controller.cpp): it saves the file itself
 	// after every change, once the project has a name.
@@ -1685,7 +1681,8 @@ void MainWindow::RenumberBubbles() {
 }
 
 std::vector<subbl::LineWarning> MainWindow::Warnings() const {
-	return subbl::CheckLines(doc_, fit_failed_);
+	if (!fit_check_) fit_check_ = std::make_unique<subbl::FitCheck>(doc_.ScriptText());
+	return subbl::CheckLines(doc_, fit_check_.get());
 }
 
 void MainWindow::RefreshWarnings() {
@@ -1749,7 +1746,6 @@ void MainWindow::FitText(bool all) {
 	const int fitted = subbl::FitTextLines(doc_, rows, options,
 	                                       all ? "fit all text" : "fit text", &too_small);
 	QApplication::restoreOverrideCursor();
-	fit_failed_ = too_small;
 	if (!too_small.empty()) {
 		const int smallest = int(options.min_font_size);
 		statusBar()->showMessage(too_small.size() == 1

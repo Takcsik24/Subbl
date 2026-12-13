@@ -1,8 +1,10 @@
 #include "warnings.h"
 
 #include "bubble.h"
+#include "bubble_lines.h"
 #include "document.h"
 #include "tag_scan.h"
+#include "text_measure.h"
 
 #include "ass_dialogue.h"
 #include "ass_file.h"
@@ -83,7 +85,7 @@ const char *WarningText(WarningKind kind) {
 	switch (kind) {
 	case WarningKind::AnimatedTags:      return "Animated tags, which a page has no time to animate over";
 	case WarningKind::KaraokeTags:       return "Karaoke tags, which need a time and a sound";
-	case WarningKind::FitFailed:         return "The text does not fit its bubble";
+	case WarningKind::DoesNotFit:        return "The text does not fit its bubble";
 	case WarningKind::BubbleWithoutText: return "The bubble has no text line";
 	case WarningKind::TextWithoutBubble: return "The text line has no bubble";
 	case WarningKind::DuplicateSerial:   return "Two lines carry this number";
@@ -130,7 +132,26 @@ std::string WithoutAnimatedTags(std::string const& text) {
 	return out;
 }
 
-std::vector<LineWarning> CheckLines(Document const& doc, std::vector<int> const& fit_failed) {
+FitCheck::FitCheck(std::string const& script) : measure_(std::make_unique<TextMeasure>(script)) { }
+FitCheck::~FitCheck() = default;
+
+bool FitCheck::Overflows(std::string const& style, std::string const& text, ShapeRect const& area) {
+	if (area.width <= 0 || area.height <= 0) return false;
+	const std::string key = style + '\n' + text + '\n' +
+	                        std::to_string(int(area.width * 16)) + 'x' + std::to_string(int(area.height * 16));
+	const auto known = known_.find(key);
+	if (known != known_.end()) return known->second;
+
+	// typing fills this up a line at a time; it is only a cache, so it can start over
+	if (known_.size() > 4096) known_.clear();
+	const auto size = measure_->Measure(style, text);
+	// nothing drawn is nothing to spill out
+	const bool over = size.ok && (size.clipped || size.width > area.width || size.height > area.height);
+	known_[key] = over;
+	return over;
+}
+
+std::vector<LineWarning> CheckLines(Document const& doc, FitCheck *fit) {
 	// the serial numbers first: which ones exist, how often, and whether both halves are there
 	std::map<int, int> bubbles, texts;             // number -> how many lines carry it
 	for (int row = 0, count = doc.LineCount(); row < count; ++row) {
@@ -154,9 +175,6 @@ std::vector<LineWarning> CheckLines(Document const& doc, std::vector<int> const&
 		                                  [](std::string const& t) { return !IsKaraoke(t.substr(1)); });
 		if (animated) warning.kinds.push_back(WarningKind::AnimatedTags);
 		if (karaoke) warning.kinds.push_back(WarningKind::KaraokeTags);
-		if (std::find(fit_failed.begin(), fit_failed.end(), row) != fit_failed.end())
-			warning.kinds.push_back(WarningKind::FitFailed);
-
 		if (const auto serial = ParseSerial(line->Effect.get())) {
 			const auto &same = serial->kind == SerialKind::Bubble ? bubbles : texts;
 			const auto &other = serial->kind == SerialKind::Bubble ? texts : bubbles;
@@ -167,9 +185,19 @@ std::vector<LineWarning> CheckLines(Document const& doc, std::vector<int> const&
 			const auto found = same.find(serial->number);
 			if (found != same.end() && found->second > 1)
 				warning.kinds.push_back(WarningKind::DuplicateSerial);
+
+			// the text of a bubble is measured against the room the bubble gives it
+			if (fit && serial->kind == SerialKind::Text) {
+				const auto bubbles = RowsOfSerial(doc.Ass(), {SerialKind::Bubble, serial->number});
+				AssDialogue const *bubble = bubbles.empty() ? nullptr : doc.Line(bubbles.front());
+				const auto box = bubble ? ReadBubble(*bubble) : std::nullopt;
+				if (box && fit->Overflows(line->Style, line->Text.get(), box->TextArea()))
+					warning.kinds.push_back(WarningKind::DoesNotFit);
+			}
 		}
 
 		if (warning.kinds.empty()) continue;
+		std::sort(warning.kinds.begin(), warning.kinds.end());   // the order of the enum, as promised
 		if (const auto page = doc.PageOfLine(row)) warning.page = int(*page) + 1;
 		warnings.push_back(std::move(warning));
 	}

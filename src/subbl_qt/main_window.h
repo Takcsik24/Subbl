@@ -8,6 +8,7 @@
 #include "subbl/export.h"
 #include "subbl/page_renderer.h"
 #include "warnings_dialog.h"
+#include "subbl/warnings.h"
 
 #include <QMainWindow>
 #include <QPointer>
@@ -18,6 +19,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 class QAction;
@@ -73,7 +75,7 @@ public:
 	void AddTextForBubble(int row = -1);
 	/// Renumber every bubble and its text line (one undo step).
 	void RenumberBubbles();
-	/// What is wrong with the project right now, the rows the last fit could not manage included.
+	/// What is wrong with the project right now, the text that does not fit its bubble included.
 	std::vector<subbl::LineWarning> Warnings() const;
 	/// Show those warnings before a save or an export, or after a fit (requirements section 11).
 	/// The dialog opens only when a line carries tags that have nothing to animate over; the other
@@ -346,7 +348,8 @@ private:
 	QCheckBox *linked_move_box_ = nullptr;
 	bool show_bubble_numbers_ = true;
 	bool linked_move_ = true;
-	std::vector<int> fit_failed_;   ///< rows the last fit could not get into their bubbles
+	/// Measures the text against the bubbles for the warnings; built again when the styles change.
+	mutable std::unique_ptr<subbl::FitCheck> fit_check_;
 	std::optional<std::pair<size_t, QPointF>> menu_point_;   ///< where the screen was right-clicked
 	// Aegisub's InitialLineState: the text the active line had when it was picked
 	std::string initial_text_;

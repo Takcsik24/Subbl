@@ -244,8 +244,14 @@ No timecodes exist, so animated tags have no meaning.
 
 - `subbl::CheckLines` (`src/subbl/warnings.{h,cpp}`) goes through the lines and reports what is wrong
   with each: animated tags (`\fad`, `\fade`, `\move`, `\t`), karaoke tags (`\k`, `\K`, `\kf`, `\ko`,
-  `\kt`), a line the last fit could not manage, a bubble with no text line, a text line with no bubble,
+  `\kt`), text that does not fit its bubble, a bubble with no text line, a text line with no bubble,
   and two lines carrying the same number. A commented line is not drawn, so it is not warned about.
+- Whether the text fits is measured, not remembered: `subbl::FitCheck` puts each text line through the
+  same libass measurement the fitting uses and compares it with its own bubble's text area, so a line
+  that spills out says so whether or not anyone has pressed Fit, and stops saying it as soon as the
+  text or the bubble is changed to fit. It remembers what it has measured, keyed by the text and the
+  area, so a project is measured once and then only where it changes; a change to the styles, which
+  is what the sizes are measured against, starts it over.
 - `subbl::RemoveAnimatedTags` takes those tags off as one undo step: `\move` becomes a `\pos` where the
   movement began, `\fad`, `\fade` and whole `\t(...)` go, the karaoke tags go, and a block left with
   nothing in it goes with them. Every other tag is kept exactly as the person wrote it.

@@ -774,11 +774,26 @@ static void TestWarnings() {
 	// the commented line is not drawn, so it is not warned about
 	CHECK(std::none_of(found.begin(), found.end(), [](LineWarning const& w) { return w.row == 5; }));
 
-	// a row the last fit could not manage is warned about as well
-	auto with_fit = CheckLines(doc, {0});
-	CHECK_EQ(with_fit.size(), size_t(5));
-	CHECK_EQ(with_fit[0].row, 0);
-	CHECK(with_fit[0].kinds.front() == WarningKind::FitFailed);
+	// with a fit check the text lines are measured against their own bubbles as well
+	{
+		Document bubbled;
+		CHECK(bubbled.OpenScript(std::string(kHeader), err));
+		Shape const *shape = FindShape("rectangle");
+		const int bubble = AddBubble(bubbled, *shape, 0, {100, 100, 200, 120, shape});
+		const int text = AddTextForBubble(bubbled, bubble);
+		bubbled.SetLineText(text, "{\\an5\\pos(200,160)}Hi");
+
+		FitCheck check{bubbled.ScriptText()};
+		CHECK(CheckLines(bubbled, &check).empty());          // it fits, and both halves are there
+		// the same words at four times the size no longer do
+		bubbled.SetLineText(text, "{\\an5\\pos(200,160)\\fs160}Hi there, everyone");
+		auto over = CheckLines(bubbled, &check);
+		CHECK_EQ(over.size(), size_t(1));
+		CHECK_EQ(over.front().row, text);
+		CHECK(over.front().kinds.front() == WarningKind::DoesNotFit);
+		// and without a fit check nothing is measured at all
+		CHECK(CheckLines(bubbled).empty());
+	}
 
 	// Removing the tags is one undo step and leaves everything else alone
 	CHECK_EQ(RemoveAnimatedTags(doc, {0, 1, 2, 3, 4, 5}, "remove animated tags"), 2);
@@ -790,7 +805,7 @@ static void TestWarnings() {
 	CHECK_EQ(doc.Line(1)->Text.get(), "{\\an5\\move(1,2,3,4)}moving");
 
 	// every kind has something to say for itself
-	for (auto kind : {WarningKind::AnimatedTags, WarningKind::KaraokeTags, WarningKind::FitFailed,
+	for (auto kind : {WarningKind::AnimatedTags, WarningKind::KaraokeTags, WarningKind::DoesNotFit,
 	                  WarningKind::BubbleWithoutText, WarningKind::TextWithoutBubble,
 	                  WarningKind::DuplicateSerial})
 		CHECK(std::string(WarningText(kind)).size() > 10);
