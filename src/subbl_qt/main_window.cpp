@@ -135,7 +135,9 @@ private:
 
 // The zoom drop-down. Qt's own wheel handling steps from the selected item, but when the zoom is not on the
 // 12.5% grid (for example a fitted 35.5%) no item is selected and the wheel would jump to the first one.
-// Here the wheel steps from the real zoom to the next grid value, in the direction Qt uses (wheel up = previous item).
+// Here the wheel steps from the real zoom to the next grid value, in the direction Aegisub turns the wheel
+// into a zoom (video_display.cpp OnMouseWheel SCALE_VIDEO: the zoom follows the wheel, so up is larger),
+// which is also the direction the wheel has over the screen itself.
 class ZoomCombo : public QComboBox {
 public:
 	std::function<void(int)> on_step;   ///< -1 = previous (smaller) value, +1 = next (larger)
@@ -144,7 +146,7 @@ protected:
 		progress_ += event->angleDelta().y();
 		const int notches = progress_ / 120;
 		progress_ %= 120;
-		if (notches != 0 && on_step) on_step(notches > 0 ? -1 : 1);
+		if (notches != 0 && on_step) on_step(notches > 0 ? 1 : -1);
 		event->accept();
 	}
 private:

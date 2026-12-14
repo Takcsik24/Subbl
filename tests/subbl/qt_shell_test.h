@@ -2985,9 +2985,15 @@ private Q_SLOTS:
 			QApplication::sendEvent(w.zoomBox(), &e);
 			QApplication::processEvents();
 		};
-		wheel(-120);   // down: the next larger value
+		// The zoom follows the wheel, as Aegisub's does over the picture (SCALE_VIDEO), and as Subbl's
+		// does over the screen: up is larger, down is smaller.
+		wheel(120);    // up: the next larger value
 		QCOMPARE(w.zoomBox()->currentText(), QString("37.5%"));
-		wheel(120);    // up: the next smaller value
+		wheel(-120);   // down: the next smaller value
+		QCOMPARE(w.zoomBox()->currentText(), QString("25%"));
+		wheel(-120);
+		QCOMPARE(w.zoomBox()->currentText(), QString("12.5%"));
+		wheel(120);
 		QCOMPARE(w.zoomBox()->currentText(), QString("25%"));
 	}
 

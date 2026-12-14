@@ -260,7 +260,10 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   screen comes the page bar and then the row of controls, as Aegisub has its video bar and controls:
   Add bubble with the shape picker, Numbers, Linked move and Renumber, with the zoom at the right end
   of the row where Aegisub's `video_box` keeps it. That row wraps onto a
-  second line when the screen is too narrow for it.
+  second line when the screen is too narrow for it. The wheel over the zoom drop-down steps it by one
+  12.5% value from whatever the zoom really is, even when that is not one of the listed values, and it
+  steps the way Aegisub turns a wheel into a zoom (`video_display.cpp` OnMouseWheel, SCALE_VIDEO: the
+  zoom follows the wheel, so up is larger), which is the direction the wheel has over the screen too.
 - The number boxes are drawn by the screen widget over the pages, the same size at any zoom. They are
   never drawn into `RenderPage`, so snapshots, copies and exports do not carry them.
 - Still to come with the visual tools: dragging a bubble, and with it the linked move the setting
