@@ -1324,6 +1324,7 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		return QSize(std::max(0, block->width() - view->width()), std::max(0, top_split_->height() - view->height()));
 	};
 	QSize room = chrome();
+	last_pane_wanted_ = QSize(int(std::lround(w)), int(std::lround(h)));
 	const int edit_min = squeeze ? 0 : 260;
 	const int grid_min = squeeze ? 0 : 120;
 	// Too big for the window: smaller, but with the same aspect ratio.
@@ -1331,6 +1332,7 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	                             std::max(50.0, double(all - grid_min - room.height())) / h});
 	w *= fit;
 	h *= fit;
+	last_pane_wanted_ = QSize(int(std::lround(w)), int(std::lround(h)));
 	// The splitter handles take room and the scroll bars can appear or disappear when the size changes, so the
 	// picture area is measured after each try and the sizes corrected until it is the wanted size.
 	int left = std::min(total, int(std::lround(w)) + room.width());

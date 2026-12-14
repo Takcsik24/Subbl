@@ -57,6 +57,11 @@ public:
 	// Panels, exposed so tests can check the layout.
 	QListWidget *pagesPanel() const { return pages_; }
 	QToolBar *visualToolsBar() const { return visual_tools_; }
+	/// The picture size the last pane sizing aimed for, and the splitter sizes it settled on: a
+	/// layout that comes out the wrong shape says so with these.
+	QSize LastPaneWanted() const { return last_pane_wanted_; }
+	QSplitter *topSplitter() const { return top_split_; }
+	QSplitter *rightSplitter() const { return right_split_; }
 	/// The vector clip's own bar, shown while that tool is on.
 	QToolBar *vectorClipBar() const { return clip_bar_; }
 	/// Hand the picked sub-tool to the vector clip.
@@ -321,6 +326,7 @@ private:
 	QToolBar *toolbar_ = nullptr;
 	QToolBar *visual_tools_ = nullptr;
 	QToolBar *clip_bar_ = nullptr;
+	QSize last_pane_wanted_;
 	QActionGroup *clip_group_ = nullptr;
 	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;

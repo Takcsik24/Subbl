@@ -1281,17 +1281,30 @@ private Q_SLOTS:
 			QWidget *view = w.screen()->viewport();
 			return double(view->width()) / view->height();
 		};
-		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06,
-		         qPrintable(QString("viewport %1x%2, widget %3x%4, window %5x%6")
-		                        .arg(w.screen()->viewport()->width()).arg(w.screen()->viewport()->height())
-		                        .arg(w.screen()->width()).arg(w.screen()->height())
-		                        .arg(w.width()).arg(w.height())));
+		auto layout_numbers = [&] {
+			QWidget *block = w.topSplitter()->widget(0);
+			auto sizes = [](QSplitter *split) {
+				QStringList out;
+				for (int size : split->sizes()) out << QString::number(size);
+				return out.join("/");
+			};
+			return QString("viewport %1x%2, widget %3x%4, window %5x%6, wanted %7x%8, "
+			               "top %9, right %10, block min %11x%12, edit min %13, grid min %14, bars %15x%16")
+			    .arg(w.screen()->viewport()->width()).arg(w.screen()->viewport()->height())
+			    .arg(w.screen()->width()).arg(w.screen()->height())
+			    .arg(w.width()).arg(w.height())
+			    .arg(w.LastPaneWanted().width()).arg(w.LastPaneWanted().height())
+			    .arg(sizes(w.topSplitter())).arg(sizes(w.rightSplitter()))
+			    .arg(block->minimumSizeHint().width()).arg(block->minimumSizeHint().height())
+			    .arg(w.topSplitter()->widget(1)->minimumSizeHint().width())
+			    .arg(w.rightSplitter()->widget(1)->minimumSizeHint().height())
+			    .arg(w.visualToolsBar()->width()).arg(w.visualToolsBar()->height());
+		};
+		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06, qPrintable(layout_numbers()));
 		w.zoomBox()->setEditText("1000%");
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
 		QApplication::processEvents();
-		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06,
-		         qPrintable(QString("viewport %1x%2").arg(w.screen()->viewport()->width())
-		                        .arg(w.screen()->viewport()->height())));
+		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06, qPrintable(layout_numbers()));
 	}
 
 	void screenSizeOptionsAndResetScreenPan() {
