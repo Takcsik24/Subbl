@@ -208,7 +208,11 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   crop and leaves the edit panel the room it asks for.
 - What the edit panel and the grid may not go below is what they say they need, as Aegisub takes the
   edit box's own fitted size for its minimum (`subs_edit_box.cpp`: `SetMinSize(GetSize())`) and gives
-  the grid none at all.
+  the grid none at all. That minimum is kept whenever the pane sizes itself — pages opened, a zoom
+  step, the window resized — and the picture is cropped by the pane rather than taking the room;
+  dragging the splitter is the person's own doing and may push the panel right out of the window, as
+  Aegisub's splitter lets them. What the pane was asked for is remembered either way, so a wider
+  window gives the picture its size back.
 - A drag re-renders the page it is on, so the screen renders each page's subtitles at the size it is
   shown at rather than at the page's own size, keeps each page's scaled bitmap, throws away only the
   overlay of the page that changed, and thins the moves to twenty-five a second, with the last one

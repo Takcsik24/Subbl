@@ -1539,7 +1539,9 @@ private Q_SLOTS:
 	void screenSizeOptionsAndResetScreenPan() {
 		QTemporaryDir dir;
 		MainWindow w;
-		w.resize(1900, 1000);
+		// A window both this machine and the CI runners can really have: asking for a bigger one
+		// gets whatever the desktop allows, which made this test mean different things on each.
+		w.resize(1028, 749);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QSettings().setValue("screen/width", 320);
@@ -1563,7 +1565,10 @@ private Q_SLOTS:
 		vertical->setSizes({all / 2, all - all / 2});
 		vertical->splitterMoved(all / 2, 1);
 		QApplication::processEvents();
-		QVERIFY2(w.screen()->height() > 200 + 50, panes(w).constData());
+		// It grew well past the 200 it was given and kept its shape. How far it grew is the window's
+		// business: this one is the size the smallest runner can give (its desktop is 1024x768), and
+		// the chrome around the picture is a few pixels taller on Windows than here.
+		QVERIFY2(w.screen()->height() > 200 + 20, panes(w).constData());
 		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 320.0 / 200.0) < 0.05);
 		// Reset Screen Pan puts the size from the options back (both splitters)
 		w.actionByName("screen/reset_pan")->trigger();
@@ -1969,7 +1974,7 @@ private Q_SLOTS:
 		// A narrow, very long strip must not be zoomed up to fill the whole pane (it was 211% before).
 		QTemporaryDir dir;
 		MainWindow w;
-		w.resize(2000, 1000);
+		w.resize(1028, 749);   // as above: the size the smallest runner can really give
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 12000)));

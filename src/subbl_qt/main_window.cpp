@@ -1414,11 +1414,13 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	// with the scroll bars to reach the rest, and the way to make it smaller is to zoom out.
 	// The splitter handles take room and the scroll bars can appear or disappear when the size changes, so the
 	// picture area is measured after each try and the sizes corrected until it is the wanted size.
-	// How much the screen may take. With an image it is everything, as above; with none there is
-	// nothing to crop, and an empty screen that pushed the edit panel out of the window would help
-	// nobody, so the panel keeps the room it asks for.
+	// How much the screen may take. Dragging the splitter is the person's own doing and may push the
+	// edit panel right out of the window, as Aegisub's splitter lets them. Sizing the pane by itself
+	// (pages opened, a zoom step, the window resized) leaves the panel and the grid the room they ask
+	// for, as Aegisub's sizer does, and the picture is cropped by the pane instead of taking it; what
+	// was asked for is kept in pane_target_, so a wider window gives the picture its size back.
 	int most_left = total, most_top = all;
-	if (screen_->PageCount() == 0) {
+	if (!squeeze || screen_->PageCount() == 0) {
 		most_left = std::max(50, total - std::max(120, top_split_->widget(1)->minimumSizeHint().width()));
 		most_top = std::max(50, all - std::max(40, right_split_->widget(1)->minimumSizeHint().height()));
 	}
