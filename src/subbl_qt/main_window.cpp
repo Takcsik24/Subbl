@@ -1605,13 +1605,26 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 		const int needed = zoom_box_->sizeHint().width() + bubble_button_->sizeHint().width() +
 		                   bubble_extras_->sizeHint().width() + 20;
 		const bool split = bubble_extra_row_->indexOf(bubble_extras_) >= 0;
+		bool moved = false;
 		if (split && row->width() > needed) {
 			bubble_extra_row_->removeWidget(bubble_extras_);
 			bubble_main_row_->insertWidget(1, bubble_extras_);   // beside Add bubble, before the stretch
+			moved = true;
 		}
 		else if (!split && row->width() < needed) {
 			bubble_main_row_->removeWidget(bubble_extras_);
 			bubble_extra_row_->addWidget(bubble_extras_);
+			moved = true;
+		}
+		// The row is under the screen, so taking a line or giving one back changes how much height
+		// is left for the picture. The sizing ran before this and measured the row as it was, so it
+		// runs again once the layout has settled, or the picture keeps a shape nobody asked for.
+		if (moved && !detached_ && screen_->PageCount() > 0 && !resizing_pane_) {
+			resizing_pane_ = true;
+			QTimer::singleShot(0, this, [this] {
+				resizing_pane_ = false;
+				if (!detached_ && screen_->PageCount() > 0) ApplyPaneSize(pane_zoom_, true);
+			});
 		}
 	}
 	return QMainWindow::eventFilter(watched, event);

@@ -329,6 +329,7 @@ private:
 	QToolBar *visual_tools_ = nullptr;
 	QToolBar *clip_bar_ = nullptr;
 	QSize last_pane_wanted_;
+	bool resizing_pane_ = false;   ///< a pane sizing is already on its way after a row reflowed
 	QStringList pane_trace_;
 	QActionGroup *clip_group_ = nullptr;
 	ScreenWidget *screen_ = nullptr;
