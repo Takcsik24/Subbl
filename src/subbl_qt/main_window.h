@@ -249,6 +249,8 @@ private:
 	void SyncSelectionToDocument();
 	void SyncSelectionFromDocument();
 	void RefreshPages();
+	/// Keep the pages panel exactly as wide as its thumbnails need.
+	void FitPagesPanel();
 	/// Window zoom (Aegisub SetWindowZoom): the pane takes the size of the picture. Content zoom is kept.
 	void ApplyScale(double scale, bool resize_pane, std::optional<QPoint> anchor = std::nullopt, bool squeeze = true);
 	// squeeze: like Aegisub the pane may push the edit box and the grid out completely; the default zoom on open keeps them.
@@ -379,7 +381,7 @@ private:
 	double content_zoom_ = 1.0;    ///< Ctrl+wheel zoom inside the pane (12.5%..1000%), reset by Reset Screen Pan
 	QTableView *grid_ = nullptr;
 	DocumentModel *model_ = nullptr;
-	QSplitter *main_split_ = nullptr;
+
 	QSplitter *right_split_ = nullptr;
 	QHash<QString, QAction *> actions_;
 };

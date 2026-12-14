@@ -58,7 +58,9 @@ several are on screen at once and the page merely touching the top edge is not t
 
 ## 6. Main window
 
-Layout: Pages panel on the left (full height, thumbnails, scrollbar); menu bar (File, Edit, Subtitle, Screen, Automation, View, Help); toolbar (same background as menu bar); vertical visual tools bar left of the screen; screen with libass text over the current page or strip; seek bar under the screen (draggable slider with page markers, position as a share of total pages, 100% = last page); edit box; subtitle grid at the bottom.
+Layout: Pages panel on the left (full height, thumbnails, scrollbar; fixed to the width of a
+thumbnail — no handle to drag beside it, since room past the thumbnails is room taken from the
+picture); menu bar (File, Edit, Subtitle, Screen, Automation, View, Help); toolbar (same background as menu bar); vertical visual tools bar left of the screen; screen with libass text over the current page or strip; seek bar under the screen (draggable slider with page markers, position as a share of total pages, 100% = last page); edit box; subtitle grid at the bottom.
 
 Removed: audio waveform panel, horizontal zoom, vertical zoom, audio volume, play / play current line / stop buttons, current time and frame display, the box with time relative to the subtitle start and end.
 

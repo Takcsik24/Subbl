@@ -378,7 +378,6 @@ void MainWindow::BuildToolBar() {
 void MainWindow::BuildCentral() {
 	pages_ = new QListWidget;
 	pages_->setObjectName("pagesPanel");
-	pages_->setMinimumWidth(150);
 	pages_->setViewMode(QListView::IconMode);
 	pages_->setFlow(QListView::TopToBottom);
 	pages_->setWrapping(false);
@@ -696,12 +695,16 @@ void MainWindow::BuildCentral() {
 		QTimer::singleShot(0, this, [this] { KeepAspectRatio(false); });
 	});
 
-	main_split_ = new QSplitter(Qt::Horizontal);
-	main_split_->addWidget(pages_);
-	main_split_->addWidget(right_split_);
-	main_split_->setStretchFactor(0, 0);
-	main_split_->setStretchFactor(1, 1);
-	setCentralWidget(main_split_);
+	// The pages are a column of thumbnails of one width: there is nothing to drag a handle for, and
+	// room past the thumbnails is room taken from the picture.
+	auto *central = new QWidget;
+	auto *across = new QHBoxLayout(central);
+	across->setContentsMargins(0, 0, 0, 0);
+	across->setSpacing(0);
+	across->addWidget(pages_);
+	across->addWidget(right_split_, 1);
+	setCentralWidget(central);
+	FitPagesPanel();
 }
 
 // ---- Wiring ----
@@ -1178,6 +1181,16 @@ static QPixmap MakeThumbnail(QImage const &img) {
 	return QPixmap::fromImage(top.scaledToWidth(w, Qt::SmoothTransformation));
 }
 
+void MainWindow::FitPagesPanel() {
+	// As wide as a thumbnail and its number, and no wider: the scroll bar, the frame and the spacing
+	// on either side are what is left to add.
+	int widest = 136;   // what RefreshPages gives an item
+	for (int row = 0; row < pages_->count(); ++row)
+		widest = std::max(widest, pages_->item(row)->sizeHint().width());
+	const int bar = pages_->verticalScrollBar()->sizeHint().width();
+	pages_->setFixedWidth(widest + 2 * pages_->spacing() + 2 * pages_->frameWidth() + bar);
+}
+
 void MainWindow::RefreshPages() {
 	auto const &pages = doc_.Proj().pages;
 	// Cache key: name plus a hash of the data, so two projects with equal entry names never mix up.
@@ -1231,6 +1244,7 @@ void MainWindow::RefreshPages() {
 		item->setTextAlignment(Qt::AlignHCenter);
 		pages_->addItem(item);
 	}
+	FitPagesPanel();
 	seek_->setEnabled(images.size() > 1);
 	seek_->setRange(0, images.empty() ? 0 : int(images.size()) - 1);
 	ApplySliderTicks();

@@ -1261,6 +1261,35 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(1)->Text.get()), QString("World\\N"));
 	}
 
+	// The pages are a column of thumbnails of one width: there is no handle to drag beside them, and
+	// room past the thumbnails is room taken from the picture (owner's note on the Windows build).
+	void pagesPanelIsOnlyAsWideAsItsThumbnails() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1280, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 400, 600)));
+		QApplication::processEvents();
+
+		// no splitter beside the panel: the pages sit in a plain row with the rest of the window
+		QVERIFY(!qobject_cast<QSplitter *>(w.pagesPanel()->parentWidget()));
+
+		QVERIFY(w.pagesPanel()->count() > 0);
+		const int item = w.pagesPanel()->item(0)->sizeHint().width();
+		const int slack = w.pagesPanel()->width() - item;
+		// only the panel's own chrome: the spacing either side, the frame, and room for the scrollbar
+		const int chrome = 2 * w.pagesPanel()->spacing() + 2 * w.pagesPanel()->frameWidth() +
+		                   w.pagesPanel()->verticalScrollBar()->sizeHint().width();
+		QVERIFY2(slack == chrome, qPrintable(QString("panel %1, item %2, chrome %3")
+		                                         .arg(w.pagesPanel()->width()).arg(item).arg(chrome)));
+		// and the width does not drift when the window does
+		w.resize(1500, 900);
+		QApplication::processEvents();
+		QCOMPARE(w.pagesPanel()->width(), item + chrome);
+	}
+
 	void screenKeepsItsSizeWhenTheWindowResizes() {
 		QTemporaryDir dir;
 		MainWindow w;
