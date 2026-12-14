@@ -652,12 +652,15 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(std::string(turned->shape->id)), QString("rectangle90"));
 		QVERIFY(qAbs(turned->width - flat->height) < 0.01);
 		QVERIFY(qAbs(turned->height - flat->width) < 0.01);
-		QVERIFY(qAbs(joined->width - flat->width * 1.7) < 0.01);
-		QVERIFY(qAbs(joined->height - flat->height * 1.1) < 0.01);
-		// the text crosses both boxes, so its area is the band they share
+		// the pair is two turned rectangles stacked, stepped sideways: 1.4 of them across, 1.7 down
+		QVERIFY(qAbs(joined->width - flat->height * 1.4) < 0.01);
+		QVERIFY(qAbs(joined->height - flat->width * 1.7) < 0.01);
+		QVERIFY(qAbs(joined->width * 0.715 - turned->width) < 0.5);    // each box is a turned rectangle
+		QVERIFY(qAbs(joined->height * 0.588 - turned->height) < 0.5);
+		// the text crosses both boxes, so its area is the column they share
 		const subbl::ShapeRect area = joined->TextArea();
-		QVERIFY(area.width > joined->width * 0.8);
-		QVERIFY(area.height > joined->height * 0.6);
+		QVERIFY(area.height > joined->height * 0.9);
+		QVERIFY(area.width > joined->width * 0.3 && area.width < joined->width * 0.45);
 	}
 
 	void vectorClipEditsTheShape() {

@@ -1625,20 +1625,23 @@ static void TestBubbleShapes() {
 	CHECK_EQ(plain->height_scale, 1.0);
 	CHECK(std::abs(turned->width_scale - 2.0 / 3) < 1e-9);
 	CHECK(std::abs(turned->height_scale - 3.0 / 2) < 1e-9);
-	CHECK_EQ(joined->width_scale, 1.7);
-	CHECK_EQ(joined->height_scale, 1.1);
+	// the pair is stacked, so its room is the rectangle's turned round as well: 1.4 boxes across and
+	// 1.7 down, each box being a rectangle on its side
+	CHECK(std::abs(joined->width_scale - 1.4 * 2 / 3.0) < 1e-9);
+	CHECK(std::abs(joined->height_scale - 1.7 * 3 / 2.0) < 1e-9);
 	const BubbleBox flat = DefaultBubbleBox(800, 1200, plain);
 	const BubbleBox tall = DefaultBubbleBox(800, 1200, turned);
 	const BubbleBox pair = DefaultBubbleBox(800, 1200, joined);
 	// turned a quarter turn: as tall as the plain one is wide, and as wide as it is tall
 	CHECK(std::abs(tall.height - flat.width) < 1e-9);
 	CHECK(std::abs(tall.width - flat.height) < 1e-9);
-	CHECK(std::abs(pair.width - flat.width * 1.7) < 1e-9);
-	CHECK(std::abs(pair.height - flat.height * 1.1) < 1e-9);
-	// each of the two boxes is a whole rectangle, so they overlap by three tenths across and nine
-	// tenths down: that is what makes the pair 1.7 by 1.1
-	CHECK(std::abs(pair.width * 58.8 / 100 - flat.width) < 0.5);
-	CHECK(std::abs(pair.height * 90.9 / 100 - flat.height) < 0.5);
+	// 1.4 turned boxes across and 1.7 down, measured against the plain rectangle
+	CHECK(std::abs(pair.width - flat.height * 1.4) < 1e-9);
+	CHECK(std::abs(pair.height - flat.width * 1.7) < 1e-9);
+	// each of the two is a rectangle on its side, stepped sideways by four tenths of one and
+	// overlapping three tenths down
+	CHECK(std::abs(pair.width * 71.5 / 100 - tall.width) < 0.5);
+	CHECK(std::abs(pair.height * 58.8 / 100 - tall.height) < 0.5);
 
 	// a bubble line carries the shape at the size asked for, from its top-left corner
 	Shape const *oval = FindShape("oval");

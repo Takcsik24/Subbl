@@ -21,13 +21,14 @@ std::vector<Shape> const &Table() {
 	     2.0 / 3, 3.0 / 2},
 
 	    {"connected", "Connected rectangles",
-	     // two boxes the size of a plain rectangle, stepped so they meet along a corner: they overlap
-	     // by three tenths of a box across and by nine tenths down, which is what makes the pair 1.7
-	     // boxes wide and 1.1 tall. In this box that is 58.8 x 90.9 each, stepped by 41.2 and 9.1.
-	     "m 0 0 l 58.8 0 l 58.8 9.1 l 100 9.1 l 100 100 l 41.2 100 l 41.2 90.9 l 0 90.9",
-	     // both boxes together cover the full width between the steps, so the text crosses the pair
-	     {4, 13, 92, 74},
-	     1.7, 1.1},
+	     // Two boxes one above the other, the upper one stepped to the right, as in the panel the
+	     // owner sent: the rectangle turned a quarter turn, as "rectangle90" is, twice over. They
+	     // step sideways by four tenths of a box and overlap by three tenths down, so the pair is
+	     // 1.4 boxes across and 1.7 down, which in this box is 71.5 x 58.8 each.
+	     "m 28.5 0 l 100 0 l 100 58.8 l 71.5 58.8 l 71.5 100 l 0 100 l 0 41.2 l 28.5 41.2",
+	     // the column both boxes cover, so the text crosses the pair rather than sitting in one
+	     {32.5, 4, 35, 92},
+	     1.4 * 2 / 3.0, 1.7 * 3 / 2.0},
 
 	    {"rounded", "Rounded rectangle",
 	     "m 15 0 l 85 0 b 93.3 0 100 6.7 100 15 l 100 85 b 100 93.3 93.3 100 85 100 "

@@ -251,9 +251,10 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   A shape also says how much room a new one of it gets beside a new rectangle, which is 1 x 1: the
   rectangle turned a quarter turn (its own corners rotated about the middle of the box, so a saved
   bubble still reads back as the one it is) comes out as tall as the plain one is wide, and the pair of
-  boxes joined at a corner is 1.7 wide and 1.1 tall, which is two whole rectangles overlapping by three
-  tenths across and nine tenths down. The text of that pair crosses both boxes, since between the two
-  steps they cover the full width.
+  boxes joined at a corner stands the same way up as the panel the owner sent: two turned rectangles
+  one above the other, the upper one stepped four tenths of a box to the right, overlapping three
+  tenths down, which makes the pair 1.4 turned boxes across and 1.7 down. Its text crosses the pair, so
+  its text area is the column both boxes cover.
 - Positions are in the script's own coordinates, not page pixels: the renderer keeps the script's
   PlayResX (384 when it has none) and fits it to the page, so a page pixel is `PlayResX / page width`
   script units. `ScriptPage` and `ScriptUnitsPerPixel` in `bubble_lines.h` do the conversion, which is
