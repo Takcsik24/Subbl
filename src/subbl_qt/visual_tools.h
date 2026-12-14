@@ -90,7 +90,10 @@ public:
 		Ink fill = Ink::HighlightPrimary;
 		double fill_alpha = 0;        ///< 0 draws no fill
 		double pen_width = 1;         ///< 0 draws no outline
-		double pen_alpha = 1;
+		double pen_alpha = 1;         ///< at points[0] when `pen_alpha_end` fades the line
+		/// Line only: the alpha at the far end, so the line fades along its length as Aegisub's
+		/// colour arrays do (visual_tool_rotatexy.cpp). Below 0 the line is one alpha throughout.
+		double pen_alpha_end = -1;
 		bool dashed = false;
 		bool inverted = false;        ///< Shade: shade what is inside the polygons instead of outside
 	};

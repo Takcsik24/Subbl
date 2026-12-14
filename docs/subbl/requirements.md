@@ -152,9 +152,12 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
 - Rotate XY (F) draws the grid and the three axes of `visual_tool_rotatexy.cpp`, projected the way
   Aegisub projects them (`gl_wrap.cpp` SetRotation: the point is sheared, scaled, turned about Z, X
   and Y, and thrown through a perspective 2500 units away). A drag writes `\frx` and `\fry` at twice
-  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. Aegisub fades each grid
-  line along its own length and draws arrow heads on the axes; Subbl fades a line as a whole and
-  leaves the heads off.
+  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. Each grid line is drawn
+  as two halves that fade from full strength at the centre axes to nothing at their far ends, over a
+  dimming of 0.9/15 a line outwards, as Aegisub's colour array gives it. The arrow tops are what
+  Aegisub puts on the screen rather than what its array reads as: the vertices describe a strip round
+  the back of each head but are drawn with `GL_LINES`, so three separate segments per axis are drawn
+  and the fourth corner is never joined.
 - Clip (J) is `visual_tool_clip.cpp`: a drag draws the rectangle, every corner is a feature that
   drags on its own with the opposite corner staying put, the rectangle is kept inside the page, and
   the rest of the page is shaded at the Shaded Area alpha. A line that already carries an `\iclip`

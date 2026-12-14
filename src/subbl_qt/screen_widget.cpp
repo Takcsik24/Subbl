@@ -299,9 +299,24 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 			p.setBrush(shape.fill_alpha == 0 ? QBrush(Qt::NoBrush) : QBrush(fill_colour));
 
 			switch (shape.kind) {
-			case VisualTools::Shape::Kind::Line:
-				if (shape.points.size() >= 2) p.drawLine(to_view(shape.points[0]), to_view(shape.points[1]));
+			case VisualTools::Shape::Kind::Line: {
+				if (shape.points.size() < 2) break;
+				const QPointF from = to_view(shape.points[0]), to = to_view(shape.points[1]);
+				// A line that fades along its length: GL interpolates the vertex colours, a gradient
+				// from end to end does the same here.
+				if (shape.pen_alpha_end >= 0 && shape.pen_width > 0 && from != to) {
+					QColor far_colour = pen_colour;
+					far_colour.setAlphaF(shape.pen_alpha_end);
+					QLinearGradient fade(from, to);
+					fade.setColorAt(0, pen_colour);
+					fade.setColorAt(1, far_colour);
+					QPen fading(QBrush(fade), shape.pen_width);
+					if (shape.dashed) fading.setStyle(Qt::DashLine);
+					p.setPen(fading);
+				}
+				p.drawLine(from, to);
 				break;
+			}
 			case VisualTools::Shape::Kind::Polyline:
 			case VisualTools::Shape::Kind::Polygon: {
 				QPolygonF path;

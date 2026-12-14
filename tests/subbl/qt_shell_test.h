@@ -717,11 +717,22 @@ private Q_SLOTS:
 		w.screen()->on_release();
 		const QString rotated = QString::fromStdString(w.document().Line(text)->Text.get());
 		QVERIFY2(rotated.contains("\\frx") && rotated.contains("\\fry"), qPrintable(rotated));
-		// the grid is drawn as a set of lines that follow the perspective
-		int lines = 0;
-		for (auto const &drawn : w.screen()->CurrentToolMarks().front().shapes)
-			if (drawn.kind == subbl_qt::VisualTools::Shape::Kind::Polyline) ++lines;
-		QCOMPARE(lines, 62);   // 31 lines each way
+		// The grid is drawn as half-lines that fade out from the centre axes, as Aegisub's colour
+		// array does, over the three axis vectors and their arrow tops.
+		int halves = 0, solid = 0;
+		double centre_alpha = 0, rim_alpha = 1;
+		for (auto const &drawn : w.screen()->CurrentToolMarks().front().shapes) {
+			if (drawn.kind != subbl_qt::VisualTools::Shape::Kind::Line) continue;
+			if (drawn.pen_alpha_end < 0) { ++solid; continue; }
+			++halves;
+			QCOMPARE(drawn.pen_alpha_end, 0.0);   // nothing at the far end
+			centre_alpha = std::max(centre_alpha, drawn.pen_alpha);
+			rim_alpha = std::min(rim_alpha, drawn.pen_alpha);
+		}
+		QCOMPARE(halves, 124);   // 31 lines each way, each in two halves
+		QCOMPARE(solid, 12);     // three axes and three segments per arrow top
+		QCOMPARE(centre_alpha, 1.0);              // the lines over the axes are full strength
+		QCOMPARE(rim_alpha, 1 - 0.9);             // the outermost are dimmed by 0.9/radius a line
 	}
 
 	void clipToolShadesWhatIsCutAway() {

@@ -445,12 +445,14 @@ namespace {
 /// The projection Aegisub's tools draw a rotated line with (gl_wrap.cpp SetRotation): the point is
 /// sheared, scaled, turned about Z, X and Y, and then thrown onto the screen through a perspective
 /// 2500 units away. A point on the plane comes out where it is when nothing is rotated.
+/// `pz` is the point's distance out of the plane: the shear and \fscx \fscy leave it alone, as
+/// gl_wrap's matrices do, and only the rotation and the perspective move it.
 QPointF Project(QPointF p, double rx, double ry, double rz, double fscx, double fscy,
-                double fax, double fay) {
+                double fax, double fay, double pz = 0) {
 	const double rad = kPi / 180;
 	double x = (p.x() + fax * p.y()) * fscx / 100;
 	double y = (p.y() + fay * p.x()) * fscy / 100;
-	double z = 0;
+	double z = pz;
 
 	double c = std::cos(rz * rad), s = std::sin(rz * rad);
 	double nx = x * c + y * s, ny = -x * s + y * c;
@@ -537,56 +539,73 @@ void VisualTools::AddRotateZShapes(Marks &marks, AssDialogue const &line) const 
 }
 
 void VisualTools::AddRotateXYShapes(Marks &marks, AssDialogue const &line) const {
-	// visual_tool_rotatexy.cpp Draw(): a grid of 31 lines each way, fading out towards its edge, and
-	// the three axis arrows. Aegisub fades each line along its own length; Subbl fades it as a whole.
+	// visual_tool_rotatexy.cpp Draw(): a grid of 31 lines each way, the three axis vectors and the
+	// arrow tops. The grid's colour array gives each line full strength where it crosses the centre
+	// axes and nothing at its far ends, on top of a dimming the further out the line sits.
 	const QPointF pivot = PivotOf(line);
 	const QPointF rotation = RotationXYOf(line);
 	const double rz = RotationZOf(line);
 	const double fscx = NumberOf(line, "\\fscx", 100), fscy = NumberOf(line, "\\fscy", 100);
 	const double fax = NumberOf(line, "\\fax", 0), fay = NumberOf(line, "\\fay", 0);
-	auto at = [&](double x, double y) {
-		return pivot + Project(QPointF(x, y), rotation.x(), rotation.y(), rz, fscx, fscy, fax, fay);
+	auto at = [&](double x, double y, double z = 0) {
+		return pivot + Project(QPointF(x, y), rotation.x(), rotation.y(), rz, fscx, fscy, fax, fay, z);
 	};
 
 	const int radius = 15, spacing = 20, half_line = spacing * (radius + 1);
+	const double fade_factor = 0.9 / radius;
 	for (int i = -radius; i <= radius; ++i) {
-		const double fade = 1 - double(std::abs(i)) / (radius + 1);
 		const double pos = spacing * i;
-		for (int axis = 0; axis < 2; ++axis) {
-			Shape grid;
-			grid.kind = Shape::Kind::Polyline;
-			// a line in eight steps, so the perspective bends it as Aegisub's does
-			for (int step = 0; step <= 8; ++step) {
-				const double along = -half_line + step * (2.0 * half_line / 8);
-				grid.points.push_back(axis == 0 ? at(pos, along) : at(along, pos));
+		const double alpha = 1 - std::abs(i) * fade_factor;
+		// each line is drawn as its two halves, so both fade outwards from the centre axes
+		for (int axis = 0; axis < 2; ++axis)
+			for (int side = -1; side <= 1; side += 2) {
+				const double end = side * double(half_line);
+				Shape half;
+				half.kind = Shape::Kind::Line;
+				half.points = axis == 0 ? std::vector<QPointF>{at(pos, 0), at(pos, end)}
+				                        : std::vector<QPointF>{at(0, pos), at(end, pos)};
+				half.pen = Ink::LinesSecondary;
+				half.pen_width = 2;
+				half.pen_alpha = alpha;
+				half.pen_alpha_end = 0;
+				marks.shapes.push_back(half);
 			}
-			grid.pen = Ink::LinesSecondary;
-			grid.pen_width = 2;
-			grid.pen_alpha = 0.5 * fade;
-			marks.shapes.push_back(grid);
-		}
 	}
 
-	// the three axes, the Z one coming out of the page
-	const double rad = kPi / 180;
-	auto axis_end = [&](int which) {
-		QPointF flat(which == 0 ? 50.0 : 0.0, which == 1 ? 50.0 : 0.0);
-		if (which != 2) return at(flat.x(), flat.y());
-		// straight out of the plane: turn the Z vector the same way and project it by hand
-		const double rx = rotation.x() * rad, ry = rotation.y() * rad;
-		const double z = 50 * std::cos(rx) * std::cos(ry) * 8;
-		const QPointF out(50 * std::cos(rx) * std::sin(ry), -50 * std::sin(rx));
-		const double factor = 2500 / (z + 2500);
-		return pivot + out * factor;
-	};
-	for (int which = 0; which < 3; ++which) {
+	// the three axes, 50 units each, the third one coming out of the page
+	auto stroke = [&](QPointF from, QPointF to) {
 		Shape axis;
 		axis.kind = Shape::Kind::Line;
-		axis.points = {pivot, axis_end(which)};
+		axis.points = {from, to};
 		axis.pen = Ink::LinesPrimary;
 		axis.pen_width = 2;
 		marks.shapes.push_back(axis);
+	};
+	stroke(pivot, at(50, 0, 0));
+	stroke(pivot, at(0, 50, 0));
+	stroke(pivot, at(0, 0, 50));
+
+	// The arrow tops, exactly as Aegisub puts them on the screen: the array reads as a strip round
+	// the back of each head, but it is drawn with GL_LINES, so what comes out is three separate
+	// segments per axis and the fourth corner is never joined.
+	static const double arrows[54] = {
+		60,  0,  0,   50, -3, -3,
+		50,  3, -3,   50,  3,  3,
+		50, -3,  3,   50, -3, -3,
+
+		 0, 60,  0,   -3, 50, -3,
+		 3, 50, -3,    3, 50,  3,
+		-3, 50,  3,   -3, 50, -3,
+
+		 0,  0, 60,   -3, -3, 50,
+		 3, -3, 50,    3,  3, 50,
+		-3,  3, 50,   -3, -3, 50,
+	};
+	for (int seg = 0; seg < 9; ++seg) {
+		const double *a = arrows + seg * 6;
+		stroke(at(a[0], a[1], a[2]), at(a[3], a[4], a[5]));
 	}
+
 	marks.triangles.push_back(pivot);
 }
 
