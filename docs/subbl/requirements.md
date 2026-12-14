@@ -175,8 +175,11 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`
   the video box is proportion 0 in both directions, the edit box takes the width left over and is as
   tall as the video, and the grid takes all the height left over). Where Subbl parts company: when the
-  window has no room for that size, the picture is shrunk to fit, keeping its shape, and given its
-  size back as soon as the room returns, rather than clipping the edit panel as Aegisub does.
+  window has no room for that size the picture is not shrunk either: the edit panel gives its width
+  up, down to nothing at all, and what still does not fit is reached with the scroll bars, so the way
+  to make the window smaller is to zoom out — which is what Aegisub leaves you with too. The one
+  place Subbl keeps its own counsel is before any image is open, where the screen has no picture to
+  crop and leaves the edit panel the room it asks for.
 - What the edit panel and the grid may not go below is what they say they need, as Aegisub takes the
   edit box's own fitted size for its minimum (`subs_edit_box.cpp`: `SetMinSize(GetSize())`) and gives
   the grid none at all.

@@ -175,7 +175,12 @@ private Q_SLOTS:
 		// Left to right: pages panel, visual tools bar, screen, then the edit box beside the screen.
 		QVERIFY(pos(w.pagesPanel()).x() < pos(w.visualToolsBar()).x());
 		QVERIFY(pos(w.visualToolsBar()).x() < pos(w.screen()).x());
-		QVERIFY(pos(w.screen()).x() + w.screen()->width() <= pos(w.editBox()).x());
+		QVERIFY2(pos(w.screen()).x() + w.screen()->width() <= pos(w.editBox()).x(),
+		         qPrintable(QString("screen x=%1 w=%2, edit x=%3 w=%4, top %5/%6 of %7")
+		                        .arg(pos(w.screen()).x()).arg(w.screen()->width())
+		                        .arg(pos(w.editBox()).x()).arg(w.editBox()->width())
+		                        .arg(w.topSplitter()->sizes().value(0)).arg(w.topSplitter()->sizes().value(1))
+		                        .arg(w.topSplitter()->width())));
 		// Under the screen, as in Aegisub: the page bar, then the row of controls with the zoom in it.
 		QVERIFY(pos(w.screen()).y() < pos(w.seekBar()).y());
 		QVERIFY(pos(w.seekBar()).y() < pos(w.zoomBox()).y());
@@ -1284,11 +1289,12 @@ private Q_SLOTS:
 		QVERIFY(w.grid()->height() > grid_before);           // the height goes to the grid
 		QVERIFY(w.topSplitter()->widget(1)->width() > edit_before);   // the width to the edit panel
 
-		// Too small a window shrinks the picture, which keeps its shape rather than its size
+		// Too small a window does not shrink the picture: it shows as much of it as fits and the
+		// edit panel gives its room up first, as Aegisub's does
 		w.resize(1100, 760);
 		settle();
 		QVERIFY(view().width() < given.width());
-		QVERIFY(qAbs(double(view().width()) / view().height() - 960.0 / 540.0) < 0.06);
+		QCOMPARE(w.topSplitter()->sizes().value(1), 0);
 
 		// and it is given back as soon as the room is there again: a spell in a small window does
 		// not shrink the picture for good
@@ -1342,11 +1348,25 @@ private Q_SLOTS:
 			    .arg(w.visualToolsBar()->width()).arg(w.visualToolsBar()->height())
 			    + " | " + w.LastPaneTrace().join(" ; ");
 		};
-		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06, qPrintable(layout_numbers()));
+		// A zoom the window cannot hold is not made to fit: the picture takes every pixel there is
+		// and the edit panel gives way, as Aegisub's edit box does beside its pinned video display.
+		// What does not fit is reached with the scroll bars.
+		QVERIFY2(w.topSplitter()->sizes().value(0) >= w.topSplitter()->width() - 10, qPrintable(layout_numbers()));
+		QCOMPARE(w.topSplitter()->sizes().value(1), 0);
 		w.zoomBox()->setEditText("1000%");
 		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
 		QApplication::processEvents();
+		QCOMPARE(w.topSplitter()->sizes().value(1), 0);
+		QVERIFY2(w.screen()->viewport()->width() > 0, qPrintable(layout_numbers()));
+
+		// At a zoom it can hold, the picture is exactly the size the options give it
+		w.zoomBox()->setEditText("25%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
+		QApplication::processEvents();
+		QApplication::processEvents();
 		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06, qPrintable(layout_numbers()));
+		QCOMPARE(w.screen()->viewport()->size(), QSize(480, 270));
+		QVERIFY(w.editBox()->width() > 0);   // and the edit panel has its room back
 	}
 
 	void screenSizeOptionsAndResetScreenPan() {

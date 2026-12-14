@@ -671,6 +671,10 @@ void MainWindow::BuildCentral() {
 	top_split_->setStretchFactor(1, 1);
 	top_split_->setChildrenCollapsible(false);
 	top_split_->setCollapsible(1, true);
+	// The picture keeps its size and the edit panel takes what is left, down to nothing, as Aegisub's
+	// edit box does beside its video display. Its own smallest size would otherwise stop the screen
+	// short of the zoom it was asked for.
+	edit_panel->setMinimumWidth(0);
 	connect(top_split_, &QSplitter::splitterMoved, this, [this] {
 		pin_pane_ = false;   // the person set the size by hand
 		QTimer::singleShot(0, this, [this] { KeepAspectRatio(true); });
@@ -681,6 +685,8 @@ void MainWindow::BuildCentral() {
 	right_split_->addWidget(grid_);
 	right_split_->setStretchFactor(0, 4);
 	right_split_->setStretchFactor(1, 2);
+	right_split_->setCollapsible(1, true);
+	grid_->setMinimumHeight(0);   // the grid gives its height up the same way
 	right_split_->setCollapsible(1, true);
 	connect(right_split_, &QSplitter::splitterMoved, this, [this] {
 		pin_pane_ = false;
@@ -1331,20 +1337,22 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	pane_trace_ << QString("in %1x%2 squeeze=%3 total=%4 all=%5 room=%6x%7")
 	                   .arg(w).arg(h).arg(squeeze).arg(total).arg(all).arg(room.width()).arg(room.height());
 	last_pane_wanted_ = QSize(int(std::lround(w)), int(std::lround(h)));
-	// What the edit panel and the grid really need, as Aegisub takes the edit box's own fitted size
-	// for its minimum (subs_edit_box.cpp: SetMinSize(GetSize())) and gives the grid none at all.
-	const int edit_min = squeeze ? 0 : std::max(120, top_split_->widget(1)->minimumSizeHint().width());
-	const int grid_min = squeeze ? 0 : std::max(40, right_split_->widget(1)->minimumSizeHint().height());
-	// Too big for the window: smaller, but with the same aspect ratio.
-	const double fit = std::min({1.0, std::max(50.0, double(total - edit_min - room.width())) / w,
-	                             std::max(50.0, double(all - grid_min - room.height())) / h});
-	w *= fit;
-	h *= fit;
-	last_pane_wanted_ = QSize(int(std::lround(w)), int(std::lround(h)));
+	// The picture is not made smaller to fit the window, as Aegisub's docked display is not: it pins
+	// itself to its zoom's size, minimum and maximum alike, and whatever is left of the window goes
+	// to the edit box, down to nothing at all. Too small a window therefore shows part of the page,
+	// with the scroll bars to reach the rest, and the way to make it smaller is to zoom out.
 	// The splitter handles take room and the scroll bars can appear or disappear when the size changes, so the
 	// picture area is measured after each try and the sizes corrected until it is the wanted size.
-	int left = std::min(total, int(std::lround(w)) + room.width());
-	int top = std::min(all, int(std::lround(h)) + room.height());
+	// How much the screen may take. With an image it is everything, as above; with none there is
+	// nothing to crop, and an empty screen that pushed the edit panel out of the window would help
+	// nobody, so the panel keeps the room it asks for.
+	int most_left = total, most_top = all;
+	if (screen_->PageCount() == 0) {
+		most_left = std::max(50, total - std::max(120, top_split_->widget(1)->minimumSizeHint().width()));
+		most_top = std::max(50, all - std::max(40, right_split_->widget(1)->minimumSizeHint().height()));
+	}
+	int left = std::min(most_left, int(std::lround(w)) + room.width());
+	int top = std::min(most_top, int(std::lround(h)) + room.height());
 	for (int pass = 0; pass < 6; ++pass) {
 		top_split_->setSizes({left, total - left});
 		right_split_->setSizes({top, all - top});
@@ -1354,34 +1362,12 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		pane_trace_ << QString("pass%1 view %2x%3 left=%4 top=%5").arg(pass)
 		                   .arg(view.width()).arg(view.height()).arg(left).arg(top);
 		if (dx == 0 && dy == 0) break;
-		const int new_left = std::clamp(left + dx, 0, total), new_top = std::clamp(top + dy, 0, all);
+		const int new_left = std::clamp(left + dx, 0, most_left), new_top = std::clamp(top + dy, 0, most_top);
 		if (new_left == left && new_top == top) break;
 		left = new_left;
 		top = new_top;
 	}
 
-	// The passes above can leave one side short when the window has no room for the wanted size (the
-	// chrome around the picture changes as the panes move, so a pass can undo what the one before it
-	// gained). The picture's shape is what matters, so whichever side is proportionally too long is
-	// taken back to it: there is always room to give a side away, where there may be none to take.
-	const double ratio = h > 0 ? w / h : 0;
-	for (int pass = 0; ratio > 0 && pass < 3; ++pass) {
-		const QSize view = screen_->viewport()->size();
-		if (view.width() <= 0 || view.height() <= 0) break;
-		const double have = double(view.width()) / view.height();
-		pane_trace_ << QString("shape%1 view %2x%3 (%4) left=%5 top=%6").arg(pass)
-		                   .arg(view.width()).arg(view.height()).arg(have).arg(left).arg(top);
-		if (std::abs(have - ratio) <= ratio * 0.01) break;
-		if (have > ratio) left -= int(std::lround(view.width() - view.height() * ratio));
-		else top -= int(std::lround(view.height() - view.width() / ratio));
-		left = std::clamp(left, 0, total);
-		top = std::clamp(top, 0, all);
-		top_split_->setSizes({left, total - left});
-		right_split_->setSizes({top, all - top});
-		chrome();
-		pane_trace_ << QString("set left=%1 top=%2 -> view %3x%4").arg(left).arg(top)
-		                   .arg(screen_->viewport()->width()).arg(screen_->viewport()->height());
-	}
 	return int(std::lround(w));
 }
 
