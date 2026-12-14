@@ -168,6 +168,22 @@ private Q_SLOTS:
 		}
 	}
 
+	// What the panes came out at, for a failure message: the splitters' shares and the widths and
+	// heights that went with them.
+	static QByteArray panes(MainWindow &w) {
+		return QString("window %1x%2, pages %3, top %4/%5 of %6, right %7/%8 of %9, "
+		               "screen %10x%11, edit %12")
+		    .arg(w.width()).arg(w.height())
+		    .arg(w.pagesPanel()->width())
+		    .arg(w.topSplitter()->sizes().value(0)).arg(w.topSplitter()->sizes().value(1))
+		    .arg(w.topSplitter()->width())
+		    .arg(w.rightSplitter()->sizes().value(0)).arg(w.rightSplitter()->sizes().value(1))
+		    .arg(w.rightSplitter()->height())
+		    .arg(w.screen()->width()).arg(w.screen()->height())
+		    .arg(w.editBox()->width())
+		    .toUtf8();
+	}
+
 	void panelGeometry() {
 		MainWindow w;
 		w.resize(1280, 800);
@@ -1547,7 +1563,7 @@ private Q_SLOTS:
 		vertical->setSizes({all / 2, all - all / 2});
 		vertical->splitterMoved(all / 2, 1);
 		QApplication::processEvents();
-		QVERIFY(w.screen()->height() > 200 + 50);
+		QVERIFY2(w.screen()->height() > 200 + 50, panes(w).constData());
 		QVERIFY(qAbs(double(w.screen()->width()) / w.screen()->height() - 320.0 / 200.0) < 0.05);
 		// Reset Screen Pan puts the size from the options back (both splitters)
 		w.actionByName("screen/reset_pan")->trigger();
@@ -1958,7 +1974,7 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 12000)));
 		QCOMPARE(w.screen()->Scale(), 0.5);   // the default zoom is 50%
-		QVERIFY(w.editBox()->width() >= 240);
+		QVERIFY2(w.editBox()->width() >= 240, panes(w).constData());
 		// Wider than the room: it is fitted down (never up)
 		MainWindow w2;
 		w2.resize(1000, 800);
