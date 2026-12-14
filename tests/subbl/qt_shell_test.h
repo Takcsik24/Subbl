@@ -1264,43 +1264,57 @@ private Q_SLOTS:
 	void screenKeepsItsSizeWhenTheWindowResizes() {
 		QTemporaryDir dir;
 		MainWindow w;
-		w.resize(1800, 1100);
+		w.resize(1100, 780);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 400)));
-		QApplication::processEvents();
 		auto view = [&] { return w.screen()->viewport()->size(); };
 		auto settle = [&] { QApplication::processEvents(); QApplication::processEvents(); };
+		auto numbers = [&] {
+			return (QString("viewport %1x%2, window %3x%4, top %5/%6")
+			                      .arg(view().width()).arg(view().height()).arg(w.width()).arg(w.height())
+			                      .arg(w.topSplitter()->sizes().value(0))
+			                      .arg(w.topSplitter()->sizes().value(1))
+			                  + " | " + w.LastPaneTrace().join(" ; "));
+		};
+		QByteArray message;
+		auto say = [&] { message = numbers().toUtf8(); return message.constData(); };
 
-		// With room to spare the picture is exactly the Screen width and height options at this zoom,
-		// as Aegisub's docked video display is its video's size at its zoom
-		// (video_display.cpp: SetMinClientSize == SetMaxClientSize).
+		// A quarter of the Screen width and height options is 480x270, which any window this test
+		// can ask for will hold. The picture is then exactly that, as Aegisub's docked video display
+		// is its video's size at its zoom (video_display.cpp: SetMinClientSize == SetMaxClientSize).
+		w.zoomBox()->setEditText("25%");
+		QTest::keyClick(w.zoomBox()->lineEdit(), Qt::Key_Return);
 		settle();
-		const QSize given = view();
-		QCOMPARE(given, QSize(960, 540));
+		QVERIFY2(view() == QSize(480, 270), say());
 
 		// A bigger window gives the room to the panes around it, not to the picture
 		const int grid_before = w.grid()->height();
 		const int edit_before = w.topSplitter()->widget(1)->width();
-		w.resize(1900, 1200);
+		w.resize(w.width() + 200, w.height() + 150);
 		settle();
-		QCOMPARE(view(), given);
-		QVERIFY(w.grid()->height() > grid_before);           // the height goes to the grid
-		QVERIFY(w.topSplitter()->widget(1)->width() > edit_before);   // the width to the edit panel
+		if (w.width() > 1100 + 100) {   // the runner's screen may refuse to make it bigger
+			QVERIFY2(view() == QSize(480, 270), say());
+			QVERIFY(w.grid()->height() > grid_before);                    // the height goes to the grid
+			QVERIFY(w.topSplitter()->widget(1)->width() > edit_before);   // the width to the edit panel
+		}
 
-		// Too small a window does not shrink the picture: it shows as much of it as fits and the
-		// edit panel gives its room up first, as Aegisub's does
-		w.resize(1100, 760);
+		// A smaller window takes it out of the panes first, and the picture keeps its size
+		w.resize(900, 700);
 		settle();
-		QVERIFY(view().width() < given.width());
+		QVERIFY2(view() == QSize(480, 270), say());
+		QVERIFY(w.topSplitter()->widget(1)->width() < edit_before);
+
+		// Only when there is nothing left to give does the picture lose any, and it is all given
+		// back as soon as the room returns
+		w.resize(600, 620);
+		settle();
+		QVERIFY2(view().width() < 480, say());
 		QCOMPARE(w.topSplitter()->sizes().value(1), 0);
-
-		// and it is given back as soon as the room is there again: a spell in a small window does
-		// not shrink the picture for good
-		w.resize(1900, 1200);
+		w.resize(1100, 780);
 		settle();
-		QCOMPARE(view(), given);
+		QVERIFY2(view() == QSize(480, 270), say());
 	}
 
 	void windowZoomResizesPaneAndSqueezesTheEditBox() {

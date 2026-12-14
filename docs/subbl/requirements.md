@@ -177,7 +177,11 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   tall as the video, and the grid takes all the height left over). Where Subbl parts company: when the
   window has no room for that size the picture is not shrunk either: the edit panel gives its width
   up, down to nothing at all, and what still does not fit is reached with the scroll bars, so the way
-  to make the window smaller is to zoom out — which is what Aegisub leaves you with too. The one
+  to make the window smaller is to zoom out — which is what Aegisub leaves you with too. A splitter
+  will not take a child below its own smallest size, and an explicit minimum can only raise that, so
+  the edit panel's width and the grid's height are left out of the reckoning (`QSizePolicy::Ignored`)
+  and their contents are clipped, which is what wx does to Aegisub's edit box when the sizer runs out
+  of room. The one
   place Subbl keeps its own counsel is before any image is open, where the screen has no picture to
   crop and leaves the edit panel the room it asks for.
 - What the edit panel and the grid may not go below is what they say they need, as Aegisub takes the

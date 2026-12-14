@@ -672,9 +672,11 @@ void MainWindow::BuildCentral() {
 	top_split_->setChildrenCollapsible(false);
 	top_split_->setCollapsible(1, true);
 	// The picture keeps its size and the edit panel takes what is left, down to nothing, as Aegisub's
-	// edit box does beside its video display. Its own smallest size would otherwise stop the screen
-	// short of the zoom it was asked for.
-	edit_panel->setMinimumWidth(0);
+	// edit box does beside its video display: there the sizer refuses to shrink the box and the window
+	// clips it instead. A splitter will not go below a child's own smallest size, and an explicit
+	// minimum can only raise that, so the panel's width is left out of the reckoning altogether and
+	// its contents are clipped exactly as Aegisub's are.
+	edit_panel->setSizePolicy(QSizePolicy::Ignored, edit_panel->sizePolicy().verticalPolicy());
 	connect(top_split_, &QSplitter::splitterMoved, this, [this] {
 		pin_pane_ = false;   // the person set the size by hand
 		QTimer::singleShot(0, this, [this] { KeepAspectRatio(true); });
@@ -686,7 +688,8 @@ void MainWindow::BuildCentral() {
 	right_split_->setStretchFactor(0, 4);
 	right_split_->setStretchFactor(1, 2);
 	right_split_->setCollapsible(1, true);
-	grid_->setMinimumHeight(0);   // the grid gives its height up the same way
+	// the grid gives its height up the same way
+	grid_->setSizePolicy(grid_->sizePolicy().horizontalPolicy(), QSizePolicy::Ignored);
 	right_split_->setCollapsible(1, true);
 	connect(right_split_, &QSplitter::splitterMoved, this, [this] {
 		pin_pane_ = false;
@@ -1325,7 +1328,14 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	if (total <= 0 || all <= 0) return int(w);
 	QWidget *block = top_split_->widget(0);
 	auto chrome = [&] {
+		// A splitter gives its children their new geometry at once, but a layout inside one of them
+		// only catches up on a posted LayoutRequest, so the picture would be measured one step behind
+		// and every pass would correct a size that had already changed.
 		if (block->layout()) block->layout()->activate();
+		// and the row inside it, or the screen would be measured one step behind: a layout nested in
+		// a widget only catches up on a posted event, which does not arrive while this is working
+		if (screen_->parentWidget() && screen_->parentWidget()->layout())
+			screen_->parentWidget()->layout()->activate();
 		QWidget *view = screen_->viewport();
 		return QSize(std::max(0, block->width() - view->width()), std::max(0, top_split_->height() - view->height()));
 	};
@@ -1359,8 +1369,9 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		chrome();   // lays the block out
 		const QSize view = screen_->viewport()->size();
 		const int dx = int(std::lround(w)) - view.width(), dy = int(std::lround(h)) - view.height();
-		pane_trace_ << QString("pass%1 view %2x%3 left=%4 top=%5").arg(pass)
-		                   .arg(view.width()).arg(view.height()).arg(left).arg(top);
+		pane_trace_ << QString("pass%1 view %2x%3 asked left=%4 got %5 block %6 screen %7").arg(pass)
+		                   .arg(view.width()).arg(view.height()).arg(left)
+		                   .arg(top_split_->sizes().value(0)).arg(block->width()).arg(screen_->width());
 		if (dx == 0 && dy == 0) break;
 		const int new_left = std::clamp(left + dx, 0, most_left), new_top = std::clamp(top + dy, 0, most_top);
 		if (new_left == left && new_top == top) break;
