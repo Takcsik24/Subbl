@@ -17,6 +17,8 @@ class QHBoxLayout;
 
 namespace subbl_qt {
 
+class ClippedRow;
+
 class EditBar : public QWidget {
 public:
 	explicit EditBar(QWidget *parent = nullptr);
@@ -82,12 +84,13 @@ protected:
 	void resizeEvent(QResizeEvent *event) override;
 
 private:
-	/// Move `moved` between the row it shares when wide and the row of its own when narrow.
-	/// `insert_at` is where the group goes in the shared row; -1 appends it.
-	void Reflow(QWidget *moved, QHBoxLayout *shared, QHBoxLayout *own, int needed, bool &split,
-	            int stretch = 0, int insert_at = -1);
+	/// Place the rows again after the buttons move from one to the other.
+	void Relay();
 
 private:
+	ClippedRow *top_strip_ = nullptr;      ///< the rows, each clipped by the panel on its own
+	ClippedRow *fields_strip_ = nullptr;
+	ClippedRow *button_strip_ = nullptr;
 	QCheckBox *comment_ = nullptr;
 	QComboBox *style_ = nullptr;
 	QPushButton *style_edit_ = nullptr;
@@ -101,16 +104,11 @@ private:
 	QPushButton *next_line_ = nullptr;
 	QCheckBox *show_original_ = nullptr;
 	QWidget *fields_ = nullptr;         ///< the layer and the margins, so the row's spare space stays right
-	QWidget *names_ = nullptr;          ///< the actor and the effect, together so they can move as one
 	QWidget *buttons_ = nullptr;        ///< Aegisub's middle_right_sizer, moved between the two rows
-	QHBoxLayout *top_row_ = nullptr;
-	QHBoxLayout *names_row_ = nullptr;  ///< where the actor and effect go when the panel is narrow
+	QHBoxLayout *top_row_ = nullptr;    ///< top_sizer
 	QHBoxLayout *fields_row_ = nullptr; ///< middle_left_sizer
-	QHBoxLayout *button_row_ = nullptr; ///< the row the buttons fall back to when the window is narrow
-	QHBoxLayout *show_row_ = nullptr;   ///< where Show Original goes when it does not fit on the row
-	bool names_split_ = true;
-	bool button_bar_split_ = true;
-	bool show_split_ = true;
+	QHBoxLayout *button_row_ = nullptr; ///< the row the buttons fall back to when the panel is narrow
+	bool button_bar_split_ = true;      ///< as Aegisub starts, with the buttons on a row of their own
 	QWidget *original_row_ = nullptr;
 	QPushButton *revert_ = nullptr, *clear_ = nullptr, *clear_text_ = nullptr, *insert_original_ = nullptr;
 	Fields shown_;

@@ -106,9 +106,16 @@ of which need timings Subbl has not got:
   restored at startup, as Aegisub keeps `Subtitle/Show Original`. With it come Aegisub's Revert, Clear,
   Clear Text and Insert Original buttons under the box.
 - Aegisub's colour buttons are fixed icons; with no icon set yet, Subbl's show the colours of the line's
-  own style. Aegisub moves its button row up beside the fields when the window is wide enough
-  (`OnSize`); Subbl does the same, and because its edit panel is narrower it also lets the actor and
-  effect, and Show Original, fall to a line of their own when there is no room.
+  own style.
+- How the panel gives way is Aegisub's, which squeezes nothing. One row and one row only moves: the
+  button row goes up beside the fields when there is room for both and drops back when there is not
+  (`subs_edit_box.cpp` OnSize, with its two different tests, which is what keeps the row from flicking
+  as the panel is dragged); Show Original is at the end of that row and goes with it, and the actor and
+  the effect stay on the style's row, as `top_sizer` has them. Each row then keeps the width its own
+  controls need: the boxes with a proportion (style, actor, effect) give way to nothing, every other
+  control keeps the size it was given, and what is left past the panel's edge is simply not drawn, as a
+  wx sizer leaves it. The panel therefore asks for no width of its own and can be dragged as narrow as
+  the person likes.
 
 ### Subtitle grid
 

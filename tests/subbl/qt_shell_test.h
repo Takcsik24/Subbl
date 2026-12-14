@@ -848,6 +848,62 @@ private Q_SLOTS:
 		QCOMPARE(fading(), 124);
 	}
 
+	// Aegisub's edit box squeezes nothing: its rows keep the size the controls were given, the boxes
+	// with a proportion give way to nothing, and what is past the panel's edge is simply not drawn.
+	// The one thing that moves is the button row (subs_edit_box.cpp OnSize).
+	void editBarClipsWhatDoesNotFit() {
+		subbl_qt::EditBar bar;
+		bar.resize(900, bar.sizeHint().height());
+		bar.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&bar));
+		auto *comment = bar.findChild<QCheckBox *>("commentBox");
+		auto *effect = bar.findChild<QComboBox *>("effectBox");
+		auto *layer = bar.findChild<QSpinBox *>("layerSpin");
+		auto *bold = bar.findChild<QPushButton *>("boldButton");
+		auto *show_original = bar.findChild<QCheckBox *>("showOriginalBox");
+		QVERIFY(comment && effect && layer && bold && show_original);
+		auto row_of = [&](QWidget *control) { return control->mapTo(&bar, QPoint(0, 0)).y(); };
+		// controls of different heights are centred on their row, so a few pixels apart is one row
+		auto same_row = [&](QWidget *a, QWidget *b) { return qAbs(row_of(a) - row_of(b)) < 10; };
+		const int spin = layer->width(), button = bold->width();
+
+		// Wide: the buttons sit on the fields' own row, with Show Original at their end
+		QVERIFY(same_row(bold, layer));
+		QVERIFY(same_row(show_original, bold));
+		QVERIFY(!same_row(layer, comment));
+		QVERIFY(effect->width() > 100);   // the stretched boxes take what the row has over
+		const int two_rows = bar.sizeHint().height();
+
+		// Narrow: the buttons drop to a row of their own, and that is the only row that moves
+		bar.resize(240, bar.sizeHint().height());
+		QApplication::processEvents();
+		QVERIFY2(!same_row(bold, layer) && row_of(bold) > row_of(layer),
+		         "the buttons should have dropped to their own row");
+		QVERIFY(same_row(show_original, bold));   // Show Original goes with them
+		QVERIFY(same_row(effect, comment));       // the actor and the effect do not move
+		QVERIFY(bar.sizeHint().height() > two_rows);
+
+		// Nothing is squeezed: the fixed controls keep their size, the stretched ones give way, and
+		// what is left over the edge is cut off by the panel.
+		QCOMPARE(layer->width(), spin);
+		QCOMPARE(bold->width(), button);
+		QVERIFY2(effect->width() < 60, qPrintable(QString("effect %1 wide").arg(effect->width())));
+		QVERIFY2(bold->mapTo(&bar, QPoint(0, 0)).x() + bold->width() * 10 > bar.width(),
+		         "the button row should run past the edge of the panel");
+
+		// Narrower still: the same rows, still unsqueezed
+		bar.resize(120, bar.sizeHint().height());
+		QApplication::processEvents();
+		QCOMPARE(layer->width(), spin);
+		QCOMPARE(bold->width(), button);
+		QVERIFY(same_row(effect, comment));
+		// by now the stretched boxes have nothing left, and the fixed controls alone fill the row
+		QVERIFY2(effect->width() < 15, qPrintable(QString("effect %1 wide").arg(effect->width())));
+
+		// and the panel's minimum does not hold the window open: it may be made as narrow as it likes
+		QCOMPARE(bar.minimumSizeHint().width(), 0);
+	}
+
 	void clipToolShadesWhatIsCutAway() {
 		QTemporaryDir dir;
 		MainWindow w;
