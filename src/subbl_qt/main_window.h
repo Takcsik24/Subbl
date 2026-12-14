@@ -60,6 +60,8 @@ public:
 	/// The picture size the last pane sizing aimed for, and the splitter sizes it settled on: a
 	/// layout that comes out the wrong shape says so with these.
 	QSize LastPaneWanted() const { return last_pane_wanted_; }
+	/// What each pass of the last pane sizing measured and set, for a layout that comes out wrong.
+	QStringList LastPaneTrace() const { return pane_trace_; }
 	QSplitter *topSplitter() const { return top_split_; }
 	QSplitter *rightSplitter() const { return right_split_; }
 	/// The vector clip's own bar, shown while that tool is on.
@@ -327,6 +329,7 @@ private:
 	QToolBar *visual_tools_ = nullptr;
 	QToolBar *clip_bar_ = nullptr;
 	QSize last_pane_wanted_;
+	QStringList pane_trace_;
 	QActionGroup *clip_group_ = nullptr;
 	ScreenWidget *screen_ = nullptr;
 	QSlider *seek_ = nullptr;

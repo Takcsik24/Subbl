@@ -1324,6 +1324,9 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		return QSize(std::max(0, block->width() - view->width()), std::max(0, top_split_->height() - view->height()));
 	};
 	QSize room = chrome();
+	pane_trace_.clear();
+	pane_trace_ << QString("in %1x%2 squeeze=%3 total=%4 all=%5 room=%6x%7")
+	                   .arg(w).arg(h).arg(squeeze).arg(total).arg(all).arg(room.width()).arg(room.height());
 	last_pane_wanted_ = QSize(int(std::lround(w)), int(std::lround(h)));
 	const int edit_min = squeeze ? 0 : 260;
 	const int grid_min = squeeze ? 0 : 120;
@@ -1343,6 +1346,8 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		chrome();   // lays the block out
 		const QSize view = screen_->viewport()->size();
 		const int dx = int(std::lround(w)) - view.width(), dy = int(std::lround(h)) - view.height();
+		pane_trace_ << QString("pass%1 view %2x%3 left=%4 top=%5").arg(pass)
+		                   .arg(view.width()).arg(view.height()).arg(left).arg(top);
 		if (dx == 0 && dy == 0) break;
 		const int new_left = std::clamp(left + dx, 0, total), new_top = std::clamp(top + dy, 0, all);
 		if (new_left == left && new_top == top) break;
@@ -1359,6 +1364,8 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		const QSize view = screen_->viewport()->size();
 		if (view.width() <= 0 || view.height() <= 0) break;
 		const double have = double(view.width()) / view.height();
+		pane_trace_ << QString("shape%1 view %2x%3 (%4) left=%5 top=%6").arg(pass)
+		                   .arg(view.width()).arg(view.height()).arg(have).arg(left).arg(top);
 		if (std::abs(have - ratio) <= ratio * 0.01) break;
 		if (have > ratio) left -= int(std::lround(view.width() - view.height() * ratio));
 		else top -= int(std::lround(view.height() - view.width() / ratio));
@@ -1367,6 +1374,8 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		top_split_->setSizes({left, total - left});
 		right_split_->setSizes({top, all - top});
 		chrome();
+		pane_trace_ << QString("set left=%1 top=%2 -> view %3x%4").arg(left).arg(top)
+		                   .arg(screen_->viewport()->width()).arg(screen_->viewport()->height());
 	}
 	return int(std::lround(w));
 }

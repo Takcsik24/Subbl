@@ -1298,7 +1298,8 @@ private Q_SLOTS:
 			    .arg(block->minimumSizeHint().width()).arg(block->minimumSizeHint().height())
 			    .arg(w.topSplitter()->widget(1)->minimumSizeHint().width())
 			    .arg(w.rightSplitter()->widget(1)->minimumSizeHint().height())
-			    .arg(w.visualToolsBar()->width()).arg(w.visualToolsBar()->height());
+			    .arg(w.visualToolsBar()->width()).arg(w.visualToolsBar()->height())
+			    + " | " + w.LastPaneTrace().join(" ; ");
 		};
 		QVERIFY2(qAbs(pane() - 960.0 / 540.0) < 0.06, qPrintable(layout_numbers()));
 		w.zoomBox()->setEditText("1000%");
