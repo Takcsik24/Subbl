@@ -463,6 +463,11 @@ void MainWindow::BuildCentral() {
 	bars_column->addWidget(visual_tools_);
 	bars_column->addWidget(clip_bar_);
 	bars_column->addStretch(1);
+	// The tools must not hold the screen open: on a short window they are squeezed and a toolbar
+	// offers what does not fit through its own ">>" button, rather than the screen losing its shape.
+	visual_tools_->setMinimumHeight(0);
+	clip_bar_->setMinimumHeight(0);
+	bars->setMinimumHeight(0);
 	row->addWidget(bars);
 	row->addWidget(screen_, 1);
 
@@ -1341,6 +1346,25 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		if (new_left == left && new_top == top) break;
 		left = new_left;
 		top = new_top;
+	}
+
+	// The passes above can leave one side short when the window has no room for the wanted size (the
+	// chrome around the picture changes as the panes move, so a pass can undo what the one before it
+	// gained). The picture's shape is what matters, so whichever side is proportionally too long is
+	// taken back to it: there is always room to give a side away, where there may be none to take.
+	const double ratio = h > 0 ? w / h : 0;
+	for (int pass = 0; ratio > 0 && pass < 3; ++pass) {
+		const QSize view = screen_->viewport()->size();
+		if (view.width() <= 0 || view.height() <= 0) break;
+		const double have = double(view.width()) / view.height();
+		if (std::abs(have - ratio) <= ratio * 0.01) break;
+		if (have > ratio) left -= int(std::lround(view.width() - view.height() * ratio));
+		else top -= int(std::lround(view.height() - view.width() / ratio));
+		left = std::clamp(left, 0, total);
+		top = std::clamp(top, 0, all);
+		top_split_->setSizes({left, total - left});
+		right_split_->setSizes({top, all - top});
+		chrome();
 	}
 	return int(std::lround(w));
 }
