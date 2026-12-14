@@ -9,6 +9,8 @@
 
 #include "spline.h"
 
+#include "subbl/perspective.h"
+
 #include <QPointF>
 #include <QRectF>
 
@@ -31,6 +33,7 @@ public:
 		Drag,       ///< Aegisub's drag: move a line, and a bubble's text with it
 		RotateZ,    ///< Aegisub's rotate Z: the ring turns \frz about \org
 		RotateXY,   ///< Aegisub's rotate X/Y: the grid turns \frx and \fry
+		Perspective,///< arch1t3cht's perspective tool: a quad the text is fitted into
 		Scale,      ///< Aegisub's scale: \fscx and \fscy follow the mouse
 		Clip,       ///< Aegisub's clip: a rectangle \clip, with the rest of the page shaded
 		VectorClip, ///< Aegisub's vector clip: the drawing of a \clip
@@ -49,6 +52,19 @@ public:
 		Remove,          ///< take one away
 		Freehand,        ///< draw by hand, as a chain of lines
 		FreehandSmooth,  ///< the same, rounded off when the button comes up
+	};
+
+	/// What the perspective tool's own bar switches, with the names and values arch1t3cht's fork
+	/// gives them (visual_tool_perspective.h VisualToolPerspectiveSetting).
+	enum PerspSetting {
+		PerspOuter = 1 << 0,       ///< show the surrounding plane as well as the text's quad
+		PerspLockOuter = 1 << 1,   ///< which of the two a drag holds still
+		PerspGrid = 1 << 2,        ///< draw the 3D grid
+		PerspLast = 1 << 3,        ///< end of the plain toggles
+		PerspOrgCenter = 0 << 4,   ///< \org goes to the middle of the quad; the default
+		PerspOrgNoFax = 1 << 4,    ///< \org goes where \fax can be zero
+		PerspOrgKeep = 2 << 4,     ///< \org stays where it is and can be dragged
+		PerspOrgMode = PerspOrgCenter | PerspOrgNoFax | PerspOrgKeep,
 	};
 
 	explicit VisualTools(subbl::Document &doc) : doc_(doc) {}
@@ -126,8 +142,21 @@ public:
 	void SetViewScale(double scale) { view_scale_ = scale > 0 ? scale : 1; }
 	/// The page the tools draw on: the active line's, so a tool follows the selection.
 	std::optional<size_t> ActivePage() const;
-	/// Ctrl snaps rotations to 30 degrees and shift holds one axis, as in Aegisub.
-	void SetModifiers(bool ctrl, bool shift) { ctrl_ = ctrl; shift_ = shift; }
+	/// Ctrl snaps rotations to 30 degrees and shift holds one axis, as in Aegisub. The perspective
+	/// tool uses all three: Ctrl moves the opposite corners with the one dragged, Alt snaps it to
+	/// the quad's own diagonals, and Shift holds it to one of the quad's axes.
+	void SetModifiers(bool ctrl, bool shift, bool alt = false) { ctrl_ = ctrl; shift_ = shift; alt_ = alt; }
+
+	/// The perspective tool's settings, which its own bar switches.
+	void SetPerspSettings(int settings);
+	int PerspSettings() const { return persp_settings_; }
+	bool PerspHasOuter() const { return (persp_settings_ & PerspOuter) != 0; }
+	bool PerspOuterLocked() const { return PerspHasOuter() && (persp_settings_ & PerspLockOuter); }
+	int PerspOrg() const { return persp_settings_ & PerspOrgMode; }
+	/// Read the active line into the quad again, unless one is being dragged right now.
+	void RefreshPerspective(bool force = false);
+	/// Where the quad's corners are, for the tests: the text's own quad, or the plane around it.
+	std::vector<QPointF> PerspectiveQuad(bool outer = false) const;
 
 	/// The vector clip's own mode, which its bar switches. The tool switches it back to Drag itself
 	/// when a freehand shape is finished, as Aegisub does, so the bar is told through this.
@@ -159,6 +188,23 @@ private:
 	void SetClip(QPointF point);
 	/// The shapes the rotation and clip tools draw for the active line.
 	void AddRotateZShapes(Marks &marks, AssDialogue const &line) const;
+	void AddPerspectiveShapes(Marks &marks) const;
+	/// The perspective tool's mouse, which works on the corners as Aegisub's features do.
+	bool PressPerspective(QPointF point);
+	void MovePerspective(QPointF point);
+	bool DoubleClickPerspective(QPointF point);
+	/// The fork's UpdateDrag: what moving this corner does to the rest of the quad.
+	void PerspDrag(int group, int index);
+	void PerspUpdateInner();
+	void PerspUpdateOuter();
+	/// The fork's TextToPersp and InnerToText, split from the tags they read and write.
+	void TextToQuad();
+	bool QuadToText();
+	void SaveQuad();
+	void SaveOuterToLines();
+	/// What the line says, and the box its text covers before any of it is applied.
+	subbl::LineGeometry GeometryOf(AssDialogue &line) const;
+	std::pair<Vector2D, Vector2D> BaseExtents(AssDialogue &line) const;
 	void AddRotateXYShapes(Marks &marks, AssDialogue const &line) const;
 	void AddClipShapes(Marks &marks, AssDialogue const &line) const;
 	void MoveRows(QPointF delta);
@@ -193,7 +239,17 @@ private:
 	QPointF box_from_, box_to_;
 	bool clip_inverse_ = false;   ///< the line's clip is an \iclip, so the shading is the other way
 	double view_scale_ = 1;
-	bool ctrl_ = false, shift_ = false;
+	bool ctrl_ = false, shift_ = false, alt_ = false;
+	int persp_settings_ = 0;
+	std::vector<Vector2D> inner_, outer_;          ///< the two quads, in script units
+	std::vector<Vector2D> old_inner_, old_outer_;  ///< where they were when the drag began
+	Vector2D persp_c1_{0.25f, 0.25f}, persp_c2_{0.75f, 0.75f};   ///< the inner quad inside the outer
+	subbl::LineGeometry persp_;      ///< what the active line says, and what the quad makes of it
+	int persp_group_ = -1;           ///< which kind of feature is being dragged
+	int persp_index_ = 0;            ///< which corner of it
+	QPointF persp_grab_;             ///< the step from the press to the feature it grabbed
+	Vector2D persp_center_;          ///< where the middle feature has been dragged to
+	int persp_row_ = -1;             ///< the line the quad was read from
 	double start_angle_ = 0, start_x_ = 0, start_y_ = 0;   ///< what a rotation drag began at
 	QPointF clip_start_;                                   ///< where a clip drag began, script units
 	bool clip_drag_ = false;

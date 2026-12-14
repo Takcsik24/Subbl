@@ -8,6 +8,7 @@
 #include "subbl/line_ops.h"
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
+#include "subbl/perspective.h"
 #include "subbl/project.h"
 #include "subbl/attachments.h"
 #include <libaegisub/fs.h>
@@ -1672,6 +1673,90 @@ static void TestBubbleShapes() {
 	CHECK_EQ(fresh.x, 300.0);
 }
 
+
+// The quad maths of the perspective tool, ported from arch1t3cht's fork.
+static void TestPerspective() {
+	using namespace subbl;
+	auto near = [](Vector2D a, Vector2D b, float eps = 0.05f) {
+		return std::abs(a.X() - b.X()) < eps && std::abs(a.Y() - b.Y()) < eps;
+	};
+
+	// A quad's own coordinates: the corners are the unit square, and the two directions undo each
+	// other even where the perspective is strong.
+	std::vector<Vector2D> quad({Vector2D(100, 100), Vector2D(500, 160),
+	                            Vector2D(460, 400), Vector2D(140, 330)});
+	CHECK(near(XYToUV(quad, quad[0]), Vector2D(0, 0)));
+	CHECK(near(XYToUV(quad, quad[1]), Vector2D(1, 0)));
+	CHECK(near(XYToUV(quad, quad[2]), Vector2D(1, 1)));
+	CHECK(near(XYToUV(quad, quad[3]), Vector2D(0, 1)));
+	for (Vector2D uv : {Vector2D(0.25f, 0.75f), Vector2D(0.5f, 0.5f), Vector2D(0.9f, 0.1f)})
+		CHECK(near(XYToUV(quad, UVToXY(quad, uv)), uv, 0.002f));
+
+	// The midpoint is where the diagonals cross, which for a rectangle is its centre.
+	CHECK(near(QuadMidpoint(MakeRect(Vector2D(10, 20), Vector2D(110, 220))), Vector2D(60, 120)));
+
+	// A line with no perspective: its quad is the text box where \pos puts it, and reading the quad
+	// back gives no rotation and the scale it started with.
+	LineGeometry flat;
+	flat.pos = Vector2D(400, 300);
+	flat.org = Vector2D(400, 300);
+	flat.align = 5;   // centred both ways
+	flat.bbox = {Vector2D(0, 0), Vector2D(200, 50)};
+	std::vector<Vector2D> box = QuadFromText(flat);
+	CHECK(near(box[0], Vector2D(300, 275)));
+	CHECK(near(box[2], Vector2D(500, 325)));
+	LineGeometry read = flat;
+	CHECK(TextFromQuad(box, read, OrgMode::Center));
+	CHECK(std::abs(read.angle_x) < 0.01 && std::abs(read.angle_y) < 0.01 && std::abs(read.angle_z) < 0.01);
+	CHECK(std::abs(read.fsc.X() - 100) < 0.05 && std::abs(read.fsc.Y() - 100) < 0.05);
+	CHECK(std::abs(read.fax) < 0.001);
+	CHECK(near(read.pos, flat.pos, 0.1f));
+
+	// A turned line and back again: the tags the quad gives are the tags that draw that quad.
+	LineGeometry turned = flat;
+	turned.angle_x = 25;
+	turned.angle_y = -14;
+	turned.angle_z = 8;
+	turned.fsc = Vector2D(120, 80);
+	std::vector<Vector2D> turned_quad = QuadFromText(turned);
+	LineGeometry back = flat;
+	CHECK(TextFromQuad(turned_quad, back, OrgMode::Center));
+	CHECK(std::abs(back.angle_x - 25) < 0.05);
+	CHECK(std::abs(back.angle_y + 14) < 0.05);
+	CHECK(std::abs(back.angle_z - 8) < 0.05);
+	CHECK(std::abs(back.fsc.X() - 120) < 0.1 && std::abs(back.fsc.Y() - 80) < 0.1);
+	std::vector<Vector2D> again = QuadFromText(back);
+	for (int i = 0; i < 4; ++i) CHECK(near(again[i], turned_quad[i], 0.2f));
+
+	// \org modes: Center puts it in the middle of the quad, Keep leaves it where it was, and No \fax
+	// finds a point that takes the shear out.
+	LineGeometry centred = flat;
+	CHECK(TextFromQuad(turned_quad, centred, OrgMode::Center));
+	CHECK(near(centred.org, QuadMidpoint(turned_quad), 0.1f));
+	LineGeometry kept = flat;
+	kept.org = Vector2D(123, 456);
+	CHECK(TextFromQuad(turned_quad, kept, OrgMode::Keep));
+	CHECK(near(kept.org, Vector2D(123, 456)));
+	LineGeometry nofax = flat;
+	CHECK(TextFromQuad(turned_quad, nofax, OrgMode::NoFax));
+	CHECK(std::abs(nofax.fax) < 0.001);
+	std::vector<Vector2D> nofax_quad = QuadFromText(nofax);
+	for (int i = 0; i < 4; ++i) CHECK(near(nofax_quad[i], turned_quad[i], 0.3f));
+
+	// The border and the shadow follow the scale, so they stay the same size on the page.
+	LineGeometry edged = flat;
+	edged.bord = Vector2D(4, 4);
+	edged.shad = Vector2D(2, 2);
+	CHECK(TextFromQuad(QuadFromText(turned), edged, OrgMode::Center));
+	CHECK(std::abs(edged.bord.X() - 4 * 1.2f) < 0.05 && std::abs(edged.bord.Y() - 4 * 0.8f) < 0.05);
+	CHECK(std::abs(edged.shad.X() - 2 * 1.2f) < 0.05 && std::abs(edged.shad.Y() - 2 * 0.8f) < 0.05);
+
+	// A quad folded over on itself gives numbers that are not numbers at all, and is refused.
+	LineGeometry broken = flat;
+	CHECK(!TextFromQuad(std::vector<Vector2D>({Vector2D(0, 0), Vector2D(0, 0),
+	                                           Vector2D(0, 0), Vector2D(0, 0)}), broken, OrgMode::Center));
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
@@ -1697,6 +1782,7 @@ int main() {
 	TestFitText();
 	TestFitDocument();
 	TestPageRenderer();
+	TestPerspective();
 	TestJson();
 	TestZip();
 	TestProject();

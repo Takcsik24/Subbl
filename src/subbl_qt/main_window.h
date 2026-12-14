@@ -66,8 +66,11 @@ public:
 	QSplitter *rightSplitter() const { return right_split_; }
 	/// The vector clip's own bar, shown while that tool is on.
 	QToolBar *vectorClipBar() const { return clip_bar_; }
+	QToolBar *perspectiveBar() const { return persp_bar_; }
 	/// Hand the picked sub-tool to the vector clip.
 	void ApplyClipMode();
+	void ApplyPerspSettings();
+	void LoadPerspSettings();
 	/// The action that stands for one of the vector clip's modes.
 	static QString ClipModeAction(VisualTools::ClipMode mode);
 	ScreenWidget *screen() const { return screen_; }
@@ -330,6 +333,8 @@ private:
 	QToolBar *toolbar_ = nullptr;
 	QToolBar *visual_tools_ = nullptr;
 	QToolBar *clip_bar_ = nullptr;
+	QToolBar *persp_bar_ = nullptr;
+	int persp_org_ = 0;   ///< the perspective tool's \org mode, in the fork's bits
 	QSize last_pane_wanted_;
 	QSize pane_target_;   ///< the size the pane was last asked for, before the window's room cut it
 	bool resizing_pane_ = false;   ///< a pane sizing is already on its way after a row reflowed

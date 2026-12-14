@@ -604,6 +604,7 @@ subbl_core_src = files(
     'src/subbl/text_measure.cpp',
     'src/subbl/json.cpp',
     'src/subbl/page_layout.cpp',
+    'src/subbl/perspective.cpp',
     'src/subbl/page_renderer.cpp',
     'src/subbl/project.cpp',
     'src/subbl/txt_export.cpp',
@@ -621,6 +622,7 @@ subbl_core_src = files(
     'src/spline_curve.cpp',
     'src/utils_core.cpp',
     'src/vector2d.cpp',
+    'src/vector3d.cpp',
     'src/version.cpp',
 )
 subbl_core_deps = [libass_dep, boost_dep, zlib_dep,

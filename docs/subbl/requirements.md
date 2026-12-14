@@ -158,6 +158,23 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   Aegisub puts on the screen rather than what its array reads as: the vertices describe a strip round
   the back of each head but are drawn with `GL_LINES`, so three separate segments per axis are drawn
   and the fourth corner is never joined.
+- Perspective (G) is arch1t3cht's tool, ported from his Aegisub fork (branch `migration06`,
+  `visual_tool_perspective.cpp`), which is where it lives until it reaches upstream Aegisub; when it
+  does, Subbl moves to the upstream version. Its quad maths is `src/subbl/perspective.{h,cpp}`, kept
+  as the fork has it down to the two expressions dumped out of Mathematica, with `vector3d.{h,cpp}`
+  taken in beside `vector2d`. The line's text box, which the quad is fitted to, is measured the way
+  Aegisub measures it (`auto4_base.cpp` CalculateTextExtents: the system's own font metrics, here
+  Qt's), and a drawing by the outline of its spline. A drag on a corner writes `\frx \fry \frz
+  \fscx \fscy \fax \org \pos` and the split border and shadow (`\xbord \ybord \xshad
+  \yshad`), each left off where it comes out at the style's own value. Ctrl moves the three other
+  corners with the one dragged, Alt snaps it to the quad's diagonals, Shift holds it to one of the
+  quad's own directions, and a quad folded over on itself is refused. The tool's own bar, below the
+  tools as Aegisub puts it, holds the fork's four buttons: the surrounding plane, which of the two
+  quads a drag holds still, the 3D grid (the rotate X/Y grid, scaled to the text and moved to the
+  middle of the quad), and the `\org` mode, which is one button cycling Center, No `\fax` and Keep.
+  The surrounding plane is not a tag, so it is kept in the file's extradata under the fork's own key,
+  `_aegi_perspective_ambient_plane`, and files pass between the two programs. The settings are saved
+  as Aegisub saves them (`Tool/Visual/Perspective/*`, all off and Center by default).
 - Clip (J) is `visual_tool_clip.cpp`: a drag draws the rectangle, every corner is a feature that
   drags on its own with the opposite corner staying put, the rectangle is kept inside the page, and
   the rest of the page is shaded at the Shaded Area alpha. A line that already carries an `\iclip`
@@ -192,8 +209,6 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
 - What the edit panel and the grid may not go below is what they say they need, as Aegisub takes the
   edit box's own fitted size for its minimum (`subs_edit_box.cpp`: `SetMinSize(GetSize())`) and gives
   the grid none at all.
-- Perspective (G) is not here: this Aegisub has no perspective tool to follow (it is a later
-  addition), so there is nothing to port. The letter is left free for it.
 - A drag re-renders the page it is on, so the screen renders each page's subtitles at the size it is
   shown at rather than at the page's own size, keeps each page's scaled bitmap, throws away only the
   overlay of the page that changed, and thins the moves to twenty-five a second, with the last one

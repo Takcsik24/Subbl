@@ -402,6 +402,8 @@ void MainWindow::BuildCentral() {
 	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S")},
 	    {"visual/rotate/z", "Rotate Z", "Rotate subtitles on their Z axis", QKeySequence("D")},
 	    {"visual/rotate/xy", "Rotate XY", "Rotate subtitles on their X and Y axes", QKeySequence("F")},
+	    {"visual/perspective", "Apply 3D Perspective",
+	     "Rotate and shear subtitles to make them fit a given quad's perspective", QKeySequence("G")},
 	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H")},
 	    {"visual/clip", "Clip", "Clip subtitles to a rectangle", QKeySequence("J")},
 	    {"visual/vector_clip", "Vector Clip", "Clip subtitles to a vectorial area", QKeySequence("K")},
@@ -446,6 +448,33 @@ void MainWindow::BuildCentral() {
 	actionByName("visual/vclip/drag")->setChecked(true);
 	clip_bar_->setVisible(false);
 
+	// The perspective tool's own bar (visual_tool_perspective.cpp SetToolbar): the surrounding
+	// plane, which of the two quads a drag holds, the grid, and the \org mode, which is one button
+	// that cycles rather than a group.
+	persp_bar_ = new QToolBar(T("Perspective"));
+	persp_bar_->setObjectName("perspectiveBar");
+	persp_bar_->setOrientation(Qt::Vertical);
+	persp_bar_->setMovable(false);
+	struct PerspEntry { const char *name; const char *label; const char *help; bool check; };
+	const PerspEntry persp_tools[] = {
+	    {"visual/persp/plane", "Show Surrounding Plane",
+	     "Toggles showing a second quad for the ambient 3D plane", true},
+	    {"visual/persp/lock_outer", "Lock Outer Quad",
+	     "When the surrounding plane is also visible, switches which quad is locked. If inactive, "
+	     "the inner quad can only be resized without changing the perspective plane. If active, "
+	     "this holds for the outer quad instead.", true},
+	    {"visual/persp/grid", "Show Grid", "Toggles showing a 3D grid in the visual perspective tool", true},
+	    {"visual/persp/orgmode", "\\org Mode: Center", "Cycles through the three \\org modes", false},
+	};
+	for (auto const &entry : persp_tools) {
+		auto *a = AddAction(nullptr, entry.name, T(entry.label));
+		a->setCheckable(entry.check);
+		a->setEnabled(true);
+		a->setToolTip(T(entry.help));
+		persp_bar_->addAction(a);
+	}
+	persp_bar_->setVisible(false);
+
 	screen_ = new ScreenWidget;
 	screen_->setObjectName("screen");
 	screen_->setMinimumSize(200, 150);
@@ -461,11 +490,13 @@ void MainWindow::BuildCentral() {
 	bars_column->setSpacing(0);
 	bars_column->addWidget(visual_tools_);
 	bars_column->addWidget(clip_bar_);
+	bars_column->addWidget(persp_bar_);
 	bars_column->addStretch(1);
 	// The tools must not hold the screen open: on a short window they are squeezed and a toolbar
 	// offers what does not fit through its own ">>" button, rather than the screen losing its shape.
 	visual_tools_->setMinimumHeight(0);
 	clip_bar_->setMinimumHeight(0);
+	persp_bar_->setMinimumHeight(0);
 	bars->setMinimumHeight(0);
 	row->addWidget(bars);
 	row->addWidget(screen_, 1);
@@ -1039,12 +1070,12 @@ void MainWindow::WireActions() {
 	screen_->on_press = [this](size_t page, QPointF point, QPoint view) {
 		// Ctrl snaps a rotation to 30 degrees and Shift holds one axis, as in Aegisub
 		const auto keys = QApplication::keyboardModifiers();
-		tools_.SetModifiers(keys & Qt::ControlModifier, keys & Qt::ShiftModifier);
+		tools_.SetModifiers(keys & Qt::ControlModifier, keys & Qt::ShiftModifier, keys & Qt::AltModifier);
 		return tools_.Press(page, point * ScriptUnits(page), QPointF(view));
 	};
 	screen_->on_drag = [this](QPointF point, QPoint view) {
 		const auto keys = QApplication::keyboardModifiers();
-		tools_.SetModifiers(keys & Qt::ControlModifier, keys & Qt::ShiftModifier);
+		tools_.SetModifiers(keys & Qt::ControlModifier, keys & Qt::ShiftModifier, keys & Qt::AltModifier);
 		tools_.Move(point * ScriptUnits(screen_->CurrentPage()), QPointF(view));
 	};
 	screen_->on_release = [this] {
@@ -1060,6 +1091,15 @@ void MainWindow::WireActions() {
 		const QString name = ClipModeAction(mode);
 		if (QAction *action = actionByName(name)) action->setChecked(true);
 	};
+	// The perspective tool's bar: three toggles, and one button that cycles the \org mode
+	// (visual_tool_perspective.cpp OnSubTool).
+	for (const char *name : {"visual/persp/plane", "visual/persp/lock_outer", "visual/persp/grid"})
+		connect(actionByName(name), &QAction::toggled, this, [this](bool) { ApplyPerspSettings(); });
+	connect(actionByName("visual/persp/orgmode"), &QAction::triggered, this, [this] {
+		persp_org_ = (((persp_org_ >> 4) + 1) % 3) << 4;
+		ApplyPerspSettings();
+	});
+	LoadPerspSettings();
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
 		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
 	});
@@ -1706,12 +1746,14 @@ void MainWindow::ApplyVisualTool() {
 	if (actionByName("visual/drag")->isChecked()) tool = Tool::Drag;
 	else if (actionByName("visual/rotate/z")->isChecked()) tool = Tool::RotateZ;
 	else if (actionByName("visual/rotate/xy")->isChecked()) tool = Tool::RotateXY;
+	else if (actionByName("visual/perspective")->isChecked()) tool = Tool::Perspective;
 	else if (actionByName("visual/scale")->isChecked()) tool = Tool::Scale;
 	else if (actionByName("visual/clip")->isChecked()) tool = Tool::Clip;
 	else if (actionByName("visual/vector_clip")->isChecked()) tool = Tool::VectorClip;
 	tools_.SetTool(tool);
 	tools_.linked_move = linked_move_;
 	if (clip_bar_) clip_bar_->setVisible(tool == Tool::VectorClip);
+	if (persp_bar_) persp_bar_->setVisible(tool == Tool::Perspective);
 	RefreshToolMarks();
 }
 
@@ -1735,6 +1777,53 @@ QString MainWindow::ClipModeAction(VisualTools::ClipMode mode) {
 	return QLatin1String("visual/vclip/drag");
 }
 
+void MainWindow::ApplyPerspSettings() {
+	// visual_tool_perspective.cpp SetSubTool: the buttons are the settings, the lock only means
+	// something while the plane is shown, and the \org button carries the mode it is on.
+	int settings = 0;
+	if (actionByName("visual/persp/plane")->isChecked()) settings |= VisualTools::PerspOuter;
+	if (actionByName("visual/persp/lock_outer")->isChecked()) settings |= VisualTools::PerspLockOuter;
+	if (actionByName("visual/persp/grid")->isChecked()) settings |= VisualTools::PerspGrid;
+	settings |= persp_org_;
+	actionByName("visual/persp/lock_outer")->setEnabled((settings & VisualTools::PerspOuter) != 0);
+
+	struct OrgLabel { const char *label; const char *help; };
+	const OrgLabel org_labels[] = {
+	    {"\\org Mode: Center", "Puts \\org at the center of the perspective quad"},
+	    {"\\org Mode: No \\fax",
+	     "Finds a value for \\org where \\fax can be zero, if possible. Use this mode if your event "
+	     "contains line breaks."},
+	    {"\\org Mode: Keep", "Fixes the position of \\org"},
+	};
+	const OrgLabel &org = org_labels[(persp_org_ >> 4) % 3];
+	QAction *org_action = actionByName("visual/persp/orgmode");
+	org_action->setText(T(org.label));
+	org_action->setToolTip(T(org.label) + QString(". ") + T("Click to cycle.") + "\n" + T(org.help));
+
+	QSettings settings_file;
+	settings_file.setValue("tool/visual/perspective/outer",
+	                       (settings & VisualTools::PerspOuter) != 0);
+	settings_file.setValue("tool/visual/perspective/outer_locked",
+	                       (settings & VisualTools::PerspLockOuter) != 0);
+	settings_file.setValue("tool/visual/perspective/grid", (settings & VisualTools::PerspGrid) != 0);
+	settings_file.setValue("tool/visual/perspective/org_mode", persp_org_ >> 4);
+
+	tools_.SetPerspSettings(settings);
+	RefreshToolMarks();
+}
+
+void MainWindow::LoadPerspSettings() {
+	QSettings settings;
+	auto check = [&](const char *name, const char *key) {
+		actionByName(name)->setChecked(settings.value(key, false).toBool());
+	};
+	check("visual/persp/plane", "tool/visual/perspective/outer");
+	check("visual/persp/lock_outer", "tool/visual/perspective/outer_locked");
+	check("visual/persp/grid", "tool/visual/perspective/grid");
+	persp_org_ = (settings.value("tool/visual/perspective/org_mode", 0).toInt() % 3) << 4;
+	ApplyPerspSettings();
+}
+
 void MainWindow::ApplyClipMode() {
 	for (auto const &entry : kClipModes)
 		if (actionByName(entry.name)->isChecked()) { tools_.SetClipMode(entry.mode); break; }
@@ -1742,8 +1831,9 @@ void MainWindow::ApplyClipMode() {
 }
 
 void MainWindow::RefreshToolMarks() {
-	// the clip follows the line that is picked now
+	// the clip and the perspective quad follow the line that is picked now
 	tools_.RefreshSpline();
+	tools_.RefreshPerspective();
 	std::vector<ScreenWidget::ToolMarks> all;
 	// what a script unit is on screen right now: the parts Aegisub keeps the same size whatever the
 	// zoom (a ring's smallest radius, the grid) are worked out from it

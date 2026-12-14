@@ -8,10 +8,15 @@
 #include "ass_file.h"
 #include "ass_style.h"
 #include "ass_override.h"
+#include "subbl/tag_edit.h"
+#include "spline_curve.h"
 
+#include <QFont>
+#include <QFontMetricsF>
 #include <QLineF>
 
 #include <algorithm>
+#include <limits>
 #include <set>
 #include <cmath>
 
@@ -84,7 +89,9 @@ void VisualTools::SetTool(Tool tool) {
 	dragging_ = false;
 	row_ = -1;
 	spline_row_ = -1;        // the clip is read from the line again when the tool is picked
+	persp_group_ = -1;
 	if (tool == Tool::VectorClip) RefreshSpline(true);
+	if (tool == Tool::Perspective) RefreshPerspective(true);
 }
 
 std::optional<QPointF> VisualTools::PositionOf(AssDialogue const &line) const {
@@ -191,6 +198,13 @@ bool VisualTools::Press(size_t page, QPointF point, QPointF view) {
 		return true;
 	}
 
+	if (tool_ == Tool::Perspective) {
+		const int row = doc_.ActiveRow();
+		if (row < 0 || doc_.PageOfLine(row) != page) return false;
+		row_ = row;
+		return PressPerspective(point);
+	}
+
 	if (tool_ == Tool::VectorClip) {
 		const int row = doc_.ActiveRow();
 		if (row < 0 || doc_.PageOfLine(row) != page) return false;
@@ -295,6 +309,7 @@ void VisualTools::Move(QPointF point, QPointF view) {
 	}
 
 	if (tool_ == Tool::Clip) { SetClip(point); return; }
+	if (tool_ == Tool::Perspective) { MovePerspective(point); return; }
 	if (tool_ == Tool::VectorClip) { MoveVectorClip(point); return; }
 
 	if (tool_ != Tool::Drag) return;
@@ -305,6 +320,12 @@ void VisualTools::Move(QPointF point, QPointF view) {
 
 void VisualTools::Release() {
 	if (tool_ == Tool::VectorClip) ReleaseVectorClip();
+	if (tool_ == Tool::Perspective && persp_group_ >= 0) {
+		// the fork's EndDrag: the quad is where the next drag starts from, and the plane is saved
+		SaveQuad();
+		SaveOuterToLines();
+		persp_group_ = -1;
+	}
 	dragging_ = false;
 	org_drag_ = false;
 	row_ = -1;
@@ -318,6 +339,11 @@ std::string VisualTools::CoalesceId() const {
 bool VisualTools::DoubleClick(size_t page, QPointF point) {
 	// Aegisub's VisualToolDrag::OnDoubleClick: the whole selection moves by the step that puts the
 	// active line under the mouse, and the commit is called "positioning".
+	if (tool_ == Tool::Perspective) {
+		const int active = doc_.ActiveRow();
+		if (active < 0 || doc_.PageOfLine(active) != page) return false;
+		return DoubleClickPerspective(point);
+	}
 	if (tool_ != Tool::Drag) return false;
 	const int active = doc_.ActiveRow();
 	AssDialogue *line = active >= 0 ? doc_.Line(active) : nullptr;
@@ -644,6 +670,12 @@ VisualTools::Marks VisualTools::MarksFor(size_t page) const {
 		AssDialogue const *line = active >= 0 ? doc_.Line(active) : nullptr;
 		if (!line || doc_.PageOfLine(active) != page) return marks;
 		AddVectorClipShapes(marks);
+		return marks;
+	}
+	if (tool_ == Tool::Perspective) {
+		AssDialogue const *line = active >= 0 ? doc_.Line(active) : nullptr;
+		if (!line || doc_.PageOfLine(active) != page) return marks;
+		AddPerspectiveShapes(marks);
 		return marks;
 	}
 	if (tool_ == Tool::RotateZ || tool_ == Tool::RotateXY || tool_ == Tool::Clip) {
@@ -1053,6 +1085,557 @@ void VisualTools::AddVectorClipShapes(Marks &marks) const {
 		point.square = clip_features_[i].square;
 		point.state = int(i) == clip_feature_ ? 2 : picked_.count(i) ? 1 : 0;
 		marks.points.push_back(point);
+	}
+}
+
+}
+
+// --- The perspective tool ----------------------------------------------------------------------
+// Ported from arch1t3cht's Aegisub fork (branch migration06, visual_tool_perspective.cpp), which is
+// where this tool lives until it reaches upstream Aegisub. The quad maths is in subbl/perspective;
+// what follows is the part that reads and writes the lines and works the corners.
+
+namespace subbl_qt {
+namespace {
+
+Vector2D V(QPointF p) { return Vector2D(float(p.x()), float(p.y())); }
+QPointF P(Vector2D v) { return QPointF(v.X(), v.Y()); }
+
+/// Which kind of feature a press grabbed, as the fork numbers them.
+enum PerspFeature { FeatureInner = 0, FeatureOuter = 1, FeatureCenter = 2, FeatureOrg = 3 };
+
+/// Take a tag off the line, as Aegisub's RemoveOverride does.
+void RemoveTag(AssDialogue &line, std::string const &tag) {
+	auto blocks = line.ParseTags();
+	bool found = false;
+	for (auto const &block : blocks) {
+		if (block->GetType() != AssBlockType::OVERRIDE) continue;
+		auto *ovr = static_cast<AssDialogueBlockOverride *>(block.get());
+		const size_t before = ovr->Tags.size();
+		ovr->Tags.erase(std::remove_if(ovr->Tags.begin(), ovr->Tags.end(),
+		                               [&](AssOverrideTag const &t) { return t.Name == tag; }),
+		                ovr->Tags.end());
+		found = found || ovr->Tags.size() != before;
+	}
+	if (found) line.UpdateText(blocks);
+}
+
+/// The fork's WrapSetOverride: a tag that comes out at its default is taken off instead of written.
+void WrapSetOverride(AssDialogue &line, std::string const &tag, double value, int precision,
+                     double fallback = 0) {
+	const std::string format = "%." + std::to_string(precision) + "f";
+	const std::string formatted = agi::format(format.c_str(), value);
+	const std::string fallback_text = agi::format(format.c_str(), fallback);
+	if (formatted == fallback_text ||
+	    (fallback == 0 && agi::format(format.c_str(), -value) == fallback_text))
+		RemoveTag(line, tag);
+	else
+		SetTag(line, tag, formatted);
+}
+
+/// Aegisub measures a line's text with the system's own font metrics (auto4_base.cpp
+/// CalculateTextExtents); Qt's are the same measurements from the same fonts.
+bool TextExtents(AssStyle const &style, std::string const &text, double &width, double &height) {
+	width = height = 0;
+	const double fontsize = style.fontsize * 64;
+	const double spacing = style.spacing * 64;
+	QFont font(QString::fromStdString(style.font));
+	font.setPixelSize(int(std::max(1.0, fontsize)));
+	font.setBold(style.bold);
+	font.setItalic(style.italic);
+	font.setUnderline(style.underline);
+	const QFontMetricsF metrics(font);
+	const QString line = QString::fromStdString(text);
+	if (spacing != 0) {
+		// With spacing between the characters, kerning must not be used, so each one is measured
+		// on its own.
+		for (QChar c : line) {
+			const double a = metrics.horizontalAdvance(c), b = metrics.height();
+			const double scaling = fontsize / (b > 0 ? b : 1);
+			width += (a + spacing) * scaling;
+			height = std::max(height, b * scaling);
+		}
+	} else {
+		const double a = metrics.horizontalAdvance(line), b = metrics.height();
+		const double scaling = fontsize / (b > 0 ? b : 1);
+		width = a * scaling;
+		height = b * scaling;
+	}
+	width = style.scalex / 100 * width / 64;
+	height = style.scaley / 100 * height / 64;
+	return true;
+}
+
+}
+
+std::pair<Vector2D, Vector2D> VisualTools::BaseExtents(AssDialogue &line) const {
+	// visual_tool.cpp GetLineBaseExtents: a drawing is measured by its outline, text by its font,
+	// both before \fscx and \fscy are applied.
+	AssStyle style = subbl::StyleOfLine(doc_, &line);
+	style.scalex = 100;
+	style.scaley = 100;
+
+	auto blocks = line.ParseTags();
+	bool drawing = false;
+	int draw_scale = 1;
+	std::string drawing_text;
+	for (auto const &block : blocks) {
+		if (block->GetType() == AssBlockType::OVERRIDE) {
+			for (auto const &tag : static_cast<AssDialogueBlockOverride *>(block.get())->Tags) {
+				if (tag.Name == "\\p" && !tag.Params.empty()) {
+					draw_scale = tag.Params[0].Get<int>(0);
+					drawing = draw_scale > 0;
+				}
+				if (tag.Name == "\\fs" && !tag.Params.empty())
+					style.fontsize = tag.Params[0].Get<double>(style.fontsize);
+				if (tag.Name == "\\fn" && !tag.Params.empty())
+					style.font = tag.Params[0].Get<std::string>(style.font);
+			}
+		}
+		if (block->GetType() == AssBlockType::DRAWING) drawing_text += block->GetText();
+	}
+
+	if (drawing) {
+		Spline spline;
+		spline.SetScale(draw_scale);
+		spline.DecodeFromAss(drawing_text);
+		if (spline.empty()) return {Vector2D(0, 0), Vector2D(0, 0)};
+		float left = std::numeric_limits<float>::max(), top = std::numeric_limits<float>::max();
+		float right = -std::numeric_limits<float>::max(), bottom = -std::numeric_limits<float>::max();
+		for (SplineCurve const &curve : spline) {
+			// the fork reads SplineCurve::AnchorPoints(); these are the same points
+			std::vector<Vector2D> anchors{curve.p1};
+			if (curve.type == SplineCurve::LINE) anchors.push_back(curve.p2);
+			if (curve.type == SplineCurve::BICUBIC) {
+				anchors.push_back(curve.p2);
+				anchors.push_back(curve.p3);
+				anchors.push_back(curve.p4);
+			}
+			for (Vector2D point : anchors) {
+				left = std::min(left, point.X());
+				top = std::min(top, point.Y());
+				right = std::max(right, point.X());
+				bottom = std::max(bottom, point.Y());
+			}
+		}
+		return {Vector2D(left, top), Vector2D(right, bottom)};
+	}
+
+	std::string text = line.GetStrippedText();
+	double width = 0, height = 0;
+	size_t at = 0;
+	for (;;) {
+		const size_t brk = text.find("\\N", at);
+		const std::string one = text.substr(at, brk == std::string::npos ? std::string::npos : brk - at);
+		double line_width = 0, line_height = 0;
+		if (!TextExtents(style, one, line_width, line_height)) {
+			line_width = style.fontsize * double(one.size());
+			line_height = style.fontsize;
+		}
+		width = std::max(width, line_width);
+		height += line_height;
+		if (brk == std::string::npos) break;
+		at = brk + 2;
+	}
+	return {Vector2D(0, 0), Vector2D(float(width), float(height))};
+}
+
+subbl::LineGeometry VisualTools::GeometryOf(AssDialogue &line) const {
+	// visual_tool.cpp's GetLine... helpers: the tag if the line has one, else the style.
+	const AssStyle style = subbl::StyleOfLine(doc_, &line);
+	subbl::LineGeometry geom;
+	const auto pos = PositionOf(line);
+	const auto org = OriginOf(line);
+	geom.pos = V(pos.value_or(QPointF(0, 0)));
+	geom.org = V(org.value_or(pos.value_or(QPointF(0, 0))));
+	const QPointF rotation = RotationXYOf(line);
+	geom.angle_x = float(rotation.x());
+	geom.angle_y = float(rotation.y());
+	geom.angle_z = float(RotationZOf(line));
+	geom.fax = float(NumberOf(line, "\\fax", 0));
+	geom.fay = float(NumberOf(line, "\\fay", 0));
+	geom.fsc = Vector2D(float(NumberOf(line, "\\fscx", style.scalex)),
+	                    float(NumberOf(line, "\\fscy", style.scaley)));
+	const double bord = NumberOf(line, "\\bord", style.outline_w);
+	geom.bord = Vector2D(float(NumberOf(line, "\\xbord", bord)), float(NumberOf(line, "\\ybord", bord)));
+	const double shad = NumberOf(line, "\\shad", style.shadow_w);
+	geom.shad = Vector2D(float(NumberOf(line, "\\xshad", shad)), float(NumberOf(line, "\\yshad", shad)));
+	geom.align = int(NumberOf(line, "\\an", style.alignment));
+	geom.bbox = BaseExtents(line);
+	return geom;
+}
+
+void VisualTools::SetPerspSettings(int settings) {
+	persp_settings_ = settings;
+	RefreshPerspective(true);
+}
+
+void VisualTools::PerspUpdateInner() {
+	std::vector<Vector2D> uv = subbl::MakeRect(persp_c1_, persp_c2_);
+	for (int i = 0; i < 4; i++) inner_[i] = subbl::UVToXY(outer_, uv[i]);
+}
+
+void VisualTools::PerspUpdateOuter() {
+	if (!PerspHasOuter()) return;
+	std::vector<Vector2D> uv = subbl::MakeRect(-persp_c1_ / (persp_c2_ - persp_c1_),
+	                                           (1 - persp_c1_) / (persp_c2_ - persp_c1_));
+	for (int i = 0; i < 4; i++) outer_[i] = subbl::UVToXY(inner_, uv[i]);
+}
+
+void VisualTools::TextToQuad() {
+	// The fork's TextToPersp: the line's tags say where its four corners are, and the plane around
+	// them is whatever was saved on the line last time.
+	const int row = doc_.ActiveRow();
+	AssDialogue *line = row >= 0 ? doc_.Line(row) : nullptr;
+	if (!line) return;
+	persp_row_ = row;
+	persp_ = GeometryOf(*line);
+	inner_ = subbl::QuadFromText(persp_);
+	if (outer_.size() != 4) outer_.assign(4, Vector2D(0, 0));
+
+	for (auto const &extra : doc_.Ass().GetExtradata(line->ExtradataIds.get())) {
+		if (extra.key != subbl::kAmbientPlaneKey) continue;
+		const auto saved = subbl::ParseAmbientPlane(extra.value);
+		if (!saved) break;
+		const Vector2D d1 = subbl::XYToUV(*saved, inner_[0]);
+		const Vector2D d2 = subbl::XYToUV(*saved, inner_[2]);
+		if (std::isfinite(d1.X()) && std::isfinite(d1.Y()) && std::isfinite(d2.X()) && std::isfinite(d2.Y())) {
+			persp_c1_ = d1;
+			persp_c2_ = d2;
+		}
+	}
+	PerspUpdateOuter();
+}
+
+bool VisualTools::QuadToText() {
+	// The fork's InnerToText: the quad says what the tags are, and they go on every selected line.
+	if (!subbl::TextFromQuad(inner_, persp_, subbl::OrgMode(PerspOrg() >> 4))) return false;
+
+	std::vector<int> rows = doc_.Selection();
+	if (rows.empty() && persp_row_ >= 0) rows.push_back(persp_row_);
+	doc_.Edit();
+	std::vector<int> touched;
+	for (int row : rows) {
+		AssDialogue *line = doc_.Line(row);
+		if (!line) continue;
+		const AssStyle style = subbl::StyleOfLine(doc_, line);
+		WrapSetOverride(*line, "\\fax", persp_.fax, 6);
+		WrapSetOverride(*line, "\\fay", 0, 6);
+		WrapSetOverride(*line, "\\fscx", persp_.fsc.X(), 2, style.scalex);
+		WrapSetOverride(*line, "\\fscy", persp_.fsc.Y(), 2, style.scaley);
+		WrapSetOverride(*line, "\\frz", persp_.angle_z, 4, style.angle);
+		WrapSetOverride(*line, "\\frx", persp_.angle_x, 4);
+		WrapSetOverride(*line, "\\fry", persp_.angle_y, 4);
+		RemoveTag(*line, "\\bord");
+		RemoveTag(*line, "\\shad");
+		WrapSetOverride(*line, "\\xbord", persp_.bord.X(), 2, style.outline_w);
+		WrapSetOverride(*line, "\\ybord", persp_.bord.Y(), 2, style.outline_w);
+		WrapSetOverride(*line, "\\xshad", persp_.shad.X(), 2, style.shadow_w);
+		WrapSetOverride(*line, "\\yshad", persp_.shad.Y(), 2, style.shadow_w);
+		SetTag(*line, "\\org", "(" + Num(persp_.org.X()) + "," + Num(persp_.org.Y()) + ")");
+		SetTag(*line, "\\pos", "(" + Num(persp_.pos.X()) + "," + Num(persp_.pos.Y()) + ")");
+		touched.push_back(row);
+	}
+	doc_.Commit("visual typesetting", subbl::DocumentChange::Kind::LineText, touched, CoalesceId());
+	return true;
+}
+
+void VisualTools::SaveQuad() {
+	old_inner_ = inner_;
+	old_outer_ = outer_;
+}
+
+void VisualTools::SaveOuterToLines() {
+	// The plane around the text is not a tag, so the fork keeps it in the file's extradata.
+	if (!PerspHasOuter()) return;
+	const auto descriptor = subbl::AmbientPlaneText(outer_);
+	if (!descriptor) return;
+	std::vector<int> rows = doc_.Selection();
+	if (rows.empty() && persp_row_ >= 0) rows.push_back(persp_row_);
+	const uint32_t id = doc_.Edit().AddExtradata(subbl::kAmbientPlaneKey, *descriptor);
+	std::vector<int> touched;
+	for (int row : rows) {
+		AssDialogue *line = doc_.Line(row);
+		if (!line) continue;
+		std::vector<uint32_t> extra = line->ExtradataIds.get();
+		std::vector<ExtradataEntry> entries = doc_.Ass().GetExtradata(extra);
+		for (int i = int(entries.size()) - 1; i >= 0; i--)
+			if (entries[i].key == subbl::kAmbientPlaneKey)
+				extra.erase(extra.begin() + i, extra.begin() + i + 1);
+		extra.push_back(id);
+		line->ExtradataIds = extra;
+		touched.push_back(row);
+	}
+	doc_.Commit("visual typesetting", subbl::DocumentChange::Kind::LineText, touched, CoalesceId());
+}
+
+void VisualTools::RefreshPerspective(bool force) {
+	if (tool_ != Tool::Perspective) return;
+	if (!force && dragging_) return;
+	if (inner_.size() != 4) inner_.assign(4, Vector2D(0, 0));
+	TextToQuad();
+	SaveQuad();
+}
+
+std::vector<QPointF> VisualTools::PerspectiveQuad(bool outer) const {
+	std::vector<QPointF> quad;
+	for (Vector2D corner : outer ? outer_ : inner_) quad.push_back(P(corner));
+	return quad;
+}
+
+bool VisualTools::PressPerspective(QPointF point) {
+	// Aegisub picks the feature the mouse is over, the one drawn last winning. The corners of the
+	// quad being dragged come first here, as the fork puts them in the list after the centre.
+	RefreshPerspective();
+	if (inner_.size() != 4) return false;
+	persp_group_ = -1;
+	double best = kGrabRadius;
+	auto consider = [&](int group, int index, Vector2D at) {
+		const double away = QLineF(P(at), point).length();
+		if (away > best) return;
+		best = away;
+		persp_group_ = group;
+		persp_index_ = index;
+		persp_grab_ = P(at) - point;
+	};
+	consider(FeatureCenter, 0, subbl::QuadMidpoint(inner_));
+	if (PerspOrg() == PerspOrgKeep) consider(FeatureOrg, 0, persp_.org);
+	for (int i = 0; i < 4; i++) {
+		consider(FeatureInner, i, inner_[i]);
+		if (PerspHasOuter()) consider(FeatureOuter, i, outer_[i]);
+	}
+	if (persp_group_ < 0) return false;
+	SaveQuad();
+	dragging_ = true;
+	return true;
+}
+
+void VisualTools::MovePerspective(QPointF point) {
+	if (persp_group_ < 0) return;
+	const std::vector<Vector2D> &quad = old_inner_;
+	QPointF wanted = point + persp_grab_;
+
+	// VisualToolPerspectiveDraggableFeature::UpdateDrag: Shift holds the step to one of the quad's
+	// own directions, not to the screen's, so a corner slides along the plane.
+	const bool centre_moves_quad = persp_group_ == FeatureCenter && !(PerspHasOuter() && !PerspOuterLocked());
+	if (shift_ && !(ctrl_ && alt_) && !centre_moves_quad && quad.size() == 4) {
+		Vector2D at = persp_group_ == FeatureCenter ? subbl::QuadMidpoint(quad)
+		              : persp_group_ == FeatureOrg  ? persp_.org
+		              : persp_group_ == FeatureInner ? old_inner_[persp_index_] : old_outer_[persp_index_];
+		Vector2D step = V(wanted) - at;
+		const Vector2D uv = subbl::XYToUV(quad, at);
+		Vector2D axis1 = (subbl::UVToXY(quad, uv + Vector2D(1, 0)) - at).Unit();
+		Vector2D axis2 = (subbl::UVToXY(quad, uv + Vector2D(0, 1)) - at).Unit();
+		const Vector2D snap1 = step.Dot(axis1) * axis1;
+		const Vector2D snap2 = step.Dot(axis2) * axis2;
+		step = (snap1 - step).SquareLen() <= (snap2 - step).SquareLen() ? snap1 : snap2;
+		wanted = P(at + step);
+	}
+
+	if (persp_group_ == FeatureInner) inner_[persp_index_] = V(wanted);
+	else if (persp_group_ == FeatureOuter) outer_[persp_index_] = V(wanted);
+	else if (persp_group_ == FeatureCenter) persp_center_ = V(wanted);
+	else if (persp_group_ == FeatureOrg) persp_.org = V(wanted);
+	PerspDrag(persp_group_, persp_index_);
+}
+
+void VisualTools::PerspDrag(int group, int index) {
+	// The fork's VisualToolPerspective::UpdateDrag, corner by corner.
+	if (group == FeatureCenter) {
+		const Vector2D old_center = subbl::QuadMidpoint(inner_);
+		const Vector2D moved = persp_center_;
+		if (PerspHasOuter() && !PerspOuterLocked()) {
+			const Vector2D olduv = subbl::XYToUV(outer_, old_center);
+			const Vector2D newuv = subbl::XYToUV(outer_, moved);
+			persp_c1_ = persp_c1_ + newuv - olduv;
+			persp_c2_ = persp_c2_ + newuv - olduv;
+			PerspUpdateInner();
+		} else {
+			const Vector2D step = moved - old_center;
+			for (int i = 0; i < 4; i++) inner_[i] = inner_[i] + step;
+			PerspUpdateOuter();
+		}
+	}
+
+	std::vector<Vector2D> *changed = nullptr;
+	std::vector<Vector2D> const *changed_old = nullptr;
+	if (group == FeatureInner) { changed = &inner_; changed_old = &old_inner_; }
+	else if (PerspHasOuter() && group == FeatureOuter) { changed = &outer_; changed_old = &old_outer_; }
+
+	if (changed && !ctrl_) {
+		// Validate: if the quad is not convex, its diagonals cross outside it.
+		const Vector2D diag1 = (*changed)[2] - (*changed)[0];
+		const Vector2D diag2 = (*changed)[1] - (*changed)[3];
+		const Vector2D b = (*changed)[3] - (*changed)[0];
+		float la1, la2;
+		subbl::Solve2x2(diag1.X(), diag2.X(), diag1.Y(), diag2.Y(), b.X(), b.Y(), la1, la2);
+		if (la1 < 0 || la1 > 1 || -la2 < 0 || -la2 > 1) {
+			TextToQuad();
+			return;
+		}
+	}
+
+	if (ctrl_ && changed) {
+		// Ctrl moves the three other corners with the one dragged, keeping the quad symmetric.
+		if (alt_) {
+			if (shift_) {
+				int best = -1;
+				float nearest = -1;
+				for (int j = 0; j < 4; j++) {
+					const float away = ((*changed)[index] - (*changed_old)[j]).SquareLen();
+					if (best == -1 || away < nearest) { best = j; nearest = away; }
+				}
+				(*changed)[index] = (*changed_old)[best];
+			} else {
+				const Vector2D center = subbl::QuadMidpoint(*changed_old);
+				Vector2D step = (*changed)[index] - center;
+				const Vector2D axis1 = ((*changed_old)[0] - center).Unit();
+				const Vector2D axis2 = ((*changed_old)[1] - center).Unit();
+				const Vector2D snap1 = step.Dot(axis1) * axis1;
+				const Vector2D snap2 = step.Dot(axis2) * axis2;
+				step = (snap1 - step).SquareLen() <= (snap2 - step).SquareLen() ? snap1 : snap2;
+				(*changed)[index] = center + step;
+			}
+		}
+
+		const Vector2D relUV = subbl::XYToUV(*changed_old, (*changed)[index]) - Vector2D(0.5, 0.5);
+		for (int j = 0; j < 4; j++) {
+			const Vector2D flipi(index == 1 || index == 2 ? -1 : 1, index >= 2 ? -1 : 1);
+			const Vector2D flipj(j == 1 || j == 2 ? -1 : 1, j >= 2 ? -1 : 1);
+			(*changed)[j] = subbl::UVToXY(*changed_old, Vector2D(0.5, 0.5) + relUV * flipi * flipj);
+		}
+
+		if (PerspHasOuter()) {
+			if (group == FeatureInner) {
+				if (!PerspOuterLocked()) {
+					persp_c1_ = subbl::XYToUV(outer_, inner_[0]);
+					persp_c2_ = subbl::XYToUV(outer_, inner_[2]);
+					PerspUpdateInner();
+				} else {
+					PerspUpdateOuter();
+				}
+			} else if (group == FeatureOuter) {
+				if (PerspOuterLocked()) {
+					persp_c1_ = subbl::XYToUV(outer_, inner_[0]);
+					persp_c2_ = subbl::XYToUV(outer_, inner_[2]);
+					PerspUpdateOuter();
+				} else {
+					PerspUpdateInner();
+				}
+			}
+		}
+	} else if (changed && PerspHasOuter()) {
+		// Normally dragging one corner
+		if (group == FeatureInner) {
+			if (!PerspOuterLocked()) {
+				const Vector2D newuv = subbl::XYToUV(outer_, inner_[index]);
+				persp_c1_ = Vector2D(index == 0 || index == 3 ? newuv.X() : persp_c1_.X(),
+				                     index < 2 ? newuv.Y() : persp_c1_.Y());
+				persp_c2_ = Vector2D(index == 0 || index == 3 ? persp_c2_.X() : newuv.X(),
+				                     index < 2 ? persp_c2_.Y() : newuv.Y());
+				PerspUpdateInner();
+			} else {
+				PerspUpdateOuter();
+			}
+		} else if (group == FeatureOuter) {
+			if (PerspOuterLocked()) {
+				Vector2D d1 = -persp_c1_ / (persp_c2_ - persp_c1_);
+				Vector2D d2 = (1 - persp_c1_) / (persp_c2_ - persp_c1_);
+				const Vector2D newuv = subbl::XYToUV(inner_, outer_[index]);
+				d1 = Vector2D(index == 0 || index == 3 ? newuv.X() : d1.X(),
+				              index < 2 ? newuv.Y() : d1.Y());
+				d2 = Vector2D(index == 0 || index == 3 ? d2.X() : newuv.X(),
+				              index < 2 ? d2.Y() : newuv.Y());
+				persp_c1_ = -d1 / (d2 - d1);
+				persp_c2_ = (1 - d1) / (d2 - d1);
+				PerspUpdateOuter();
+			} else {
+				PerspUpdateInner();
+			}
+		}
+	}
+
+	if (!QuadToText()) TextToQuad();
+}
+
+bool VisualTools::DoubleClickPerspective(QPointF point) {
+	// The fork's OnDoubleClick: the nearest corner of the quad being worked on jumps to the mouse.
+	RefreshPerspective();
+	if (inner_.size() != 4) return false;
+	const bool outer = PerspHasOuter() && !PerspOuterLocked();
+	std::vector<Vector2D> &quad = outer ? outer_ : inner_;
+	int nearest = 0;
+	double best = -1;
+	for (int i = 0; i < 4; i++) {
+		const double away = QLineF(P(quad[i]), point).length();
+		if (best < 0 || away < best) { best = away; nearest = i; }
+	}
+	SaveQuad();
+	quad[nearest] = V(point);
+	PerspDrag(outer ? FeatureOuter : FeatureInner, nearest);
+	SaveQuad();
+	SaveOuterToLines();
+	return true;
+}
+
+void VisualTools::AddPerspectiveShapes(Marks &marks) const {
+	// The fork's Draw(): the quad that is being worked on is drawn solid and the other dashed, with
+	// a small circle on every corner, a triangle in the middle, and the grid when it is asked for.
+	if (inner_.size() != 4) return;
+	auto edge = [&](Vector2D from, Vector2D to, bool dashed) {
+		Shape line;
+		line.kind = Shape::Kind::Line;
+		line.points = {P(from), P(to)};
+		line.pen = Ink::LinesPrimary;
+		line.dashed = dashed;
+		marks.shapes.push_back(line);
+	};
+	for (int i = 0; i < 4; i++) {
+		if (PerspHasOuter()) {
+			edge(outer_[i], outer_[(i + 1) % 4], true);
+			edge(inner_[i], inner_[(i + 1) % 4], false);
+		} else {
+			edge(inner_[i], inner_[(i + 1) % 4], true);
+		}
+	}
+	for (int i = 0; i < 4; i++) {
+		marks.points.push_back({P(inner_[i]), false, 0});
+		if (PerspHasOuter()) marks.points.push_back({P(outer_[i]), false, 0});
+	}
+	marks.triangles.push_back(P(subbl::QuadMidpoint(inner_)));
+	if (PerspOrg() == PerspOrgKeep) marks.triangles.push_back(P(persp_.org));
+
+	if (!(persp_settings_ & PerspGrid)) return;
+	// The same grid as the rotate X/Y tool, scaled to the text's own size and moved to the middle
+	// of the quad (the fork copies it from visual_tool_rotatexy.cpp and adds those two steps).
+	const double height = persp_.bbox.second.Y() - persp_.bbox.first.Y();
+	const int radius = 15, spacing = 20, half_line = spacing * (radius + 1);
+	const double fade_factor = 0.9 / radius;
+	const double grid_scale = height / spacing / 4;
+	const Vector2D middle = subbl::QuadMidpoint(inner_);
+	const QPointF offset = grid_scale == 0 ? QPointF(0, 0)
+	                                       : P((middle - persp_.org) / float(grid_scale));
+	auto at = [&](double x, double y) {
+		return P(persp_.org) + Project(QPointF((x + offset.x()) * grid_scale, (y + offset.y()) * grid_scale),
+		                               persp_.angle_x, persp_.angle_y, persp_.angle_z,
+		                               persp_.fsc.X(), persp_.fsc.Y(), persp_.fax, persp_.fay);
+	};
+	for (int i = -radius; i <= radius; ++i) {
+		const double pos = spacing * i;
+		const double alpha = 1 - std::abs(i) * fade_factor;
+		for (int axis = 0; axis < 2; ++axis)
+			for (int side = -1; side <= 1; side += 2) {
+				const double end = side * double(half_line);
+				Shape half;
+				half.kind = Shape::Kind::Line;
+				half.points = axis == 0 ? std::vector<QPointF>{at(pos, 0), at(pos, end)}
+				                        : std::vector<QPointF>{at(0, pos), at(end, pos)};
+				half.pen = Ink::LinesSecondary;
+				half.pen_width = 2;
+				half.pen_alpha = alpha;
+				half.pen_alpha_end = 0;
+				marks.shapes.push_back(half);
+			}
 	}
 }
 

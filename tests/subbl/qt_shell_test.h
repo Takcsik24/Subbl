@@ -1,6 +1,8 @@
 // Offscreen layout and menu checks for the Qt shell.
 #pragma once
 #include "ass_dialogue.h"
+#include "ass_file.h"
+#include "../../src/subbl/perspective.h"
 #include "../../src/subbl_qt/core_init.h"
 #include "../../src/subbl_qt/about_dialog.h"
 #include "../../src/subbl_qt/attachments_dialog.h"
@@ -733,6 +735,101 @@ private Q_SLOTS:
 		QCOMPARE(solid, 12);     // three axes and three segments per arrow top
 		QCOMPARE(centre_alpha, 1.0);              // the lines over the axes are full strength
 		QCOMPARE(rim_alpha, 1 - 0.9);             // the outermost are dimmed by 0.9/radius a line
+	}
+
+	// The perspective tool, ported from arch1t3cht's Aegisub fork (requirements section 7).
+	void perspectiveToolFitsTextIntoAQuad() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 800, 1000)));
+		auto *shape = subbl::FindShape("rectangle");
+		w.AddBubble(*shape);
+		w.AddTextForBubble(w.document().ActiveRow());
+		const int text = w.document().ActiveRow();
+		w.document().SetLineText(text, "{\\an5\\pos(400,400)}Perspective");
+		w.document().SetSelection({text}, text);
+
+		QCOMPARE(w.actionByName("visual/perspective")->shortcut(), QKeySequence("G"));
+		w.actionByName("visual/perspective")->setChecked(true);
+		QVERIFY(w.visualTools().CurrentTool() == subbl_qt::VisualTools::Tool::Perspective);
+
+		// The quad starts as the box the text covers: centred on \pos, since this line is \an5.
+		std::vector<QPointF> quad = w.visualTools().PerspectiveQuad();
+		QCOMPARE(quad.size(), size_t(4));
+		QVERIFY(qAbs((quad[0].x() + quad[1].x()) / 2 - 400) < 0.5);
+		QVERIFY(qAbs((quad[0].y() + quad[3].y()) / 2 - 400) < 0.5);
+		QVERIFY(quad[1].x() > quad[0].x() && quad[3].y() > quad[0].y());
+		// its own bar is shown with the tool, and nothing else's is
+		QVERIFY(w.perspectiveBar()->isVisibleTo(&w));
+		QVERIFY(!w.vectorClipBar()->isVisibleTo(&w));
+
+		// Dragging a corner turns the line: the tags it writes draw that very quad again.
+		QVERIFY(w.screen()->on_press(0, quad[1], QPoint(0, 0)));
+		const QPointF moved = quad[1] + QPointF(60, -40);
+		w.screen()->on_drag(moved, QPoint(0, 0));
+		w.screen()->on_release();
+		const QString turned = QString::fromStdString(w.document().Line(text)->Text.get());
+		QVERIFY2(turned.contains("\\frx") || turned.contains("\\fry"), qPrintable(turned));
+		QVERIFY2(turned.contains("\\org("), qPrintable(turned));
+		std::vector<QPointF> after = w.visualTools().PerspectiveQuad();
+		QVERIFY2(QLineF(after[1], moved).length() < 0.5,
+		         qPrintable(QString("corner went to %1,%2 instead of %3,%4")
+		                        .arg(after[1].x()).arg(after[1].y()).arg(moved.x()).arg(moved.y())));
+		// the other three corners stayed where they were
+		for (int i : {0, 2, 3}) QVERIFY(QLineF(after[i], quad[i]).length() < 0.5);
+
+		// \org mode: the button cycles Center, No \fax, Keep, and Keep is the one with a feature of
+		// its own on the \org point (two triangles: the middle of the quad and \org).
+		QAction *org = w.actionByName("visual/persp/orgmode");
+		QVERIFY(org->text().contains("Center"));
+		org->trigger();
+		QVERIFY2(org->text().contains("fax"), qPrintable(org->text()));
+		org->trigger();
+		QVERIFY(org->text().contains("Keep"));
+		QCOMPARE(w.visualTools().PerspSettings() & subbl_qt::VisualTools::PerspOrgMode,
+		         int(subbl_qt::VisualTools::PerspOrgKeep));
+		QCOMPARE(w.screen()->CurrentToolMarks().front().triangles.size(), size_t(2));
+		org->trigger();
+		QVERIFY(org->text().contains("Center"));
+		QCOMPARE(w.screen()->CurrentToolMarks().front().triangles.size(), size_t(1));
+
+		// The surrounding plane: a second quad around the first, with a corner of its own, and the
+		// lock button only means something while it is shown.
+		QVERIFY(!w.actionByName("visual/persp/lock_outer")->isEnabled());
+		w.actionByName("visual/persp/plane")->setChecked(true);
+		QVERIFY(w.actionByName("visual/persp/lock_outer")->isEnabled());
+		std::vector<QPointF> outer = w.visualTools().PerspectiveQuad(true);
+		std::vector<QPointF> inner = w.visualTools().PerspectiveQuad();
+		QVERIFY(outer[0].x() < inner[0].x() && outer[0].y() < inner[0].y());
+		QVERIFY(outer[2].x() > inner[2].x() && outer[2].y() > inner[2].y());
+		QCOMPARE(w.screen()->CurrentToolMarks().front().points.size(), size_t(8));
+
+		// A drag with the plane shown saves it on the line, so it is the same plane next time.
+		QVERIFY(w.screen()->on_press(0, outer[0], QPoint(0, 0)));
+		w.screen()->on_drag(outer[0] + QPointF(-30, -20), QPoint(0, 0));
+		w.screen()->on_release();
+		bool saved = false;
+		for (auto const &extra : w.document().Ass().GetExtradata(w.document().Line(text)->ExtradataIds.get()))
+			saved = saved || extra.key == subbl::kAmbientPlaneKey;
+		QVERIFY(saved);
+		const std::vector<QPointF> plane = w.visualTools().PerspectiveQuad(true);
+		w.actionByName("visual/standard")->setChecked(true);
+		w.actionByName("visual/perspective")->setChecked(true);
+		const std::vector<QPointF> again = w.visualTools().PerspectiveQuad(true);
+		for (int i = 0; i < 4; ++i) QVERIFY(QLineF(plane[i], again[i]).length() < 1);
+
+		// The grid is the rotate X/Y one, drawn only when its button is on.
+		auto fading = [&] {
+			int lines = 0;
+			for (auto const &drawn : w.screen()->CurrentToolMarks().front().shapes)
+				if (drawn.pen_alpha_end >= 0) ++lines;
+			return lines;
+		};
+		QCOMPARE(fading(), 0);
+		w.actionByName("visual/persp/grid")->setChecked(true);
+		QCOMPARE(fading(), 124);
 	}
 
 	void clipToolShadesWhatIsCutAway() {
