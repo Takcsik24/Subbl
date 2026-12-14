@@ -170,6 +170,16 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   A bezier shows its handles as squares on dashed lines and the shape itself is drawn with the page
   shaded outside it, or inside it for an `\iclip`. A rectangle `\clip(x1,y1,x2,y2)` is read as the
   drawing of that rectangle, exactly as Aegisub reads it.
+- How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
+  size it was given and the panes around it take the change (`video_display.cpp` sets the display's
+  minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`
+  the video box is proportion 0 in both directions, the edit box takes the width left over and is as
+  tall as the video, and the grid takes all the height left over). Where Subbl parts company: when the
+  window has no room for that size, the picture is shrunk to fit, keeping its shape, and given its
+  size back as soon as the room returns, rather than clipping the edit panel as Aegisub does.
+- What the edit panel and the grid may not go below is what they say they need, as Aegisub takes the
+  edit box's own fitted size for its minimum (`subs_edit_box.cpp`: `SetMinSize(GetSize())`) and gives
+  the grid none at all.
 - Perspective (G) is not here: this Aegisub has no perspective tool to follow (it is a later
   addition), so there is nothing to port. The letter is left free for it.
 - A drag re-renders the page it is on, so the screen renders each page's subtitles at the size it is

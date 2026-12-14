@@ -316,7 +316,7 @@ private:
 	void showEvent(QShowEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
 	/// Give the empty screen the size from the options again (the splitters stretch when the window resizes).
-	void PinEmptyPaneSize();
+	void PinPaneSize();
 
 	subbl::Document doc_;
 	QString path_;
@@ -329,6 +329,7 @@ private:
 	QToolBar *visual_tools_ = nullptr;
 	QToolBar *clip_bar_ = nullptr;
 	QSize last_pane_wanted_;
+	QSize pane_target_;   ///< the size the pane was last asked for, before the window's room cut it
 	bool resizing_pane_ = false;   ///< a pane sizing is already on its way after a row reflowed
 	QStringList pane_trace_;
 	QActionGroup *clip_group_ = nullptr;

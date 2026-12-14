@@ -1324,12 +1324,17 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		return QSize(std::max(0, block->width() - view->width()), std::max(0, top_split_->height() - view->height()));
 	};
 	QSize room = chrome();
+	// what was asked for, before the room in the window cuts it down: a window resize puts the pane
+	// back to this, so a spell in a small window does not shrink it for good
+	pane_target_ = QSize(int(std::lround(w)), int(std::lround(h)));
 	pane_trace_.clear();
 	pane_trace_ << QString("in %1x%2 squeeze=%3 total=%4 all=%5 room=%6x%7")
 	                   .arg(w).arg(h).arg(squeeze).arg(total).arg(all).arg(room.width()).arg(room.height());
 	last_pane_wanted_ = QSize(int(std::lround(w)), int(std::lround(h)));
-	const int edit_min = squeeze ? 0 : 260;
-	const int grid_min = squeeze ? 0 : 120;
+	// What the edit panel and the grid really need, as Aegisub takes the edit box's own fitted size
+	// for its minimum (subs_edit_box.cpp: SetMinSize(GetSize())) and gives the grid none at all.
+	const int edit_min = squeeze ? 0 : std::max(120, top_split_->widget(1)->minimumSizeHint().width());
+	const int grid_min = squeeze ? 0 : std::max(40, right_split_->widget(1)->minimumSizeHint().height());
 	// Too big for the window: smaller, but with the same aspect ratio.
 	const double fit = std::min({1.0, std::max(50.0, double(total - edit_min - room.width())) / w,
 	                             std::max(50.0, double(all - grid_min - room.height())) / h});
@@ -1623,7 +1628,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
 			resizing_pane_ = true;
 			QTimer::singleShot(0, this, [this] {
 				resizing_pane_ = false;
-				if (!detached_ && screen_->PageCount() > 0) ApplyPaneSize(pane_zoom_, true);
+				PinPaneSize();
 			});
 		}
 	}
@@ -3162,12 +3167,22 @@ void MainWindow::SaveDialog(bool force_ask) {
 	if (!SaveFile(path, &err)) QMessageBox::warning(this, T("Subbl"), T("Could not save the file:") + "\n" + err);
 }
 
-void MainWindow::PinEmptyPaneSize() {
-	// Before any image the screen has the size of the Screen width / height options at the Default Zoom.
-	// A splitter stretches its parts when the window resizes, and on Windows the window gets its real size
-	// after it is shown, so the size is applied again after every resize until the person drags a splitter.
-	if (!pin_pane_ || !shown_before_ || detached_ || screen_->PageCount() != 0) return;
-	ApplyPaneSize(window_scale_, false);
+void MainWindow::PinPaneSize() {
+	// The screen keeps the size it was given whatever the window does, as Aegisub's docked video display
+	// does: it pins itself to the zoom's size (SetMinClientSize == SetMaxClientSize in video_display.cpp)
+	// and the panes around it take the change. A splitter would otherwise stretch its parts, and on
+	// Windows the window gets its real size only after it is shown.
+	if (!shown_before_ || detached_) return;
+	if (screen_->PageCount() == 0) {
+		// before any image: the Screen width and height options at the Default Zoom
+		if (pin_pane_) ApplyPaneSize(window_scale_, false);
+		return;
+	}
+	// with images: back to the size last asked for, which is the person's own when they dragged a
+	// splitter and the zoom's when they did not
+	if (pane_target_.isEmpty()) return;
+	ApplyPaneSizePx(pane_target_.width(), pane_target_.height(), true);
+	FitWidest();
 }
 
 void MainWindow::showEvent(QShowEvent *event) {
@@ -3178,16 +3193,22 @@ void MainWindow::showEvent(QShowEvent *event) {
 	// The room around the screen widget is measured from the laid-out window, so it is applied twice: the
 	// first pass settles the layout, the second measures it (the same result as Reset Screen Pan).
 	QTimer::singleShot(0, this, [this] {
-		PinEmptyPaneSize();
+		PinPaneSize();
 		QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-		PinEmptyPaneSize();
+		PinPaneSize();
 	});
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
 	QMainWindow::resizeEvent(event);
-	if (!pin_pane_ || !shown_before_ || detached_ || screen_->PageCount() != 0) return;
-	QTimer::singleShot(0, this, [this] { PinEmptyPaneSize(); });
+	if (!shown_before_ || detached_ || resizing_pane_) return;
+	if (screen_->PageCount() == 0 && !pin_pane_) return;
+	// after the layout has settled, so the room around the screen is measured as it will be
+	resizing_pane_ = true;
+	QTimer::singleShot(0, this, [this] {
+		resizing_pane_ = false;
+		PinPaneSize();
+	});
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {

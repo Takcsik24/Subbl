@@ -1256,6 +1256,47 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().Line(1)->Text.get()), QString("World\\N"));
 	}
 
+	void screenKeepsItsSizeWhenTheWindowResizes() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1800, 1100);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 400, 400)));
+		QApplication::processEvents();
+		auto view = [&] { return w.screen()->viewport()->size(); };
+		auto settle = [&] { QApplication::processEvents(); QApplication::processEvents(); };
+
+		// With room to spare the picture is exactly the Screen width and height options at this zoom,
+		// as Aegisub's docked video display is its video's size at its zoom
+		// (video_display.cpp: SetMinClientSize == SetMaxClientSize).
+		settle();
+		const QSize given = view();
+		QCOMPARE(given, QSize(960, 540));
+
+		// A bigger window gives the room to the panes around it, not to the picture
+		const int grid_before = w.grid()->height();
+		const int edit_before = w.topSplitter()->widget(1)->width();
+		w.resize(1900, 1200);
+		settle();
+		QCOMPARE(view(), given);
+		QVERIFY(w.grid()->height() > grid_before);           // the height goes to the grid
+		QVERIFY(w.topSplitter()->widget(1)->width() > edit_before);   // the width to the edit panel
+
+		// Too small a window shrinks the picture, which keeps its shape rather than its size
+		w.resize(1100, 760);
+		settle();
+		QVERIFY(view().width() < given.width());
+		QVERIFY(qAbs(double(view().width()) / view().height() - 960.0 / 540.0) < 0.06);
+
+		// and it is given back as soon as the room is there again: a spell in a small window does
+		// not shrink the picture for good
+		w.resize(1900, 1200);
+		settle();
+		QCOMPARE(view(), given);
+	}
+
 	void windowZoomResizesPaneAndSqueezesTheEditBox() {
 		QTemporaryDir dir;
 		MainWindow w;
