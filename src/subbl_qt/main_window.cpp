@@ -1066,6 +1066,13 @@ void MainWindow::WireActions() {
 	connect(page_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
 		if (syncing_ || value < 1) return;
 		doc_.SetLinesPage(doc_.Selection(), size_t(value - 1));
+		// The move is an edit of the lines, so the screen does not follow the selection for it (that
+		// would make typing jump); the panel and the seek bar are brought along here instead.
+		const bool guard = syncing_;
+		syncing_ = true;
+		SetPanelCurrent(value - 1);
+		seek_->setValue(value - 1);
+		syncing_ = guard;
 		screen_->ScrollToPage(size_t(value - 1));
 	});
 	connect(spacing_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {

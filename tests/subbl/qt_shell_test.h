@@ -1952,6 +1952,10 @@ private Q_SLOTS:
 		w.pageSpin()->setValue(3);
 		QCOMPARE(int(*w.document().PageOfLine(1)), 2);
 		QCOMPARE(int(w.screen()->CurrentPage()), 2);
+		// the panel and the seek bar come along with the screen
+		QCOMPARE(w.pagesPanel()->currentRow(), 2);
+		QVERIFY(w.pagesPanel()->item(2)->isSelected());
+		QCOMPARE(w.seekBar()->value(), 2);
 		w.actionByName("edit/undo")->trigger();
 		QCOMPARE(int(*w.document().PageOfLine(1)), 1);
 		// Undo restores the selection of that undo point; the spin shows the active line's page.
