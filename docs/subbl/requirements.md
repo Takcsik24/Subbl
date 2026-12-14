@@ -238,15 +238,22 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
 - **Number boxes:** small black box with the number above the bubble's top-left corner. Editor overlay only, never in snapshots, copies or exports. A toggle shows or hides all. Constant on-screen size at any zoom.
 - **No margins:** line breaks are controlled by `\N`; `\pos` overrides margins.
 - **Linked move (setting):** moving a bubble moves its text by the same offset.
-- **Renumber:** command and button; renumbers bubbles and their text lines together, in the order they sit in the file, so 1, 3, 2, 4 comes out 1, 2, 3, 4. Numbers never change automatically; deleting leaves gaps.
+- **Renumber:** command and button; renumbers bubbles and their text lines together, in the order they sit in the file, so 1, 3, 2, 4 comes out 1, 2, 3, 4. Every bubble line starts a number of its own, so a file holding two bubbles of one number comes out with one each, and a text line goes with the bubble it belongs to even where it sits before it. Numbers never change automatically; deleting leaves gaps.
+- **Copying a bubble:** duplicating or pasting one gives the copy the next free number as it is made, and the text line copied with it follows, so a copy is a bubble of its own rather than a second line of the one it came from. A text line copied without its bubble keeps its number and stays with that bubble.
 - **Wrapping:** new projects use `WrapStyle: 0`. Lines may carry `\q`, which fit respects.
 
 ### What is built so far
 
-- The seven shapes live in `src/subbl/shapes.{h,cpp}`, each an ASS drawing in a 100 x 100 box with the
+- The nine shapes live in `src/subbl/shapes.{h,cpp}`, each an ASS drawing in a 100 x 100 box with the
   rectangle its text may use. A bubble is that drawing scaled by `\fscx` and `\fscy`, so with the box
   100 units wide those tags are the bubble's width and height in page pixels and the Scale tool resizes
   it. The outline is written so a new bubble's border comes out about three pixels whatever its size.
+  A shape also says how much room a new one of it gets beside a new rectangle, which is 1 x 1: the
+  rectangle turned a quarter turn (its own corners rotated about the middle of the box, so a saved
+  bubble still reads back as the one it is) comes out as tall as the plain one is wide, and the pair of
+  boxes joined at a corner is 1.7 wide and 1.1 tall, which is two whole rectangles overlapping by three
+  tenths across and nine tenths down. The text of that pair crosses both boxes, since between the two
+  steps they cover the full width.
 - Positions are in the script's own coordinates, not page pixels: the renderer keeps the script's
   PlayResX (384 when it has none) and fits it to the page, so a page pixel is `PlayResX / page width`
   script units. `ScriptPage` and `ScriptUnitsPerPixel` in `bubble_lines.h` do the conversion, which is

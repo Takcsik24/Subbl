@@ -1907,8 +1907,7 @@ void MainWindow::AddBubble(subbl::Shape const &shape, std::optional<std::pair<si
 	const subbl::ShapeRect sheet =
 	    subbl::ScriptPage(doc_.Ass(), pages[page].width, pages[page].height);
 	subbl::BubbleBox box = subbl::DefaultBubbleBox(int(std::lround(sheet.width)),
-	                                               int(std::lround(sheet.height)));
-	box.shape = &shape;
+	                                               int(std::lround(sheet.height)), &shape);
 	if (where) {
 		// the bubble lands around the point that was clicked, kept inside the page
 		const double units = subbl::ScriptUnitsPerPixel(doc_.Ass(), pages[page].width);

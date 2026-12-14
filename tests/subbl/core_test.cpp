@@ -125,6 +125,69 @@ static void TestNumbering() {
 	CHECK_EQ(Renumber(jumbled), 4);
 	CHECK_EQ(jumbled.Events.front().Effect.get(), std::string("bubble 1"));
 
+	// A copied bubble carries its number with it, so a file can hold two bubbles called 5. Renumber
+	// gives each bubble a number of its own, with the text line that follows it.
+	AssFile copied;
+	Load(copied, std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 5,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 5,{\\an5}Five\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 5,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 5,{\\an5}Five\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 8,{\\an7\\p1}m 0 0 l 10 10\n");
+	CHECK_EQ(Renumber(copied), 3);
+	std::vector<std::string> twins;
+	for (auto const& l : copied.Events) twins.push_back(l.Effect.get());
+	CHECK_EQ(twins[0], std::string("bubble 1"));
+	CHECK_EQ(twins[1], std::string("text 1"));
+	CHECK_EQ(twins[2], std::string("bubble 2"));
+	CHECK_EQ(twins[3], std::string("text 2"));
+	CHECK_EQ(twins[4], std::string("bubble 3"));
+
+	// a text line that somehow comes before its own bubble still goes with it
+	AssFile backwards;
+	Load(backwards, std::string(kHeader) +
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 4,{\\an5}Four\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 4,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 7,{\\an7\\p1}m 0 0 l 10 10\n");
+	CHECK_EQ(Renumber(backwards), 2);
+	std::vector<std::string> order2;
+	for (auto const& l : backwards.Events) order2.push_back(l.Effect.get());
+	CHECK_EQ(order2[0], std::string("text 1"));
+	CHECK_EQ(order2[1], std::string("bubble 1"));
+	CHECK_EQ(order2[2], std::string("bubble 2"));
+
+	// Lines added to a file take numbers of their own: a copied bubble and the text with it become a
+	// new bubble, while a text line copied on its own stays with the bubble it belongs to.
+	AssFile added_to;
+	Load(added_to, std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5}One\n"
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5}One\n");
+	std::vector<AssDialogue *> fresh;
+	int at = 0;
+	for (auto &l : added_to.Events)
+		if (at++ >= 2) fresh.push_back(&l);
+	RenumberAdded(added_to, fresh);
+	std::vector<std::string> pasted;
+	for (auto const& l : added_to.Events) pasted.push_back(l.Effect.get());
+	CHECK_EQ(pasted[0], std::string("bubble 1"));
+	CHECK_EQ(pasted[1], std::string("text 1"));
+	CHECK_EQ(pasted[2], std::string("bubble 2"));   // the copy is a bubble of its own
+	CHECK_EQ(pasted[3], std::string("text 2"));
+
+	AssFile text_alone;
+	Load(text_alone, std::string(kHeader) +
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,bubble 1,{\\an7\\p1}m 0 0 l 10 10\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5}One\n"
+		"Dialogue: 1,0:00:00.00,0:00:01.00,Default,,0,0,0,text 1,{\\an5}One again\n");
+	std::vector<AssDialogue *> last;
+	at = 0;
+	for (auto &l : text_alone.Events)
+		if (at++ == 2) last.push_back(&l);
+	RenumberAdded(text_alone, last);
+	CHECK_EQ(text_alone.Events.back().Effect.get(), std::string("text 1"));
+
 	AssFile empty;
 	Load(empty, kHeader);
 	CHECK_EQ(NextSerial(empty), 1);
@@ -1538,7 +1601,7 @@ static void TestTagEdit() {
 
 static void TestBubbleShapes() {
 	using namespace subbl;
-	CHECK_EQ(Shapes().size(), size_t(7));
+	CHECK_EQ(Shapes().size(), size_t(9));
 	for (auto const &shape : Shapes()) {
 		// every shape is drawn in the same 100 x 100 box, so \fscx and \fscy are the bubble's size
 		CHECK(!shape.drawing.empty());
@@ -1551,6 +1614,31 @@ static void TestBubbleShapes() {
 		CHECK(FindShapeByDrawing(shape.drawing) == &shape);
 	}
 	CHECK(FindShape("no such shape") == nullptr);
+
+	// The rectangle turned a quarter turn is the same box with the room swapped round, and the pair
+	// of joined boxes is 1.7 rectangles wide and 1.1 tall, as the owner asked.
+	Shape const *plain = FindShape("rectangle");
+	Shape const *turned = FindShape("rectangle90");
+	Shape const *joined = FindShape("connected");
+	CHECK(plain && turned && joined);
+	CHECK_EQ(plain->width_scale, 1.0);
+	CHECK_EQ(plain->height_scale, 1.0);
+	CHECK(std::abs(turned->width_scale - 2.0 / 3) < 1e-9);
+	CHECK(std::abs(turned->height_scale - 3.0 / 2) < 1e-9);
+	CHECK_EQ(joined->width_scale, 1.7);
+	CHECK_EQ(joined->height_scale, 1.1);
+	const BubbleBox flat = DefaultBubbleBox(800, 1200, plain);
+	const BubbleBox tall = DefaultBubbleBox(800, 1200, turned);
+	const BubbleBox pair = DefaultBubbleBox(800, 1200, joined);
+	// turned a quarter turn: as tall as the plain one is wide, and as wide as it is tall
+	CHECK(std::abs(tall.height - flat.width) < 1e-9);
+	CHECK(std::abs(tall.width - flat.height) < 1e-9);
+	CHECK(std::abs(pair.width - flat.width * 1.7) < 1e-9);
+	CHECK(std::abs(pair.height - flat.height * 1.1) < 1e-9);
+	// each of the two boxes is a whole rectangle, so they overlap by three tenths across and nine
+	// tenths down: that is what makes the pair 1.7 by 1.1
+	CHECK(std::abs(pair.width * 58.8 / 100 - flat.width) < 0.5);
+	CHECK(std::abs(pair.height * 90.9 / 100 - flat.height) < 0.5);
 
 	// a bubble line carries the shape at the size asked for, from its top-left corner
 	Shape const *oval = FindShape("oval");

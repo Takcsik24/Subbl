@@ -52,10 +52,16 @@ std::string BubbleTextLineText(BubbleBox const &box) {
 	return "{\\an5\\pos(" + Num(area.CentreX()) + "," + Num(area.CentreY()) + ")}";
 }
 
-BubbleBox DefaultBubbleBox(int page_width, int page_height) {
+BubbleBox DefaultBubbleBox(int page_width, int page_height, Shape const *shape) {
 	BubbleBox box;
+	box.shape = shape;
 	box.width = std::max(60.0, page_width / 4.0);
 	box.height = box.width * 2 / 3;
+	// a shape that needs more room than a plain rectangle says so itself
+	if (shape) {
+		box.width *= shape->width_scale;
+		box.height *= shape->height_scale;
+	}
 	box.x = std::max(0.0, (page_width - box.width) / 2);
 	box.y = std::max(0.0, (page_height - box.height) / 2);
 	return box;

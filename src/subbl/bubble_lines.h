@@ -32,7 +32,9 @@ std::string BubbleLineText(Shape const &shape, BubbleBox const &box);
 /// The line that goes with a bubble: \an5 in the middle of the bubble's text area.
 std::string BubbleTextLineText(BubbleBox const &box);
 /// The size a new bubble gets on a page of this size: a quarter of its width, three units wide to two high.
-BubbleBox DefaultBubbleBox(int page_width, int page_height);
+/// A new bubble of that shape in the middle of the page: a rectangle a quarter of the page wide
+/// and two thirds as tall, and the other shapes beside it as their own scales say.
+BubbleBox DefaultBubbleBox(int page_width, int page_height, Shape const *shape = nullptr);
 
 /// The page in the coordinates \pos and \fscx are written in. The renderer keeps the script's own
 /// PlayResX (384 when it has none) and fits it to the page, so a tag's units are not page pixels:

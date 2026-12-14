@@ -576,6 +576,90 @@ private Q_SLOTS:
 		QCOMPARE(QString::fromStdString(w.document().UndoDescription()), QString("renumber bubbles"));
 	}
 
+	// A copied bubble is a bubble of its own: the copy takes the next free number as it is made, and
+	// a file that already holds two bubbles of one number is put right by Renumber.
+	void copiedBubblesGetNumbersOfTheirOwn() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		auto *shape = subbl::FindShape("rectangle");
+		QVERIFY(shape != nullptr);
+		w.AddBubble(*shape);
+		const int bubble = w.document().ActiveRow();
+		w.AddTextForBubble(bubble);
+		const int before = w.document().LineCount();
+		auto effect = [&](int row) {
+			return QString::fromStdString(w.document().Line(row)->Effect.get());
+		};
+		QCOMPARE(effect(bubble), QString("bubble 1"));
+		QCOMPARE(effect(bubble + 1), QString("text 1"));
+
+		// duplicating the pair makes a second bubble, not a second line of the first
+		w.document().SetSelection({bubble, bubble + 1}, bubble);
+		w.actionByName("edit/line/duplicate")->trigger();
+		QCOMPARE(w.document().LineCount(), before + 2);
+		QCOMPARE(effect(bubble + 2), QString("bubble 2"));
+		QCOMPARE(effect(bubble + 3), QString("text 2"));
+
+		// and so does pasting one
+		w.document().SetSelection({bubble, bubble + 1}, bubble);
+		w.actionByName("edit/line/copy")->trigger();
+		const int last = w.document().LineCount() - 1;
+		w.document().SetSelection({last}, last);
+		w.actionByName("edit/line/paste")->trigger();
+		QCOMPARE(w.document().LineCount(), before + 4);
+		QStringList numbers;
+		for (int r = 0; r < w.document().LineCount(); ++r) numbers << effect(r);
+		QVERIFY2(numbers.count("bubble 3") == 1 && numbers.count("text 3") == 1,
+		         qPrintable(numbers.join(" | ")));
+		QVERIFY2(numbers.count("bubble 1") == 1, qPrintable(numbers.join(" | ")));
+
+		// a file copied the old way, with two bubbles on one number, comes right again
+		w.document().Edit();
+		for (int r = 0; r < w.document().LineCount(); ++r) {
+			if (effect(r) == "bubble 3") w.document().Line(r)->Effect = "bubble 1";
+			if (effect(r) == "text 3") w.document().Line(r)->Effect = "text 1";
+		}
+		w.document().Commit("as an older copy left it", subbl::DocumentChange::Kind::LineText);
+		w.RenumberBubbles();
+		QStringList fixed;
+		for (int r = 0; r < w.document().LineCount(); ++r) fixed << effect(r);
+		QCOMPARE(fixed.count("bubble 1"), 1);
+		QCOMPARE(fixed.count("bubble 2"), 1);
+		QCOMPARE(fixed.count("bubble 3"), 1);
+	}
+
+	// The shapes the owner asked for: the rectangle a quarter turn round, and two boxes joined at a
+	// corner, 1.7 rectangles wide and 1.1 tall.
+	void newShapesComeOutTheRightSize() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 800, 900)));
+		auto box_of = [&](char const *id) {
+			auto *shape = subbl::FindShape(id);
+			Q_ASSERT(shape);
+			w.AddBubble(*shape);
+			return subbl::ReadBubble(*w.document().Line(w.document().ActiveRow()));
+		};
+		const auto flat = box_of("rectangle");
+		const auto turned = box_of("rectangle90");
+		const auto joined = box_of("connected");
+		QVERIFY(flat && turned && joined);
+		QVERIFY(flat->shape && turned->shape && joined->shape);
+		// the drawing says which of the two rectangles it is, so a saved bubble reads back as itself
+		QCOMPARE(QString::fromStdString(std::string(turned->shape->id)), QString("rectangle90"));
+		QVERIFY(qAbs(turned->width - flat->height) < 0.01);
+		QVERIFY(qAbs(turned->height - flat->width) < 0.01);
+		QVERIFY(qAbs(joined->width - flat->width * 1.7) < 0.01);
+		QVERIFY(qAbs(joined->height - flat->height * 1.1) < 0.01);
+		// the text crosses both boxes, so its area is the band they share
+		const subbl::ShapeRect area = joined->TextArea();
+		QVERIFY(area.width > joined->width * 0.8);
+		QVERIFY(area.height > joined->height * 0.6);
+	}
+
 	void vectorClipEditsTheShape() {
 		QTemporaryDir dir;
 		MainWindow w;

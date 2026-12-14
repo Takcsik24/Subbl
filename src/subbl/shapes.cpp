@@ -12,6 +12,23 @@ std::vector<Shape> const &Table() {
 	     "m 0 0 l 100 0 l 100 100 l 0 100",
 	     {4, 4, 92, 92}},
 
+	    {"rectangle90", "Rectangle rotated 90\xc2\xb0",
+	     // the rectangle's own corners turned a quarter turn about the middle of the box, so the
+	     // drawing says which of the two it is; what the eye sees is the room it is given, which is
+	     // the rectangle's the other way up
+	     "m 100 0 l 100 100 l 0 100 l 0 0",
+	     {4, 4, 92, 92},
+	     2.0 / 3, 3.0 / 2},
+
+	    {"connected", "Connected rectangles",
+	     // two boxes the size of a plain rectangle, stepped so they meet along a corner: they overlap
+	     // by three tenths of a box across and by nine tenths down, which is what makes the pair 1.7
+	     // boxes wide and 1.1 tall. In this box that is 58.8 x 90.9 each, stepped by 41.2 and 9.1.
+	     "m 0 0 l 58.8 0 l 58.8 9.1 l 100 9.1 l 100 100 l 41.2 100 l 41.2 90.9 l 0 90.9",
+	     // both boxes together cover the full width between the steps, so the text crosses the pair
+	     {4, 13, 92, 74},
+	     1.7, 1.1},
+
 	    {"rounded", "Rounded rectangle",
 	     "m 15 0 l 85 0 b 93.3 0 100 6.7 100 15 l 100 85 b 100 93.3 93.3 100 85 100 "
 	     "l 15 100 b 6.7 100 0 93.3 0 85 l 0 15 b 0 6.7 6.7 0 15 0",

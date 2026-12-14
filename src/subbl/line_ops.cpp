@@ -1,5 +1,7 @@
 #include "line_ops.h"
 
+#include "bubble.h"
+
 #include "document.h"
 
 #include "../ass_dialogue.h"
@@ -82,6 +84,8 @@ bool InsertParsed(Document &doc, std::vector<std::unique_ptr<AssDialogue>> lines
 		added.push_back(l.get());
 		events.insert(where, *l.release());
 	}
+	// a pasted bubble is a bubble of its own, so it does not land on the number it was copied from
+	RenumberAdded(doc.Edit(), added);
 	doc.Commit("paste", DocumentChange::Kind::LineStructure);
 	std::vector<int> sel;
 	for (auto *l : added) sel.push_back(doc.RowOf(l));
@@ -181,6 +185,7 @@ bool DuplicateLines(Document &doc) {
 		}
 		i = j + 1;
 	}
+	RenumberAdded(doc.Edit(), added);   // as with a paste, the copy is a bubble of its own
 	doc.Commit("duplicate lines", DocumentChange::Kind::LineStructure);
 	std::vector<int> sel;
 	for (auto *l : added) sel.push_back(doc.RowOf(l));
