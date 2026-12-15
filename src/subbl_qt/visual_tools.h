@@ -157,6 +157,8 @@ public:
 	void RefreshPerspective(bool force = false);
 	/// Where the quad's corners are, for the tests: the text's own quad, or the plane around it.
 	std::vector<QPointF> PerspectiveQuad(bool outer = false) const;
+	/// The geometry the quad stands for -- angles, scales, shear and origin -- for the tests.
+	subbl::LineGeometry const &PerspectiveGeometry() const { return persp_; }
 	/// Where the line is, tag or no tag: Aegisub's `GetLinePosition` (visual_tool.cpp), which falls
 	/// back to the place the alignment and the margins put the text, so every line has a handle.
 	QPointF LinePosition(AssDialogue const &line) const;

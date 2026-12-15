@@ -169,6 +169,10 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   positioning by double-click is the Drag tool's, which Aegisub gives it too
   (`VisualToolDrag::OnDoubleClick`): the whole selection moves by the step that puts the active line
   under the mouse, committed as "positioning". The other tools of section 7 are still to come.
+- Everything a tool draws is clipped to its page. Aegisub draws straight onto the video, so nothing it
+  draws can leave the picture; Subbl's pages sit on a canvas with room around them and more pages
+  beside them, and the perspective grid runs off towards its vanishing point hundreds of thousands of
+  pixels out, so the page edge does the clipping the video frame does there.
 - Drag draws Aegisub's own position feature on every line of the page that carries a `\pos` — the
   square with a cross from `visual_feature.cpp` (`DRAG_BIG_SQUARE`), filled as Aegisub fills them
   (`DrawAllFeatures`): the selected lines' in the line colour, the one being dragged in the pale
@@ -188,7 +192,9 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   the triangle moves `\org` on every selected line by the same step.
 - Rotate XY (F) draws the grid and the three axes of `visual_tool_rotatexy.cpp`, projected the way
   Aegisub projects them (`gl_wrap.cpp` SetRotation: the point is sheared, scaled, turned about Z, X
-  and Y, and thrown through a perspective 2500 units away). A drag writes `\frx` and `\fry` at twice
+  and Y, and thrown through a perspective 2500 units away; the turn about Y goes the way Aegisub's
+  `glRotatef(y, 0, -1, 0)` takes it, which is also the way the quad's own `Vector3D::RotateY` in
+  `perspective.cpp` takes it, so the grid and the text lean the same way). A drag writes `\frx` and `\fry` at twice
   the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. A grid line that would
   pass behind the viewer is cut at the near plane, as GL cuts it for Aegisub, instead of folding back
   over the picture. Each grid line is drawn
@@ -209,8 +215,11 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   corners with the one dragged, Alt snaps it to the quad's diagonals, Shift holds it to one of the
   quad's own directions, and a quad folded over on itself is refused. The tool's own bar, below the
   tools as Aegisub puts it, holds the fork's four buttons: the surrounding plane, which of the two
-  quads a drag holds still, the 3D grid (the rotate X/Y grid, scaled to the text and moved to the
-  middle of the quad), and the `\org` mode, which is one button cycling Center, No `\fax` and Keep.
+  quads a drag holds still, the 3D grid (the rotate X/Y grid, scaled to the text's own height and
+  centred on `\org`, exactly as the fork places it, so it goes through the same shear, scales and
+  turns the quad's corners do and lies in the quad's plane: its two centre lines run towards the
+  points where the quad's opposite sides meet), and the `\org` mode, which is one button cycling
+  Center, No `\fax` and Keep.
   The surrounding plane is not a tag, so it is kept in the file's extradata under the fork's own key,
   `_aegi_perspective_ambient_plane`, and files pass between the two programs. The quad is never
   allowed to be flat: a line with nothing typed in it measures zero wide, and a quad with no width has

@@ -298,6 +298,11 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 		if (!page.intersects(view)) continue;
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing, true);
+		// Aegisub draws its tools straight onto the video, so nothing it draws can leave the picture.
+		// Subbl's pages sit on a canvas with room around them, and the perspective grid in particular
+		// runs off towards its vanishing point -- hundreds of thousands of pixels out -- so the page
+		// has to do the clipping the video frame does there.
+		p.setClipRect(page.intersected(view));
 
 		// What the rotation and clip tools draw, in the order the tool put it in
 		const QColor inks[] = {kLinePrimary, kLineSecondary, kHighlight, kHighlightActive, QColor(0, 0, 0)};

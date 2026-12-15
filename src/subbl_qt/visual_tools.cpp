@@ -535,9 +535,12 @@ Placed Place(QPointF p, double rx, double ry, double rz, double fscx, double fsc
 	y = y * c + z * s;
 	z = nz;
 
+	// `glRotatef(y, 0, -1, 0)`: a turn of -y about +Y, which is the same way round as the quad's own
+	// `Vector3D::RotateY(angle_y)` in perspective.cpp. Turning the other way leaves the grid in a
+	// plane of its own, crossing the quad instead of lying in it.
 	c = std::cos(ry * rad); s = std::sin(ry * rad);
-	nx = x * c + z * s;
-	z = z * c - x * s;
+	nx = x * c - z * s;
+	z = x * s + z * c;
 	x = nx;
 
 	z *= 8;   // gl.SetScale(1, 1, 8 / zScale), and Subbl has no layout resolution of its own
@@ -1677,23 +1680,25 @@ void VisualTools::AddPerspectiveShapes(Marks &marks) const {
 	if (PerspOrg() == PerspOrgKeep) marks.triangles.push_back(P(persp_.org));
 
 	if (!(persp_settings_ & PerspGrid)) return;
-	// The same grid as the rotate X/Y tool, scaled to the text's own size and moved to the middle
-	// of the quad (the fork copies it from visual_tool_rotatexy.cpp and adds those two steps).
-	// A quad that has collapsed says nothing about where a grid would go, so none is drawn rather
-	// than a screenful of lines that are not numbers.
-	const Vector2D middle_check = subbl::QuadMidpoint(inner_);
-	if (!std::isfinite(middle_check.X()) || !std::isfinite(middle_check.Y())) return;
+	// The same grid as the rotate X/Y tool, scaled to the text's own size (the fork copies it from
+	// visual_tool_rotatexy.cpp and adds that one step). It is centred on `\org`, where the fork puts
+	// it, and lies in the quad's plane because it goes through the same shear, scale and turns the
+	// quad's corners do -- the grid's two centre lines run along the quad's own sides.
 	const double height = std::max<double>(persp_.bbox.second.Y() - persp_.bbox.first.Y(), 1.0);
 	const int radius = 15, spacing = 20, half_line = spacing * (radius + 1);
 	const double fade_factor = 0.9 / radius;
 	const double grid_scale = height / spacing / 4;
-	const Vector2D middle = middle_check;
-	const QPointF offset = P((middle - persp_.org) / float(grid_scale));
 	auto place = [&](double x, double y) {
-		return Place(QPointF((x + offset.x()) * grid_scale, (y + offset.y()) * grid_scale),
+		return Place(QPointF(x * grid_scale, y * grid_scale),
 		             persp_.angle_x, persp_.angle_y, persp_.angle_z, persp_.fsc.X(), persp_.fsc.Y(),
 		             persp_.fax, persp_.fay);
 	};
+	// A line whose geometry has collapsed says nothing about where a grid would go, so none is drawn
+	// rather than a screenful of lines that are not numbers.
+	const Placed centre = place(0, 0);
+	if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.depth) ||
+	    !std::isfinite(grid_scale) || !std::isfinite(persp_.org.X()) || !std::isfinite(persp_.org.Y()))
+		return;
 	for (int i = -radius; i <= radius; ++i) {
 		const double pos = spacing * i;
 		const double alpha = 1 - std::abs(i) * fade_factor;

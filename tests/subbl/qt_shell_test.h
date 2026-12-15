@@ -1369,6 +1369,80 @@ private Q_SLOTS:
 		QCOMPARE(shapes(), 4);
 	}
 
+	void perspectiveGridLiesInTheQuadsPlane() {
+		// The grid is there to show the plane the text sits in, so it has to be the quad's own plane:
+		// a pair of the quad's opposite sides meets at a vanishing point, and the grid's lines in that
+		// direction have to run towards the very same point. Turning the grid the wrong way about Y
+		// (the fork's `glRotatef(y, 0, -1, 0)`) left it crossing the quad instead of lying in it.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1300, 900);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 900, 650)));
+		const int row = w.document().ActiveRow();
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/perspective")->setChecked(true);
+		w.actionByName("visual/persp/plane")->setChecked(false);
+		w.actionByName("visual/persp/grid")->setChecked(true);
+		w.document().SetLineText(row, "{\\an5\\pos(450,350)\\fs60}asasas");
+		QApplication::processEvents();
+
+		// drag a corner well out, as the owner does when fitting the quad to a panel
+		const double units = w.ScriptUnits(0);
+		auto quad = w.visualTools().PerspectiveQuad();
+		QVERIFY(w.screen()->on_press(0, quad[1] / units, QPoint(0, 0)));
+		w.screen()->on_drag((quad[1] + QPointF(90, -70)) / units, QPoint(0, 0));
+		w.screen()->on_release();
+		QApplication::processEvents();
+
+		// the tags the drag wrote stand for that very quad
+		quad = w.visualTools().PerspectiveQuad();
+		const auto from_tags = subbl::QuadFromText(w.visualTools().PerspectiveGeometry());
+		for (int i = 0; i < 4; ++i) {
+			QVERIFY(std::abs(from_tags[i].X() - quad[i].x()) < 0.5);
+			QVERIFY(std::abs(from_tags[i].Y() - quad[i].y()) < 0.5);
+		}
+
+		// where two opposite sides of the quad meet, in the page pixels the marks are drawn in
+		auto meet = [&](int a1, int a2, int b1, int b2) {
+			const QLineF one(quad[a1] / units, quad[a2] / units);
+			const QLineF two(quad[b1] / units, quad[b2] / units);
+			QPointF at;
+			const bool crossed = one.intersects(two, &at) != QLineF::NoIntersection;
+			return crossed ? std::optional<QPointF>(at) : std::nullopt;
+		};
+		const auto across = meet(0, 1, 3, 2);   // top side against bottom side
+		const auto down = meet(0, 3, 1, 2);     // left side against right side
+		QVERIFY(across && down);
+
+		const auto marks = w.screen()->CurrentToolMarks().front();
+		auto bearing = [](QPointF a, QPointF b) {   // the line's direction, which way round it does not matter
+			double deg = std::atan2(b.y() - a.y(), b.x() - a.x()) * 180 / 3.14159265;
+			while (deg < 0) deg += 180;
+			return std::fmod(deg, 180.0);
+		};
+		auto apart = [](double one, double two) {
+			const double d = std::fmod(std::abs(one - two), 180.0);
+			return std::min(d, 180 - d);
+		};
+		const QPointF org = QPointF(w.visualTools().PerspectiveGeometry().org.X(),
+		                            w.visualTools().PerspectiveGeometry().org.Y()) / units;
+		bool towards_across = false, towards_down = false;
+		int centre_lines = 0;
+		for (auto const &shape : marks.shapes) {
+			if (shape.pen_alpha_end < 0 || shape.pen_alpha < 0.99) continue;   // the centre lines alone
+			++centre_lines;
+			// each one starts where the grid is centred, which is `\org`, as the fork centres it
+			QVERIFY(QLineF(shape.points[0], org).length() < 1);
+			const double line = bearing(shape.points[0], shape.points[1]);
+			if (apart(line, bearing(org, *across)) < 0.5) towards_across = true;
+			if (apart(line, bearing(org, *down)) < 0.5) towards_down = true;
+		}
+		QCOMPARE(centre_lines, 4);     // two axes, two halves each
+		QVERIFY(towards_across);
+		QVERIFY(towards_down);
+	}
+
 	void clipToolShadesWhatIsCutAway() {
 		QTemporaryDir dir;
 		MainWindow w;
