@@ -44,6 +44,8 @@ class QTimer;
 
 namespace subbl_qt {
 
+class SearchDialog;
+
 class DocumentModel;
 class EditBar;
 class EditBox;
@@ -342,6 +344,8 @@ private:
 	QToolBar *clip_bar_ = nullptr;
 	QToolBar *persp_bar_ = nullptr;
 	subbl::SearchReplaceEngine search_;   ///< what Find Next carries on from
+	SearchDialog *find_dialog_ = nullptr;      ///< the one open, so it is raised rather than remade
+	SearchDialog *replace_dialog_ = nullptr;
 	int persp_org_ = 0;   ///< the perspective tool's \org mode, in the fork's bits
 	QSize last_pane_wanted_;
 	QSize pane_target_;   ///< the size the pane was last asked for, before the window's room cut it

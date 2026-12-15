@@ -1824,16 +1824,20 @@ QString MainWindow::ClipModeAction(VisualTools::ClipMode mode) {
 
 void MainWindow::ShowSearch(bool with_replace) {
 	// Aegisub keeps one dialog per window and raises it again; a new one each time would lose what
-	// was typed, so the last one is found and brought forward.
-	const char *name = with_replace ? "replaceDialog" : "findDialog";
-	if (auto *open = findChild<SearchDialog *>(QLatin1String(name))) {
-		open->show();
-		open->raise();
-		open->activateWindow();
+	// was typed, so the one already open is brought forward.
+	SearchDialog *&held = with_replace ? replace_dialog_ : find_dialog_;
+	if (held) {
+		held->show();
+		held->raise();
+		held->activateWindow();
 		return;
 	}
 	auto *dialog = new SearchDialog(doc_, search_, with_replace, this);
 	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	held = dialog;
+	connect(dialog, &QObject::destroyed, this, [this, with_replace] {
+		(with_replace ? replace_dialog_ : find_dialog_) = nullptr;
+	});
 	// the caret in the edit box is where a search carries on from, in bytes as the engine counts
 	dialog->caret = [this] {
 		const QTextCursor cursor = edit_box_->textCursor();
