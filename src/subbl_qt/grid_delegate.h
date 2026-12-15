@@ -28,6 +28,12 @@ public:
 	QPair<QColor, QColor> ColoursOf(bool comment, bool current_page, int column, bool selected) const;
 
 	void paint(QPainter *painter, QStyleOptionViewItem const &option, QModelIndex const &index) const override;
+	QSize sizeHint(QStyleOptionViewItem const &option, QModelIndex const &index) const override;
+
+	/// The room kept on the left of the line number for the warning mark. It is kept on every line,
+	/// warned about or not, so a warning appearing does not shift the number (the owner's note); what
+	/// it costs is the numbers sitting that much further right.
+	static int WarningRoom(QFont const &font);
 
 private:
 	QColor standard_, selection_fg_, background_, selection_bg_, comment_, selected_comment_,

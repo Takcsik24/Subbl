@@ -290,9 +290,11 @@ private Q_SLOTS:
 		QCOMPARE(w.grid()->model()->rowCount(), 2);
 		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Hello"));
 		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Style).data().toString(), QString("Default"));
-		// the number, behind the warning mark these two bubbles earn for having no text line yet
-		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toString(),
-		         QString::fromUtf8(subbl_qt::DocumentModel::kWarningMark) + " 2");
+		// the number stands on its own: the warning these two bubbles earn for having no text line yet
+		// is drawn beside it, in room the grid keeps whether a line is warned about or not
+		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toString(), QString("2"));
+		QVERIFY(!w.grid()->model()->index(1, subbl_qt::DocumentModel::Number)
+		             .data(subbl_qt::DocumentModel::WarningRole).toString().isEmpty());
 		QVERIFY(w.filePath().isEmpty());   // an import has no project path yet
 		QVERIFY(!w.document().IsModified());
 		// The first line is selected and shown in the edit box.
@@ -1233,6 +1235,65 @@ private Q_SLOTS:
 		QCOMPARE(said, subbl_qt::T("No matches found."));
 	}
 
+	// A handle dragged into the room around a page stays usable: Aegisub's display is the picture and
+	// nothing else, so its tools own every pixel of it, and here they own the room around it too.
+	void visualToolsReachOutsideThePage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 400)));
+		const int row = w.document().ActiveRow();
+		w.document().SetLineText(row, "{\\an5\\pos(150,200)}Out we go");
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/drag")->setChecked(true);
+		QApplication::processEvents();
+
+		// the page sits somewhere in the middle of the screen, with room around it
+		const QRect page = w.screen()->PageRect(0);
+		QVERIFY2(page.left() > 20, "this test needs room to the left of the page");
+		// \pos is in script units; the screen hands the tools page pixels
+		const double units = w.ScriptUnits(0);
+		const QPointF handle(150 / units, 200 / units);
+		const QPoint on_screen(page.left() + int(handle.x() * w.screen()->Scale()),
+		                       page.top() + int(handle.y() * w.screen()->Scale()));
+
+		// drag it off the left of the page
+		QVERIFY(w.screen()->on_press(0, handle, on_screen));
+		const QPoint outside(page.left() - 40, on_screen.y());
+		w.screen()->on_drag(QPointF((outside.x() - page.left()) / w.screen()->Scale(),
+		                            (outside.y() - page.top()) / w.screen()->Scale()),
+		                    outside);
+		w.screen()->on_release();
+		const QString moved = QString::fromStdString(w.document().Line(row)->Text.get());
+		QVERIFY2(moved.contains("\\pos(-"), qPrintable(moved));   // off the page, as Aegisub allows
+
+		// and it can be taken hold of again out there, where no page is
+		const auto where = w.screen()->PointForTools(outside);
+		QCOMPARE(int(where.first), 0);                            // measured against that page
+		QVERIFY(where.second.x() < 0);
+		QVERIFY(w.screen()->on_press(where.first, where.second, outside));
+		w.screen()->on_release();
+	}
+
+	// Select Lines stays open while the lines are looked over, as the Find window does.
+	void selectLinesIsModeless() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		w.ShowSelectLines();
+		auto *dialog = w.findChild<QDialog *>("selectLinesDialog");
+		QVERIFY(dialog);
+		QVERIFY(!dialog->isModal());
+		QVERIFY(dialog->isVisible());
+		// asking again brings the same one forward rather than opening a second
+		w.ShowSelectLines();
+		QCOMPARE(w.findChildren<QDialog *>("selectLinesDialog").size(), 1);
+		dialog->close();
+	}
+
 	void clipToolShadesWhatIsCutAway() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -1340,10 +1401,14 @@ private Q_SLOTS:
 		QCOMPARE(warnings.front().row, 1);
 		QCOMPARE(QString::fromStdString(warnings.front().tags.front()), QString("\\move"));
 
-		// the grid marks it in front of the line number, with the reasons as that cell's tooltip
+		// the grid marks it beside the line number, with the reasons as that cell's tooltip; the
+		// number itself does not move, so it still reads as the number alone
 		auto *model = w.grid()->model();
-		const QString mark = QString::fromUtf8(subbl_qt::DocumentModel::kWarningMark);
-		QVERIFY(model->data(model->index(1, 0), Qt::DisplayRole).toString().startsWith(mark));
+		QCOMPARE(model->data(model->index(1, 0), Qt::DisplayRole).toString(), QString("2"));
+		QVERIFY(!model->data(model->index(1, 0), subbl_qt::DocumentModel::WarningRole).toString().isEmpty());
+		// and the room for it is kept on every line, so the numbers sit in the same place
+		QVERIFY(subbl_qt::GridDelegate::WarningRoom(w.grid()->font()) > 0);
+		QCOMPARE(model->data(model->index(2, 0), subbl_qt::DocumentModel::WarningRole).toString(), QString());
 		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("Animated tags"));
 		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("\\move"));
 		// the lines with nothing wrong carry neither

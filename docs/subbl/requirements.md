@@ -94,7 +94,8 @@ Screen context menu (right-click): Add bubble (shape submenu), Add text for bubb
 - Find... and Find and Replace... are one dialog (`search_dialog.{h,cpp}`), as Aegisub's templated
   `DialogSearchReplace` is, with the Replace field and its two buttons left out of the Find one. Both
   keep what was last looked for and the option boxes, under `tool/search_replace/*`.
-- Select Lines... (`select_lines_dialog.{h,cpp}`) is Aegisub's `dialog_selection.cpp`: Matches or
+- Select Lines... (`select_lines_dialog.{h,cpp}`) is Aegisub's `dialog_selection.cpp`, kept modeless
+  as the Find window is, so the lines can be looked over while it is open: Matches or
   Doesn't Match with Match case, the three modes (Exact, Contains, Regular Expression), the field to
   look in, whether dialogues or comments count, and the four actions (set, add, subtract, intersect),
   saved under `tool/select_lines/*`.
@@ -154,6 +155,8 @@ of which need timings Subbl has not got:
 Kept, with Aegisub's shortcuts: Standard mode; Position (A); Drag subtitles (S); Rotate Z (D); Rotate X/Y (F); Perspective quad (G) with second quad, lock switching, 3D grid, `\org` mode; Scale X/Y (H); Clip rectangle (J); Clip vector (K) with control-point editing, line/bezier append, convert, insert/remove point, freehand and smoothed freehand.
 
 In Standard mode double-click adds bubbles; setting a position by double-click stays with the Drag tool, which Aegisub gives it too. The drag tool moves a bubble together with its text when linked move is on.
+
+The tools reach past the pages. Aegisub's display is the picture and nothing else, so its tools own every pixel of it; Subbl's screen has room around each page, and a press out there is measured against the page nearest it, so a handle dragged off the picture can be taken hold of again and a position can be set outside the page, as Aegisub allows.
 
 ### What is built so far
 
@@ -374,7 +377,9 @@ No timecodes exist, so animated tags have no meaning.
 - `subbl::RemoveAnimatedTags` takes those tags off as one undo step: `\move` becomes a `\pos` where the
   movement began, `\fad`, `\fade` and whole `\t(...)` go, the karaoke tags go, and a block left with
   nothing in it goes with them. Every other tag is kept exactly as the person wrote it.
-- The grid puts a warning mark in front of the line number and the reasons in that cell's tooltip.
+- The grid puts a warning mark beside the line number, in room it keeps at the left of that cell
+  whether the line is warned about or not, so a warning appearing never shifts the number; what it
+  costs is every number sitting that much further right. The reasons are the cell's tooltip.
 - The Warnings dialog lists every warned line by grid line number, with its page and what is wrong
   with it; Go to line (or a double-click) selects it in the grid and scrolls the screen to its page.
   It opens before a save and before an export, where its first button is Save anyway or Export anyway

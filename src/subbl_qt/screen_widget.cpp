@@ -138,6 +138,23 @@ void ScreenWidget::ScrollToPage(size_t index) {
 	viewport()->update();
 }
 
+std::pair<size_t, QPointF> ScreenWidget::PointForTools(QPoint point) const {
+	// Aegisub's display is the picture and nothing else, so its visual tools own every pixel of it.
+	// Here the pages have room around them, and a handle dragged out into that room has to stay
+	// usable, so a point off the pages is measured against the page nearest it.
+	if (auto on = PointOnPage(point)) return *on;
+	size_t page = PageAtView();
+	for (size_t i = 0; i < sizes_.size(); ++i) {
+		const QRect rect = PageRect(i);
+		if (point.y() >= rect.top() && point.y() <= rect.bottom()) {
+			page = i;
+			break;
+		}
+	}
+	const QRect rect = PageRect(page);
+	return {page, QPointF((point.x() - rect.x()) / scale_, (point.y() - rect.y()) / scale_)};
+}
+
 std::optional<std::pair<size_t, QPointF>> ScreenWidget::PointOnPage(QPoint point) const {
 	for (size_t i = 0; i < sizes_.size(); ++i) {
 		const QRect rect = PageRect(i);
@@ -487,8 +504,8 @@ void ScreenWidget::mouseDoubleClickEvent(QMouseEvent *event) {
 		QAbstractScrollArea::mouseDoubleClickEvent(event);
 		return;
 	}
-	if (auto where = PointOnPage(event->pos())) on_double_click(where->first, where->second);
-	else QAbstractScrollArea::mouseDoubleClickEvent(event);
+	const auto where = PointForTools(event->pos());
+	on_double_click(where.first, where.second);
 }
 
 bool ScreenWidget::viewportEvent(QEvent *event) {
@@ -591,15 +608,15 @@ void ScreenWidget::wheelEvent(QWheelEvent *event) {
 
 void ScreenWidget::mousePressEvent(QMouseEvent *event) {
 	if (event->button() == Qt::LeftButton && on_press) {
-		if (auto where = PointOnPage(event->pos()))
-			if (on_press(where->first, where->second, event->pos())) {
-				tool_dragging_ = true;
-				tool_page_ = where->first;
-				drag_clock_.start();
-				drag_pending_ = false;
-				event->accept();
-				return;
-			}
+		const auto where = PointForTools(event->pos());
+		if (on_press(where.first, where.second, event->pos())) {
+			tool_dragging_ = true;
+			tool_page_ = where.first;
+			drag_clock_.start();
+			drag_pending_ = false;
+			event->accept();
+			return;
+		}
 	}
 	if (event->button() == Qt::MiddleButton) {
 		panning_ = true;

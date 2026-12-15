@@ -24,15 +24,12 @@ QVariant DocumentModel::data(QModelIndex const &index, int role) const {
 	if (!line) return {};
 	if (role == CommentRole) return line->Comment;
 	if (role == Qt::TextAlignmentRole) return Alignment(index.column());
-	// The warning mark goes in front of the line number, its reasons in that cell's tooltip
-	// (requirements section 11).
+	// The warning mark is drawn beside the line number rather than put in front of it, so the number
+	// stays where it is; its reasons are that cell's tooltip (requirements section 11).
 	if (index.column() == Number) {
 		const auto warning = warnings_.find(index.row());
-		if (warning != warnings_.end()) {
-			if (role == Qt::ToolTipRole) return warning->second;
-			if (role == Qt::DisplayRole)
-				return QString::fromUtf8(kWarningMark) + QString(" %1").arg(index.row() + 1);
-		}
+		if (role == WarningRole) return warning == warnings_.end() ? QString() : warning->second;
+		if (warning != warnings_.end() && role == Qt::ToolTipRole) return warning->second;
 	}
 	// The grid paints a commented line on its own background, as Aegisub does, so the text stays plain.
 	if (role != Qt::DisplayRole && role != Qt::EditRole) return {};

@@ -1887,8 +1887,18 @@ void MainWindow::FindNext() {
 }
 
 void MainWindow::ShowSelectLines() {
-	SelectLinesDialog dialog(doc_, this);
-	dialog.exec();
+	// Modeless, as the Find window is: the lines can be picked at and looked over with it open.
+	if (select_dialog_) {
+		select_dialog_->show();
+		select_dialog_->raise();
+		select_dialog_->activateWindow();
+		return;
+	}
+	auto *dialog = new SelectLinesDialog(doc_, this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	select_dialog_ = dialog;
+	connect(dialog, &QObject::destroyed, this, [this] { select_dialog_ = nullptr; });
+	dialog->show();
 }
 
 void MainWindow::ApplyPerspSettings() {
