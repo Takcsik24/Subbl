@@ -50,6 +50,9 @@
 #include "subbl/warnings.h"
 
 #include <QRegularExpression>
+
+#include "../../src/subbl_qt/search_dialog.h"
+#include "../../src/subbl_qt/select_lines_dialog.h"
 #include <QClipboard>
 #include <algorithm>
 #include <QMessageBox>
@@ -287,9 +290,11 @@ private Q_SLOTS:
 		QCOMPARE(w.grid()->model()->rowCount(), 2);
 		QCOMPARE(w.grid()->model()->index(0, subbl_qt::DocumentModel::Text).data().toString(), QString("Hello"));
 		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Style).data().toString(), QString("Default"));
-		// the number, behind the warning mark these two bubbles earn for having no text line yet
-		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toString(),
-		         QString::fromUtf8(subbl_qt::DocumentModel::kWarningMark) + " 2");
+		// the number stands on its own: the warning these two bubbles earn for having no text line yet
+		// is drawn beside it, in room the grid keeps whether a line is warned about or not
+		QCOMPARE(w.grid()->model()->index(1, subbl_qt::DocumentModel::Number).data().toString(), QString("2"));
+		QVERIFY(!w.grid()->model()->index(1, subbl_qt::DocumentModel::Number)
+		             .data(subbl_qt::DocumentModel::WarningRole).toString().isEmpty());
 		QVERIFY(w.filePath().isEmpty());   // an import has no project path yet
 		QVERIFY(!w.document().IsModified());
 		// The first line is selected and shown in the edit box.
@@ -1092,6 +1097,352 @@ private Q_SLOTS:
 				         "a text line per box is not a duplicate");
 	}
 
+	// Aegisub's Edit menu holds the find tools and its Subtitle menu the sort, swap and select ones.
+	void findAndSortSitWhereAegisubPutsThem() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		// which of the menus on the bar holds it, through any submenu of theirs
+		std::function<bool(QMenu *, QAction *)> holds = [&](QMenu *menu, QAction *action) {
+			for (QAction *entry : menu->actions()) {
+				if (entry == action) return true;
+				if (entry->menu() && holds(entry->menu(), action)) return true;
+			}
+			return false;
+		};
+		auto menu_of = [&](QString const &name) {
+			QAction *action = w.actionByName(name);
+			for (QAction *top : w.menuBar()->actions())
+				if (top->menu() && holds(top->menu(), action)) return top->menu()->title();
+			return QString();
+		};
+		QCOMPARE(menu_of("subtitle/find"), subbl_qt::T("&Edit"));
+		QCOMPARE(menu_of("subtitle/find/next"), subbl_qt::T("&Edit"));
+		QCOMPARE(menu_of("edit/find_replace"), subbl_qt::T("&Edit"));
+		QCOMPARE(menu_of("grid/swap"), subbl_qt::T("&Subtitle"));
+		QCOMPARE(menu_of("tool/line/select"), subbl_qt::T("&Subtitle"));
+		QCOMPARE(menu_of("subtitle/select/all"), subbl_qt::T("&Subtitle"));
+		for (char const *what : {"page", "style", "actor", "effect", "layer"}) {
+			QCOMPARE(menu_of(QString("grid/sort/") + what), subbl_qt::T("&Subtitle"));
+			QCOMPARE(menu_of(QString("grid/sort/") + what + "/selected"), subbl_qt::T("&Subtitle"));
+		}
+		// Aegisub's keys for them
+		QCOMPARE(w.actionByName("subtitle/find")->shortcut(), QKeySequence::Find);
+		QCOMPARE(w.actionByName("subtitle/find/next")->shortcut(), QKeySequence::FindNext);
+		QCOMPARE(w.actionByName("edit/find_replace")->shortcut(),
+		         QKeySequence(Qt::CTRL | Qt::Key_H));
+	}
+
+	// Sorting the lines, over the file or over what is picked (Aegisub's grid sort commands).
+	void sortingPutsTheLinesInOrder() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 200, 300)));
+		auto &doc = w.document();
+		doc.Edit();
+		while (doc.LineCount() > 0) doc.DeleteLines({0});
+		for (auto const &entry : {std::pair{2, "Chalk"}, std::pair{0, "Alpha"}, std::pair{1, "Beta"}}) {
+			const int row = doc.InsertLine(doc.LineCount(), size_t(entry.first));
+			doc.SetLineText(row, entry.second);
+			doc.Edit();
+			doc.Line(row)->Style = entry.second;   // the style sorts the other way round
+			doc.Commit("set up", subbl::DocumentChange::Kind::LineText);
+		}
+		auto order = [&] {
+			QStringList texts;
+			for (int r = 0; r < doc.LineCount(); ++r)
+				texts << QString::fromStdString(doc.Line(r)->Text.get());
+			return texts.join(",");
+		};
+		QCOMPARE(order(), QString("Chalk,Alpha,Beta"));
+
+		w.actionByName("grid/sort/page")->trigger();   // the page is what Aegisub sorts by time
+		QCOMPARE(order(), QString("Alpha,Beta,Chalk"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("sort"));
+
+		w.actionByName("grid/sort/style")->trigger();
+		QCOMPARE(order(), QString("Alpha,Beta,Chalk"));
+		w.actionByName("edit/undo")->trigger();
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(order(), QString("Chalk,Alpha,Beta"));
+
+		// only the picked lines move, and they keep their place in the selection
+		doc.SetSelection({1, 2}, 1);
+		w.actionByName("grid/sort/page/selected")->trigger();
+		QCOMPARE(order(), QString("Chalk,Alpha,Beta"));   // those two were already in order
+		doc.SetSelection({0, 1}, 0);
+		w.actionByName("grid/sort/page/selected")->trigger();
+		QCOMPARE(order(), QString("Alpha,Chalk,Beta"));
+		QCOMPARE(doc.Selection().size(), size_t(2));
+	}
+
+	// Select Lines, and Find and Replace, over the lines (Aegisub's two dialogs).
+	void selectAndSearchWorkOverTheLines() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		auto &doc = w.document();
+		doc.Edit();
+		while (doc.LineCount() > 0) doc.DeleteLines({0});
+		for (char const *text : {"the first line", "the second LINE", "nothing here"}) {
+			const int row = doc.InsertLine(doc.LineCount());
+			doc.SetLineText(row, text);
+		}
+		QCOMPARE(doc.LineCount(), 3);
+
+		// Select Lines: the ones that contain "line"
+		subbl_qt::SelectLinesDialog select(doc, &w);
+		select.findChild<QLineEdit *>("selectText")->setText("line");
+		select.findChild<QComboBox *>("selectMode")->setCurrentIndex(1);    // contains
+		select.findChild<QComboBox *>("selectField")->setCurrentIndex(0);   // text
+		select.findChild<QComboBox *>("selectAction")->setCurrentIndex(0);  // set selection
+		select.findChild<QCheckBox *>("selectMatchCase")->setChecked(false);
+		QCOMPARE(select.Apply(), 2);
+		QCOMPARE(doc.Selection(), std::vector<int>({0, 1}));
+		// and the ones that do not
+		select.findChild<QRadioButton *>("selectDoesNotMatch")->setChecked(true);
+		QCOMPARE(select.Apply(), 1);
+		QCOMPARE(doc.Selection(), std::vector<int>({2}));
+
+		// Find: the dialog walks the lines from the one that is active
+		doc.SetSelection({0}, 0);
+		subbl_qt::SearchDialog find(doc, w.searchEngine(), false, &w);
+		// the window hands the dialog the caret of its edit box; here a plain pair of offsets does
+		subbl::SearchReplaceEngine::Caret caret;
+		find.caret = [&] { return caret; };
+		find.set_caret = [&](subbl::SearchReplaceEngine::Caret at) { caret = at; };
+		find.findChild<QComboBox *>("findText")->setCurrentText("line");
+		find.FindNext();
+		QCOMPARE(doc.ActiveRow(), 0);
+		find.FindNext();
+		QCOMPARE(doc.ActiveRow(), 1);
+
+		// Replace all over the file
+		subbl_qt::SearchDialog replace(doc, w.searchEngine(), true, &w);
+		replace.findChild<QComboBox *>("findText")->setCurrentText("line");
+		replace.findChild<QComboBox *>("replaceText")->setCurrentText("row");
+		QString said;
+		replace.report = [&](QString const &message) { said = message; };
+		replace.ReplaceAll();
+		QCOMPARE(QString::fromStdString(doc.Line(0)->Text.get()), QString("the first row"));
+		QCOMPARE(QString::fromStdString(doc.Line(1)->Text.get()), QString("the second row"));
+		QVERIFY2(said.contains("2"), qPrintable(said));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("replace"));
+		// nothing to find says so
+		replace.findChild<QComboBox *>("findText")->setCurrentText("elephant");
+		replace.ReplaceAll();
+		QCOMPARE(said, subbl_qt::T("No matches found."));
+	}
+
+	// A handle dragged into the room around a page stays usable: Aegisub's display is the picture and
+	// nothing else, so its tools own every pixel of it, and here they own the room around it too.
+	void visualToolsReachOutsideThePage() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 300, 400)));
+		const int row = w.document().ActiveRow();
+		w.document().SetLineText(row, "{\\an5\\pos(150,200)}Out we go");
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/drag")->setChecked(true);
+		QApplication::processEvents();
+
+		// the page sits somewhere in the middle of the screen, with room around it
+		const QRect page = w.screen()->PageRect(0);
+		QVERIFY2(page.left() > 20, "this test needs room to the left of the page");
+		// \pos is in script units; the screen hands the tools page pixels
+		const double units = w.ScriptUnits(0);
+		const QPointF handle(150 / units, 200 / units);
+		const QPoint on_screen(page.left() + int(handle.x() * w.screen()->Scale()),
+		                       page.top() + int(handle.y() * w.screen()->Scale()));
+
+		// drag it off the left of the page
+		QVERIFY(w.screen()->on_press(0, handle, on_screen));
+		const QPoint outside(page.left() - 40, on_screen.y());
+		w.screen()->on_drag(QPointF((outside.x() - page.left()) / w.screen()->Scale(),
+		                            (outside.y() - page.top()) / w.screen()->Scale()),
+		                    outside);
+		w.screen()->on_release();
+		const QString moved = QString::fromStdString(w.document().Line(row)->Text.get());
+		QVERIFY2(moved.contains("\\pos(-"), qPrintable(moved));   // off the page, as Aegisub allows
+
+		// and it can be taken hold of again out there, where no page is
+		const auto where = w.screen()->PointForTools(outside);
+		QCOMPARE(int(where.first), 0);                            // measured against that page
+		QVERIFY(where.second.x() < 0);
+		QVERIFY(w.screen()->on_press(where.first, where.second, outside));
+		w.screen()->on_release();
+	}
+
+	// Select Lines stays open while the lines are looked over, as the Find window does.
+	void selectLinesIsModeless() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		w.ShowSelectLines();
+		auto *dialog = w.findChild<QDialog *>("selectLinesDialog");
+		QVERIFY(dialog);
+		QVERIFY(!dialog->isModal());
+		QVERIFY(dialog->isVisible());
+		// asking again brings the same one forward rather than opening a second
+		w.ShowSelectLines();
+		QCOMPARE(w.findChildren<QDialog *>("selectLinesDialog").size(), 1);
+		dialog->close();
+	}
+
+	// Every line has a handle, tag or no tag: Aegisub's GetLinePosition falls back to where the
+	// alignment and the margins put the text, and dragging such a line writes \pos.
+	void linesWithoutPosHaveADragHandle() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		const int row = w.document().ActiveRow();
+		w.document().SetLineText(row, "Just text, no tags");
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/drag")->setChecked(true);
+		QApplication::processEvents();
+
+		// the handle is where an \an2 line sits: at the bottom, centred between the margins
+		const auto marks = w.screen()->CurrentToolMarks();
+		QVERIFY(!marks.empty());
+		QCOMPARE(marks.front().handles.size(), size_t(1));
+		const QPointF handle = w.visualTools().LinePosition(*w.document().Line(row));
+		const QPointF page = w.visualTools().PageSize();
+		QVERIFY2(qAbs(handle.x() - page.x() / 2) < 1, qPrintable(QString("%1 of %2").arg(handle.x()).arg(page.x())));
+		QVERIFY(handle.y() > page.y() / 2);   // near the bottom, as \an2 is
+
+		// taking hold of it and moving it writes \pos where it landed
+		const double units = w.ScriptUnits(0);
+		QVERIFY(w.screen()->on_press(0, handle / units, QPoint(0, 0)));
+		w.screen()->on_drag(QPointF((handle.x() + 30) / units, (handle.y() - 40) / units), QPoint(0, 0));
+		w.screen()->on_release();
+		const QString moved = QString::fromStdString(w.document().Line(row)->Text.get());
+		QVERIFY2(moved.startsWith("{\\pos("), qPrintable(moved));
+		const QPointF now = w.visualTools().LinePosition(*w.document().Line(row));
+		QVERIFY(qAbs(now.x() - (handle.x() + 30)) < 1 && qAbs(now.y() - (handle.y() - 40)) < 1);
+	}
+
+	// The perspective tool's quad is never flat, even for a line with nothing in it: a quad with no
+	// width has diagonals that never meet, and everything drawn from its middle came out as not a
+	// number, which took the grid off the screen.
+	void perspectiveGridSurvivesAnEmptyLine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 800, 1000)));
+		const int row = w.document().ActiveRow();
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/perspective")->setChecked(true);
+		w.actionByName("visual/persp/plane")->setChecked(false);   // the quad alone, as it starts
+		w.actionByName("visual/persp/grid")->setChecked(true);
+		auto shapes = [&] {
+			const auto marks = w.screen()->CurrentToolMarks();
+			return marks.empty() ? 0 : int(marks.front().shapes.size());
+		};
+		auto quad_is_sound = [&] {
+			for (QPointF corner : w.visualTools().PerspectiveQuad())
+				if (!std::isfinite(corner.x()) || !std::isfinite(corner.y())) return false;
+			return true;
+		};
+
+		for (char const *text : {"{\\an5\\pos(400,400)}Perspective text",
+		                         "{\\an5\\pos(400,400)\\frx20\\fry25}Turned",
+		                         "{\\an5\\pos(400,400)}",          // nothing typed yet
+		                         "{\\an5\\pos(400,400)}i"}) {      // one thin letter
+			w.document().SetLineText(row, text);
+			QApplication::processEvents();
+			QVERIFY2(quad_is_sound(), text);
+			// four sides of the quad and the grid's 124 half lines
+			QVERIFY2(shapes() == 128, qPrintable(QString("%1 shapes for %2").arg(shapes()).arg(text)));
+		}
+
+		// and with the grid off it is the quad alone
+		w.actionByName("visual/persp/grid")->setChecked(false);
+		QApplication::processEvents();
+		QCOMPARE(shapes(), 4);
+	}
+
+	void perspectiveGridLiesInTheQuadsPlane() {
+		// The grid is there to show the plane the text sits in, so it has to be the quad's own plane:
+		// a pair of the quad's opposite sides meets at a vanishing point, and the grid's lines in that
+		// direction have to run towards the very same point. Turning the grid the wrong way about Y
+		// (the fork's `glRotatef(y, 0, -1, 0)`) left it crossing the quad instead of lying in it.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1300, 900);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 900, 650)));
+		const int row = w.document().ActiveRow();
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/perspective")->setChecked(true);
+		w.actionByName("visual/persp/plane")->setChecked(false);
+		w.actionByName("visual/persp/grid")->setChecked(true);
+		w.document().SetLineText(row, "{\\an5\\pos(450,350)\\fs60}asasas");
+		QApplication::processEvents();
+
+		// drag a corner well out, as the owner does when fitting the quad to a panel
+		const double units = w.ScriptUnits(0);
+		auto quad = w.visualTools().PerspectiveQuad();
+		QVERIFY(w.screen()->on_press(0, quad[1] / units, QPoint(0, 0)));
+		w.screen()->on_drag((quad[1] + QPointF(90, -70)) / units, QPoint(0, 0));
+		w.screen()->on_release();
+		QApplication::processEvents();
+
+		// the tags the drag wrote stand for that very quad
+		quad = w.visualTools().PerspectiveQuad();
+		const auto from_tags = subbl::QuadFromText(w.visualTools().PerspectiveGeometry());
+		for (int i = 0; i < 4; ++i) {
+			QVERIFY(std::abs(from_tags[i].X() - quad[i].x()) < 0.5);
+			QVERIFY(std::abs(from_tags[i].Y() - quad[i].y()) < 0.5);
+		}
+
+		// where two opposite sides of the quad meet, in the page pixels the marks are drawn in
+		auto meet = [&](int a1, int a2, int b1, int b2) {
+			const QLineF one(quad[a1] / units, quad[a2] / units);
+			const QLineF two(quad[b1] / units, quad[b2] / units);
+			QPointF at;
+			const bool crossed = one.intersects(two, &at) != QLineF::NoIntersection;
+			return crossed ? std::optional<QPointF>(at) : std::nullopt;
+		};
+		const auto across = meet(0, 1, 3, 2);   // top side against bottom side
+		const auto down = meet(0, 3, 1, 2);     // left side against right side
+		QVERIFY(across && down);
+
+		const auto marks = w.screen()->CurrentToolMarks().front();
+		auto bearing = [](QPointF a, QPointF b) {   // the line's direction, which way round it does not matter
+			double deg = std::atan2(b.y() - a.y(), b.x() - a.x()) * 180 / 3.14159265;
+			while (deg < 0) deg += 180;
+			return std::fmod(deg, 180.0);
+		};
+		auto apart = [](double one, double two) {
+			const double d = std::fmod(std::abs(one - two), 180.0);
+			return std::min(d, 180 - d);
+		};
+		const QPointF org = QPointF(w.visualTools().PerspectiveGeometry().org.X(),
+		                            w.visualTools().PerspectiveGeometry().org.Y()) / units;
+		bool towards_across = false, towards_down = false;
+		int centre_lines = 0;
+		for (auto const &shape : marks.shapes) {
+			if (shape.pen_alpha_end < 0 || shape.pen_alpha < 0.99) continue;   // the centre lines alone
+			++centre_lines;
+			// each one starts where the grid is centred, which is `\org`, as the fork centres it
+			QVERIFY(QLineF(shape.points[0], org).length() < 1);
+			const double line = bearing(shape.points[0], shape.points[1]);
+			if (apart(line, bearing(org, *across)) < 0.5) towards_across = true;
+			if (apart(line, bearing(org, *down)) < 0.5) towards_down = true;
+		}
+		QCOMPARE(centre_lines, 4);     // two axes, two halves each
+		QVERIFY(towards_across);
+		QVERIFY(towards_down);
+	}
+
 	void clipToolShadesWhatIsCutAway() {
 		QTemporaryDir dir;
 		MainWindow w;
@@ -1199,10 +1550,14 @@ private Q_SLOTS:
 		QCOMPARE(warnings.front().row, 1);
 		QCOMPARE(QString::fromStdString(warnings.front().tags.front()), QString("\\move"));
 
-		// the grid marks it in front of the line number, with the reasons as that cell's tooltip
+		// the grid marks it beside the line number, with the reasons as that cell's tooltip; the
+		// number itself does not move, so it still reads as the number alone
 		auto *model = w.grid()->model();
-		const QString mark = QString::fromUtf8(subbl_qt::DocumentModel::kWarningMark);
-		QVERIFY(model->data(model->index(1, 0), Qt::DisplayRole).toString().startsWith(mark));
+		QCOMPARE(model->data(model->index(1, 0), Qt::DisplayRole).toString(), QString("2"));
+		QVERIFY(!model->data(model->index(1, 0), subbl_qt::DocumentModel::WarningRole).toString().isEmpty());
+		// and the room for it is kept on every line, so the numbers sit in the same place
+		QVERIFY(subbl_qt::GridDelegate::WarningRoom(w.grid()->font()) > 0);
+		QCOMPARE(model->data(model->index(2, 0), subbl_qt::DocumentModel::WarningRole).toString(), QString());
 		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("Animated tags"));
 		QVERIFY(model->data(model->index(1, 0), Qt::ToolTipRole).toString().contains("\\move"));
 		// the lines with nothing wrong carry neither

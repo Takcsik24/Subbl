@@ -43,6 +43,18 @@ QPair<QColor, QColor> GridDelegate::ColoursOf(bool comment, bool current_page, i
 	return {background, selected ? selection_fg_ : standard_};
 }
 
+int GridDelegate::WarningRoom(QFont const &font) {
+	const QFontMetrics metrics(font);
+	return metrics.horizontalAdvance(QString::fromUtf8(DocumentModel::kWarningMark)) + 4;
+}
+
+QSize GridDelegate::sizeHint(QStyleOptionViewItem const &option, QModelIndex const &index) const {
+	QSize hint = QStyledItemDelegate::sizeHint(option, index);
+	// the number column carries the room for the mark whether anything is wrong or not
+	if (index.column() == DocumentModel::Number) hint.setWidth(hint.width() + WarningRoom(option.font));
+	return hint;
+}
+
 void GridDelegate::paint(QPainter *painter, QStyleOptionViewItem const &option,
                          QModelIndex const &index) const {
 	const bool selected = (option.state & QStyle::State_Selected) != 0;
@@ -62,6 +74,20 @@ void GridDelegate::paint(QPainter *painter, QStyleOptionViewItem const &option,
 	opt.palette.setColor(QPalette::Window, colours.first);
 	opt.palette.setColor(QPalette::Text, colours.second);
 	opt.palette.setColor(QPalette::HighlightedText, colours.second);
+	// The line number keeps its place whether the line is warned about or not: the mark goes in room
+	// kept for it at the left of the cell, and the number is centred in what is left.
+	if (index.column() == DocumentModel::Number) {
+		const int room = WarningRoom(opt.font);
+		const QString warning = index.data(DocumentModel::WarningRole).toString();
+		if (!warning.isEmpty()) {
+			painter->save();
+			painter->setPen(colours.second);
+			painter->drawText(QRect(option.rect.left() + 2, option.rect.top(), room - 2, option.rect.height()),
+			                  Qt::AlignCenter, QString::fromUtf8(DocumentModel::kWarningMark));
+			painter->restore();
+		}
+		opt.rect = option.rect.adjusted(room, 0, 0, 0);
+	}
 	QStyledItemDelegate::paint(painter, opt, index);
 
 	// Aegisub draws a border around the line the caret is on

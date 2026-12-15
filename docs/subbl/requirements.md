@@ -74,9 +74,33 @@ File, Edit, Subtitle, View, Automation and Help keep all functions that do not n
 
 File menu: New Subtitles (Ctrl-N), Open Subtitles... (Ctrl-O), Open Subtitles with Charset..., Open Autosaved Subtitles..., Save Subtitles (Ctrl-S), Save Subtitles as... (Ctrl-Shift-S), Export Subtitles..., Recent, Properties..., Attachments..., Fonts Collector..., New Window, Exit (Ctrl-Q). Open Subtitles from Video is removed. Export Subtitles... opens the Export dialog (section 12), which also offers TXT as an output format. The toolbar and the screen controls have no export button.
 
+Edit menu: Undo, Redo, Cut Lines, Copy Lines, Paste Lines, Paste Lines Over..., Find... (Ctrl-F), Find Next (F3), Find and Replace... (Ctrl-H) — the find tools where Aegisub keeps them.
+
+Subtitle menu: Styles Manager..., Styling Assistant..., Translation Assistant..., Spell Checker...; Insert Lines, Duplicate Lines, Delete Lines; Join Lines; Sort All Lines and Sort Selected Lines (both submenus), Swap Lines, Select Lines..., Select All Lines — Aegisub's own order, without the entries that need video or karaoke. Aegisub sorts by start time and by end time; in Subbl those are one entry, By Page, since a line's times are the page it is on. The other four, By Style, By Actor, By Effect and By Layer, are Aegisub's.
+
 Screen menu (was Video): Open Image(s), Close Image(s), Recent; Detach Screen; Set Zoom; Reset Screen Pan. Removed: Use Dummy Video, Show Video Details, all timecode entries, keyframes section, Override AR, Show Overscan Mask, Jump to entries.
 
 Screen context menu (right-click): Add bubble (shape submenu), Add text for bubble; Save PNG snapshot, Copy image to Clipboard; the same two "(no subtitles)" and "(only subtitles)"; Reset Screen Pan. "Copy coordinates to Clipboard" is removed.
+
+### Finding, replacing and selecting
+
+- `subbl::SearchReplaceEngine` (`src/subbl/search_replace.{h,cpp}`) is Aegisub's
+  `search_replace_engine.cpp` without wx: the matching is its own, down to the ICU regular
+  expressions, the case folding and the accessor that skips override tags, and so is the order of the
+  search — on from the caret, through the file and round to the line it began on. What changes is how
+  it reaches the editor: Aegisub walks its context and two selection controllers, while here the
+  document is handed in and the caret of the edit box comes and goes as a pair of byte offsets, so the
+  core can be tested without a window. Aegisub's message boxes become what the status bar says.
+- Find... and Find and Replace... are one dialog (`search_dialog.{h,cpp}`), as Aegisub's templated
+  `DialogSearchReplace` is, with the Replace field and its two buttons left out of the Find one. Both
+  keep what was last looked for and the option boxes, under `tool/search_replace/*`.
+- Select Lines... (`select_lines_dialog.{h,cpp}`) is Aegisub's `dialog_selection.cpp`, kept modeless
+  as the Find window is, so the lines can be looked over while it is open: Matches or
+  Doesn't Match with Match case, the three modes (Exact, Contains, Regular Expression), the field to
+  look in, whether dialogues or comments count, and the four actions (set, add, subtract, intersect),
+  saved under `tool/select_lines/*`.
+- Sorting is `AssFile::Sort` with Aegisub's own comparators, through `Document::SortLines`, which
+  keeps the lines that were selected selected wherever they land.
 
 ### Edit box
 
@@ -132,6 +156,12 @@ Kept, with Aegisub's shortcuts: Standard mode; Position (A); Drag subtitles (S);
 
 In Standard mode double-click adds bubbles; setting a position by double-click stays with the Drag tool, which Aegisub gives it too. The drag tool moves a bubble together with its text when linked move is on.
 
+Every line has a handle, whether or not it carries `\pos`: Aegisub's `GetLinePosition`
+(`visual_tool.cpp`) falls back to the place the alignment and the margins put the text, and dragging
+such a line writes `\pos` where it lands, as its drag tool does.
+
+The tools reach past the pages. Aegisub's display is the picture and nothing else, so its tools own every pixel of it; Subbl's screen has room around each page, and a press out there is measured against the page nearest it, so a handle dragged off the picture can be taken hold of again and a position can be set outside the page, as Aegisub allows.
+
 ### What is built so far
 
 - The bar holds Standard (A), Drag (S) and Scale (H), with Aegisub's own names, help text and
@@ -139,6 +169,10 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   positioning by double-click is the Drag tool's, which Aegisub gives it too
   (`VisualToolDrag::OnDoubleClick`): the whole selection moves by the step that puts the active line
   under the mouse, committed as "positioning". The other tools of section 7 are still to come.
+- Everything a tool draws is clipped to its page. Aegisub draws straight onto the video, so nothing it
+  draws can leave the picture; Subbl's pages sit on a canvas with room around them and more pages
+  beside them, and the perspective grid runs off towards its vanishing point hundreds of thousands of
+  pixels out, so the page edge does the clipping the video frame does there.
 - Drag draws Aegisub's own position feature on every line of the page that carries a `\pos` — the
   square with a cross from `visual_feature.cpp` (`DRAG_BIG_SQUARE`), filled as Aegisub fills them
   (`DrawAllFeatures`): the selected lines' in the line colour, the one being dragged in the pale
@@ -158,8 +192,12 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   the triangle moves `\org` on every selected line by the same step.
 - Rotate XY (F) draws the grid and the three axes of `visual_tool_rotatexy.cpp`, projected the way
   Aegisub projects them (`gl_wrap.cpp` SetRotation: the point is sheared, scaled, turned about Z, X
-  and Y, and thrown through a perspective 2500 units away). A drag writes `\frx` and `\fry` at twice
-  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. Each grid line is drawn
+  and Y, and thrown through a perspective 2500 units away; the turn about Y goes the way Aegisub's
+  `glRotatef(y, 0, -1, 0)` takes it, which is also the way the quad's own `Vector3D::RotateY` in
+  `perspective.cpp` takes it, so the grid and the text lean the same way). A drag writes `\frx` and `\fry` at twice
+  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. A grid line that would
+  pass behind the viewer is cut at the near plane, as GL cuts it for Aegisub, instead of folding back
+  over the picture. Each grid line is drawn
   as two halves that fade from full strength at the centre axes to nothing at their far ends, over a
   dimming of 0.9/15 a line outwards, as Aegisub's colour array gives it. The arrow tops are what
   Aegisub puts on the screen rather than what its array reads as: the vertices describe a strip round
@@ -177,10 +215,17 @@ In Standard mode double-click adds bubbles; setting a position by double-click s
   corners with the one dragged, Alt snaps it to the quad's diagonals, Shift holds it to one of the
   quad's own directions, and a quad folded over on itself is refused. The tool's own bar, below the
   tools as Aegisub puts it, holds the fork's four buttons: the surrounding plane, which of the two
-  quads a drag holds still, the 3D grid (the rotate X/Y grid, scaled to the text and moved to the
-  middle of the quad), and the `\org` mode, which is one button cycling Center, No `\fax` and Keep.
+  quads a drag holds still, the 3D grid (the rotate X/Y grid, scaled to the text's own height and
+  centred on `\org`, exactly as the fork places it, so it goes through the same shear, scales and
+  turns the quad's corners do and lies in the quad's plane: its two centre lines run towards the
+  points where the quad's opposite sides meet), and the `\org` mode, which is one button cycling
+  Center, No `\fax` and Keep.
   The surrounding plane is not a tag, so it is kept in the file's extradata under the fork's own key,
-  `_aegi_perspective_ambient_plane`, and files pass between the two programs. The settings are saved
+  `_aegi_perspective_ambient_plane`, and files pass between the two programs. The quad is never
+  allowed to be flat: a line with nothing typed in it measures zero wide, and a quad with no width has
+  diagonals that never meet, which turned its middle -- and the grid drawn around it -- into not a
+  number. The fork already clamps those two measurements for the alignment shift, so the same clamp
+  builds the rectangle. The settings are saved
   as Aegisub saves them (`Tool/Visual/Perspective/*`, all off and Center by default).
 - Clip (J) is `visual_tool_clip.cpp`: a drag draws the rectangle, every corner is a feature that
   drags on its own with the opposite corner staying put, the rectangle is kept inside the page, and
@@ -351,7 +396,9 @@ No timecodes exist, so animated tags have no meaning.
 - `subbl::RemoveAnimatedTags` takes those tags off as one undo step: `\move` becomes a `\pos` where the
   movement began, `\fad`, `\fade` and whole `\t(...)` go, the karaoke tags go, and a block left with
   nothing in it goes with them. Every other tag is kept exactly as the person wrote it.
-- The grid puts a warning mark in front of the line number and the reasons in that cell's tooltip.
+- The grid puts a warning mark beside the line number, in room it keeps at the left of that cell
+  whether the line is warned about or not, so a warning appearing never shifts the number; what it
+  costs is every number sitting that much further right. The reasons are the cell's tooltip.
 - The Warnings dialog lists every warned line by grid line number, with its page and what is wrong
   with it; Go to line (or a double-click) selects it in the grid and scrolls the screen to its page.
   It opens before a save and before an export, where its first button is Save anyway or Export anyway

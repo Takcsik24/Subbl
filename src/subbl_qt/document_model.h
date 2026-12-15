@@ -21,7 +21,11 @@ public:
 	/// The style is not one of them: every line has one, so it belongs beside the number and the text.
 	static bool HidesWhenEmpty(int column) { return CanHide(column) && column != Style; }
 	/// True for a commented-out line, so the grid can paint it Aegisub's way.
-	enum Role { CommentRole = Qt::UserRole + 1 };
+	enum Role {
+		CommentRole = Qt::UserRole + 1,
+		/// What is wrong with the line, for the mark the grid draws beside its number; empty for none.
+		WarningRole,
+	};
 
 	explicit DocumentModel(subbl::Document &doc, QObject *parent = nullptr);
 
@@ -43,8 +47,9 @@ public:
 	/// The text of a line as the grid shows it in the given mode.
 	static QString TextForGrid(std::string const &text, int mode, QString const &symbol);
 
-	/// What is wrong with which line (requirements section 11): the mark goes in front of the line
-	/// number and the text becomes that cell's tooltip. Rows not in the map carry no mark.
+	/// What is wrong with which line (requirements section 11): the mark goes beside the line number,
+	/// in room the grid keeps for it whether the line is warned about or not, and the text becomes
+	/// that cell's tooltip. Rows not in the map carry no mark.
 	void SetWarnings(std::map<int, QString> reasons);
 	std::map<int, QString> const &Warnings() const { return warnings_; }
 	static constexpr const char *kWarningMark = "\xE2\x9A\xA0";   // U+26A0 WARNING SIGN

@@ -65,6 +65,9 @@ public:
 	/// The page under a point of the viewport and where that point is on it, in page pixels.
 	/// Nothing when the point is beside the pages or in the gap between two.
 	std::optional<std::pair<size_t, QPointF>> PointOnPage(QPoint point) const;
+	/// The same, but off the pages too: the point is measured against the page nearest it, so a handle
+	/// in the room around a page can still be taken hold of.
+	std::pair<size_t, QPointF> PointForTools(QPoint point) const;
 
 	/// Called when the person scrolls to another page.
 	std::function<void(size_t)> on_page_changed;

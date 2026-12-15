@@ -157,6 +157,13 @@ public:
 	void RefreshPerspective(bool force = false);
 	/// Where the quad's corners are, for the tests: the text's own quad, or the plane around it.
 	std::vector<QPointF> PerspectiveQuad(bool outer = false) const;
+	/// The geometry the quad stands for -- angles, scales, shear and origin -- for the tests.
+	subbl::LineGeometry const &PerspectiveGeometry() const { return persp_; }
+	/// Where the line is, tag or no tag: Aegisub's `GetLinePosition` (visual_tool.cpp), which falls
+	/// back to the place the alignment and the margins put the text, so every line has a handle.
+	QPointF LinePosition(AssDialogue const &line) const;
+	/// The page in script units: what `\pos` is written against.
+	QPointF PageSize() const;
 
 	/// The vector clip's own mode, which its bar switches. The tool switches it back to Drag itself
 	/// when a freehand shape is finished, as Aegisub does, so the bar is told through this.
@@ -178,8 +185,6 @@ private:
 	QPointF RotationXYOf(AssDialogue const &line) const;
 	double RotationZOf(AssDialogue const &line) const;
 	QRectF ClipOf(AssDialogue const &line, bool &inverse) const;
-	/// The page the tools draw on, in script units.
-	QPointF PageSize() const;
 	/// Write a tag on every selected line, as Aegisub's SetSelectedOverride does. One undo step a drag.
 	void SetSelectedTag(std::string const &tag, std::string const &value);
 	/// Where the rotation tools turn about: the line's \org, or its position.

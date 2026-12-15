@@ -104,6 +104,40 @@ std::optional<QPointF> VisualTools::PositionOf(AssDialogue const &line) const {
 	return std::nullopt;
 }
 
+QPointF VisualTools::LinePosition(AssDialogue const &line) const {
+	// visual_tool.cpp GetLinePosition: \pos, else the start of \move, else where the alignment and
+	// the margins put the line.
+	if (auto const pos = PositionOf(line)) return *pos;
+	auto &editable = const_cast<AssDialogue &>(line);
+	auto blocks = editable.ParseTags();
+	int align = 0;
+	std::array<int, 3> margin = editable.Margin;
+	for (auto const &block : blocks) {
+		if (block->GetType() != AssBlockType::OVERRIDE) continue;
+		for (auto const &tag : static_cast<AssDialogueBlockOverride *>(block.get())->Tags) {
+			if (tag.Name == "\\move" && tag.Params.size() >= 2)
+				return QPointF(tag.Params[0].Get<double>(0.0), tag.Params[1].Get<double>(0.0));
+			if (tag.Name == "\\an" && !tag.Params.empty()) align = tag.Params[0].Get<int>(align);
+			if (tag.Name == "\\a" && !tag.Params.empty())
+				align = AssStyle::SsaToAss(tag.Params[0].Get<int>(2));
+		}
+	}
+
+	const AssStyle style = subbl::StyleOfLine(doc_, &editable);
+	if (align <= 0 || align > 9) align = style.alignment;
+	for (int i = 0; i < 3; i++)
+		if (margin[i] == 0) margin[i] = style.Margin[i];
+
+	const QPointF size = PageSize();
+	const int hor = (align - 1) % 3, vert = (align - 1) / 3;
+	double x = margin[0], y = margin[2];
+	if (hor == 1) x = (size.x() + margin[0] - margin[1]) / 2;
+	else if (hor == 2) x = size.x() - margin[1];
+	if (vert == 0) y = size.y() - margin[2];
+	else if (vert == 1) y = size.y() / 2;
+	return QPointF(x, y);
+}
+
 int VisualTools::LineAt(size_t page, QPointF point) const {
 	// A marker is a target in its own right, as Aegisub's features are, and takes a press before the
 	// bubble under it; otherwise a press anywhere inside a bubble grabs the bubble. The last match
@@ -112,8 +146,7 @@ int VisualTools::LineAt(size_t page, QPointF point) const {
 	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
 		AssDialogue const *line = doc_.Line(row);
 		if (!line || doc_.PageOfLine(row) != page) continue;
-		if (auto const pos = PositionOf(*line))
-			if (QLineF(*pos, point).length() <= kGrabRadius) marker = row;
+		if (QLineF(LinePosition(*line), point).length() <= kGrabRadius) marker = row;
 		if (auto const box = subbl::ReadBubble(*line))
 			if (point.x() >= box->x && point.x() <= box->x + box->width &&
 			    point.y() >= box->y && point.y() <= box->y + box->height)
@@ -219,8 +252,7 @@ bool VisualTools::Press(size_t page, QPointF point, QPointF view) {
 	if (row < 0) return false;
 	// Aegisub's drag tool selects the line whose marker was grabbed
 	doc_.SetSelection({row}, row);
-	const auto pos = PositionOf(*doc_.Line(row));
-	grab_ = pos ? point - *pos : QPointF(0, 0);
+	grab_ = point - LinePosition(*doc_.Line(row));
 	row_ = row;
 	dragging_ = true;
 	return true;
@@ -231,14 +263,20 @@ void VisualTools::MoveRows(QPointF delta) {
 	if (!line) return;
 	std::vector<int> rows{row_};
 	doc_.Edit();
-	subbl::MoveLine(*line, delta.x(), delta.y());
+	auto move = [this](AssDialogue &moved, QPointF step) {
+		// VisualToolDrag::UpdateDrag writes \pos whether the line had one or not
+		if (subbl::MoveLine(moved, step.x(), step.y())) return;
+		const QPointF to = LinePosition(moved) + step;
+		SetTag(moved, "\\pos", "(" + Num(to.x()) + "," + Num(to.y()) + ")");
+	};
+	move(*line, delta);
 	// a bubble takes its text line along, when that is asked for
 	if (linked_move) {
 		if (auto const serial = subbl::ParseSerial(line->Effect.get()))
 			if (serial->kind == subbl::SerialKind::Bubble)
 				for (int text_row : subbl::RowsOfSerial(doc_.Ass(), {subbl::SerialKind::Text, serial->number}))
 					if (AssDialogue *text = doc_.Line(text_row)) {
-						subbl::MoveLine(*text, delta.x(), delta.y());
+						move(*text, delta);
 						rows.push_back(text_row);
 					}
 	}
@@ -313,9 +351,7 @@ void VisualTools::Move(QPointF point, QPointF view) {
 	if (tool_ == Tool::VectorClip) { MoveVectorClip(point); return; }
 
 	if (tool_ != Tool::Drag) return;
-	const auto pos = PositionOf(*line);
-	if (!pos) return;
-	MoveRows(point - grab_ - *pos);
+	MoveRows(point - grab_ - LinePosition(*line));
 }
 
 void VisualTools::Release() {
@@ -473,8 +509,18 @@ namespace {
 /// 2500 units away. A point on the plane comes out where it is when nothing is rotated.
 /// `pz` is the point's distance out of the plane: the shear and \fscx \fscy leave it alone, as
 /// gl_wrap's matrices do, and only the rotation and the perspective move it.
-QPointF Project(QPointF p, double rx, double ry, double rz, double fscx, double fscy,
-                double fax, double fay, double pz = 0) {
+/// A point of the grid before the perspective divide, kept the way OpenGL keeps it: the screen place
+/// scaled up by the distance, and that distance. Nothing at or behind the viewer can be drawn, and a
+/// line that runs past them has to be cut there, which is what GL does for Aegisub and what has to be
+/// done by hand here; without it the far half of a turned grid folds back over the picture.
+struct Placed {
+	double x = 0, y = 0;    ///< the screen place times `depth`
+	double depth = 1;       ///< how far in front of the viewer, who sits 2500 back
+	QPointF At() const { return QPointF(x / depth, y / depth); }
+};
+
+Placed Place(QPointF p, double rx, double ry, double rz, double fscx, double fscy,
+             double fax, double fay, double pz = 0) {
 	const double rad = kPi / 180;
 	double x = (p.x() + fax * p.y()) * fscx / 100;
 	double y = (p.y() + fay * p.x()) * fscy / 100;
@@ -489,15 +535,41 @@ QPointF Project(QPointF p, double rx, double ry, double rz, double fscx, double 
 	y = y * c + z * s;
 	z = nz;
 
+	// `glRotatef(y, 0, -1, 0)`: a turn of -y about +Y, which is the same way round as the quad's own
+	// `Vector3D::RotateY(angle_y)` in perspective.cpp. Turning the other way leaves the grid in a
+	// plane of its own, crossing the quad instead of lying in it.
 	c = std::cos(ry * rad); s = std::sin(ry * rad);
-	nx = x * c + z * s;
-	z = z * c - x * s;
+	nx = x * c - z * s;
+	z = x * s + z * c;
 	x = nx;
 
 	z *= 8;   // gl.SetScale(1, 1, 8 / zScale), and Subbl has no layout resolution of its own
-	const double far = z + 2500;
-	const double factor = std::abs(far) < 1 ? 1 : 2500 / far;
-	return QPointF(x * factor, y * factor);
+	return {x * 2500, y * 2500, z + 2500};
+}
+
+QPointF Project(QPointF p, double rx, double ry, double rz, double fscx, double fscy,
+                double fax, double fay, double pz = 0) {
+	const Placed placed = Place(p, rx, ry, rz, fscx, fscy, fax, fay, pz);
+	if (std::abs(placed.depth) < 1) return QPointF(placed.x / 2500, placed.y / 2500);
+	return placed.At();
+}
+
+/// The part of the segment in front of the viewer, cut at the near plane as GL cuts it. False when
+/// none of it is there and nothing should be drawn.
+bool ClipToView(Placed a, Placed b, QPointF &from, QPointF &to) {
+	const double near_plane = 1;
+	const bool a_in = a.depth > near_plane, b_in = b.depth > near_plane;
+	if (!a_in && !b_in) return false;
+	if (!a_in || !b_in) {
+		// the crossing point, worked out before the divide so the perspective stays right
+		Placed &out = a_in ? b : a;
+		const Placed &in = a_in ? a : b;
+		const double t = (near_plane - out.depth) / (in.depth - out.depth);
+		out = {out.x + (in.x - out.x) * t, out.y + (in.y - out.y) * t, near_plane};
+	}
+	from = a.At();
+	to = b.At();
+	return true;
 }
 
 }
@@ -573,8 +645,22 @@ void VisualTools::AddRotateXYShapes(Marks &marks, AssDialogue const &line) const
 	const double rz = RotationZOf(line);
 	const double fscx = NumberOf(line, "\\fscx", 100), fscy = NumberOf(line, "\\fscy", 100);
 	const double fax = NumberOf(line, "\\fax", 0), fay = NumberOf(line, "\\fay", 0);
-	auto at = [&](double x, double y, double z = 0) {
-		return pivot + Project(QPointF(x, y), rotation.x(), rotation.y(), rz, fscx, fscy, fax, fay, z);
+	auto place = [&](double x, double y, double z = 0) {
+		return Place(QPointF(x, y), rotation.x(), rotation.y(), rz, fscx, fscy, fax, fay, z);
+	};
+	auto at = [&](double x, double y, double z = 0) { return pivot + place(x, y, z).At(); };
+	/// A line of the grid or an axis, cut where it would pass behind the viewer.
+	auto stroke_placed = [&](Placed a, Placed b, Ink ink, double alpha, double alpha_end) {
+		QPointF from, to;
+		if (!ClipToView(a, b, from, to)) return;
+		Shape line;
+		line.kind = Shape::Kind::Line;
+		line.points = {pivot + from, pivot + to};
+		line.pen = ink;
+		line.pen_width = 2;
+		line.pen_alpha = alpha;
+		line.pen_alpha_end = alpha_end;
+		marks.shapes.push_back(line);
 	};
 
 	const int radius = 15, spacing = 20, half_line = spacing * (radius + 1);
@@ -586,30 +672,18 @@ void VisualTools::AddRotateXYShapes(Marks &marks, AssDialogue const &line) const
 		for (int axis = 0; axis < 2; ++axis)
 			for (int side = -1; side <= 1; side += 2) {
 				const double end = side * double(half_line);
-				Shape half;
-				half.kind = Shape::Kind::Line;
-				half.points = axis == 0 ? std::vector<QPointF>{at(pos, 0), at(pos, end)}
-				                        : std::vector<QPointF>{at(0, pos), at(end, pos)};
-				half.pen = Ink::LinesSecondary;
-				half.pen_width = 2;
-				half.pen_alpha = alpha;
-				half.pen_alpha_end = 0;
-				marks.shapes.push_back(half);
+				if (axis == 0) stroke_placed(place(pos, 0), place(pos, end), Ink::LinesSecondary, alpha, 0);
+				else stroke_placed(place(0, pos), place(end, pos), Ink::LinesSecondary, alpha, 0);
 			}
 	}
 
 	// the three axes, 50 units each, the third one coming out of the page
-	auto stroke = [&](QPointF from, QPointF to) {
-		Shape axis;
-		axis.kind = Shape::Kind::Line;
-		axis.points = {from, to};
-		axis.pen = Ink::LinesPrimary;
-		axis.pen_width = 2;
-		marks.shapes.push_back(axis);
+	auto stroke = [&](Placed from, Placed to) {
+		stroke_placed(from, to, Ink::LinesPrimary, 1, -1);
 	};
-	stroke(pivot, at(50, 0, 0));
-	stroke(pivot, at(0, 50, 0));
-	stroke(pivot, at(0, 0, 50));
+	stroke(place(0, 0), place(50, 0, 0));
+	stroke(place(0, 0), place(0, 50, 0));
+	stroke(place(0, 0), place(0, 0, 50));
 
 	// The arrow tops, exactly as Aegisub puts them on the screen: the array reads as a strip round
 	// the back of each head, but it is drawn with GL_LINES, so what comes out is three separate
@@ -629,7 +703,7 @@ void VisualTools::AddRotateXYShapes(Marks &marks, AssDialogue const &line) const
 	};
 	for (int seg = 0; seg < 9; ++seg) {
 		const double *a = arrows + seg * 6;
-		stroke(at(a[0], a[1], a[2]), at(a[3], a[4], a[5]));
+		stroke(place(a[0], a[1], a[2]), place(a[3], a[4], a[5]));
 	}
 
 	marks.triangles.push_back(pivot);
@@ -693,8 +767,8 @@ VisualTools::Marks VisualTools::MarksFor(size_t page) const {
 	for (int row = 0, rows = doc_.LineCount(); row < rows; ++row) {
 		AssDialogue const *line = doc_.Line(row);
 		if (!line || doc_.PageOfLine(row) != page) continue;
-		const auto pos = PositionOf(*line);
-		if (!pos) continue;
+		const QPointF at = LinePosition(*line);
+		const auto pos = std::optional<QPointF>(at);
 		if (tool_ == Tool::Drag) {
 			// Aegisub colours a feature by what it belongs to: the one being dragged, a selected line,
 			// or any other line (visual_tool.cpp DrawAllFeatures)
@@ -1606,30 +1680,38 @@ void VisualTools::AddPerspectiveShapes(Marks &marks) const {
 	if (PerspOrg() == PerspOrgKeep) marks.triangles.push_back(P(persp_.org));
 
 	if (!(persp_settings_ & PerspGrid)) return;
-	// The same grid as the rotate X/Y tool, scaled to the text's own size and moved to the middle
-	// of the quad (the fork copies it from visual_tool_rotatexy.cpp and adds those two steps).
-	const double height = persp_.bbox.second.Y() - persp_.bbox.first.Y();
+	// The same grid as the rotate X/Y tool, scaled to the text's own size (the fork copies it from
+	// visual_tool_rotatexy.cpp and adds that one step). It is centred on `\org`, where the fork puts
+	// it, and lies in the quad's plane because it goes through the same shear, scale and turns the
+	// quad's corners do -- the grid's two centre lines run along the quad's own sides.
+	const double height = std::max<double>(persp_.bbox.second.Y() - persp_.bbox.first.Y(), 1.0);
 	const int radius = 15, spacing = 20, half_line = spacing * (radius + 1);
 	const double fade_factor = 0.9 / radius;
 	const double grid_scale = height / spacing / 4;
-	const Vector2D middle = subbl::QuadMidpoint(inner_);
-	const QPointF offset = grid_scale == 0 ? QPointF(0, 0)
-	                                       : P((middle - persp_.org) / float(grid_scale));
-	auto at = [&](double x, double y) {
-		return P(persp_.org) + Project(QPointF((x + offset.x()) * grid_scale, (y + offset.y()) * grid_scale),
-		                               persp_.angle_x, persp_.angle_y, persp_.angle_z,
-		                               persp_.fsc.X(), persp_.fsc.Y(), persp_.fax, persp_.fay);
+	auto place = [&](double x, double y) {
+		return Place(QPointF(x * grid_scale, y * grid_scale),
+		             persp_.angle_x, persp_.angle_y, persp_.angle_z, persp_.fsc.X(), persp_.fsc.Y(),
+		             persp_.fax, persp_.fay);
 	};
+	// A line whose geometry has collapsed says nothing about where a grid would go, so none is drawn
+	// rather than a screenful of lines that are not numbers.
+	const Placed centre = place(0, 0);
+	if (!std::isfinite(centre.x) || !std::isfinite(centre.y) || !std::isfinite(centre.depth) ||
+	    !std::isfinite(grid_scale) || !std::isfinite(persp_.org.X()) || !std::isfinite(persp_.org.Y()))
+		return;
 	for (int i = -radius; i <= radius; ++i) {
 		const double pos = spacing * i;
 		const double alpha = 1 - std::abs(i) * fade_factor;
 		for (int axis = 0; axis < 2; ++axis)
 			for (int side = -1; side <= 1; side += 2) {
 				const double end = side * double(half_line);
+				QPointF from, to;
+				const Placed a = axis == 0 ? place(pos, 0) : place(0, pos);
+				const Placed b = axis == 0 ? place(pos, end) : place(end, pos);
+				if (!ClipToView(a, b, from, to)) continue;   // the part in front of the viewer only
 				Shape half;
 				half.kind = Shape::Kind::Line;
-				half.points = axis == 0 ? std::vector<QPointF>{at(pos, 0), at(pos, end)}
-				                        : std::vector<QPointF>{at(0, pos), at(end, pos)};
+				half.points = {P(persp_.org) + from, P(persp_.org) + to};
 				half.pen = Ink::LinesSecondary;
 				half.pen_width = 2;
 				half.pen_alpha = alpha;
