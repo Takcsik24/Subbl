@@ -156,6 +156,10 @@ Kept, with Aegisub's shortcuts: Standard mode; Position (A); Drag subtitles (S);
 
 In Standard mode double-click adds bubbles; setting a position by double-click stays with the Drag tool, which Aegisub gives it too. The drag tool moves a bubble together with its text when linked move is on.
 
+Every line has a handle, whether or not it carries `\pos`: Aegisub's `GetLinePosition`
+(`visual_tool.cpp`) falls back to the place the alignment and the margins put the text, and dragging
+such a line writes `\pos` where it lands, as its drag tool does.
+
 The tools reach past the pages. Aegisub's display is the picture and nothing else, so its tools own every pixel of it; Subbl's screen has room around each page, and a press out there is measured against the page nearest it, so a handle dragged off the picture can be taken hold of again and a position can be set outside the page, as Aegisub allows.
 
 ### What is built so far
@@ -185,7 +189,9 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - Rotate XY (F) draws the grid and the three axes of `visual_tool_rotatexy.cpp`, projected the way
   Aegisub projects them (`gl_wrap.cpp` SetRotation: the point is sheared, scaled, turned about Z, X
   and Y, and thrown through a perspective 2500 units away). A drag writes `\frx` and `\fry` at twice
-  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. Each grid line is drawn
+  the mouse step, Shift holds the larger axis and Ctrl snaps to 30 degrees. A grid line that would
+  pass behind the viewer is cut at the near plane, as GL cuts it for Aegisub, instead of folding back
+  over the picture. Each grid line is drawn
   as two halves that fade from full strength at the centre axes to nothing at their far ends, over a
   dimming of 0.9/15 a line outwards, as Aegisub's colour array gives it. The arrow tops are what
   Aegisub puts on the screen rather than what its array reads as: the vertices describe a strip round
@@ -206,7 +212,11 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   quads a drag holds still, the 3D grid (the rotate X/Y grid, scaled to the text and moved to the
   middle of the quad), and the `\org` mode, which is one button cycling Center, No `\fax` and Keep.
   The surrounding plane is not a tag, so it is kept in the file's extradata under the fork's own key,
-  `_aegi_perspective_ambient_plane`, and files pass between the two programs. The settings are saved
+  `_aegi_perspective_ambient_plane`, and files pass between the two programs. The quad is never
+  allowed to be flat: a line with nothing typed in it measures zero wide, and a quad with no width has
+  diagonals that never meet, which turned its middle -- and the grid drawn around it -- into not a
+  number. The fork already clamps those two measurements for the alignment shift, so the same clamp
+  builds the rectangle. The settings are saved
   as Aegisub saves them (`Tool/Visual/Perspective/*`, all off and Center by default).
 - Clip (J) is `visual_tool_clip.cpp`: a drag draws the rectangle, every corner is a feature that
   drags on its own with the opposite corner staying put, the rectangle is kept inside the page, and

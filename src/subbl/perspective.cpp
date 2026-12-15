@@ -140,7 +140,11 @@ std::vector<Vector2D> QuadFromText(LineGeometry const &geom) {
 	default: break;
 	}
 
-	std::vector<Vector2D> textrect = MakeRect(geom.bbox.first, geom.bbox.second);
+	// The rectangle is never allowed to be flat: a line with no text at all measures zero wide, and a
+	// quad with no width has diagonals that never cross, which turns the midpoint -- and everything
+	// drawn from it -- into not a number. The fork clamps these two for the alignment shift already.
+	std::vector<Vector2D> textrect =
+	    MakeRect(geom.bbox.first, geom.bbox.first + Vector2D(textwidth, textheight));
 	std::vector<Vector2D> quad;
 	for (int i = 0; i < 4; i++) {
 		Vector2D p = textrect[i];

@@ -1294,6 +1294,81 @@ private Q_SLOTS:
 		dialog->close();
 	}
 
+	// Every line has a handle, tag or no tag: Aegisub's GetLinePosition falls back to where the
+	// alignment and the margins put the text, and dragging such a line writes \pos.
+	void linesWithoutPosHaveADragHandle() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 400, 600)));
+		const int row = w.document().ActiveRow();
+		w.document().SetLineText(row, "Just text, no tags");
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/drag")->setChecked(true);
+		QApplication::processEvents();
+
+		// the handle is where an \an2 line sits: at the bottom, centred between the margins
+		const auto marks = w.screen()->CurrentToolMarks();
+		QVERIFY(!marks.empty());
+		QCOMPARE(marks.front().handles.size(), size_t(1));
+		const QPointF handle = w.visualTools().LinePosition(*w.document().Line(row));
+		const QPointF page = w.visualTools().PageSize();
+		QVERIFY2(qAbs(handle.x() - page.x() / 2) < 1, qPrintable(QString("%1 of %2").arg(handle.x()).arg(page.x())));
+		QVERIFY(handle.y() > page.y() / 2);   // near the bottom, as \an2 is
+
+		// taking hold of it and moving it writes \pos where it landed
+		const double units = w.ScriptUnits(0);
+		QVERIFY(w.screen()->on_press(0, handle / units, QPoint(0, 0)));
+		w.screen()->on_drag(QPointF((handle.x() + 30) / units, (handle.y() - 40) / units), QPoint(0, 0));
+		w.screen()->on_release();
+		const QString moved = QString::fromStdString(w.document().Line(row)->Text.get());
+		QVERIFY2(moved.startsWith("{\\pos("), qPrintable(moved));
+		const QPointF now = w.visualTools().LinePosition(*w.document().Line(row));
+		QVERIFY(qAbs(now.x() - (handle.x() + 30)) < 1 && qAbs(now.y() - (handle.y() - 40)) < 1);
+	}
+
+	// The perspective tool's quad is never flat, even for a line with nothing in it: a quad with no
+	// width has diagonals that never meet, and everything drawn from its middle came out as not a
+	// number, which took the grid off the screen.
+	void perspectiveGridSurvivesAnEmptyLine() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 800, 1000)));
+		const int row = w.document().ActiveRow();
+		w.document().SetSelection({row}, row);
+		w.actionByName("visual/perspective")->setChecked(true);
+		w.actionByName("visual/persp/plane")->setChecked(false);   // the quad alone, as it starts
+		w.actionByName("visual/persp/grid")->setChecked(true);
+		auto shapes = [&] {
+			const auto marks = w.screen()->CurrentToolMarks();
+			return marks.empty() ? 0 : int(marks.front().shapes.size());
+		};
+		auto quad_is_sound = [&] {
+			for (QPointF corner : w.visualTools().PerspectiveQuad())
+				if (!std::isfinite(corner.x()) || !std::isfinite(corner.y())) return false;
+			return true;
+		};
+
+		for (char const *text : {"{\\an5\\pos(400,400)}Perspective text",
+		                         "{\\an5\\pos(400,400)\\frx20\\fry25}Turned",
+		                         "{\\an5\\pos(400,400)}",          // nothing typed yet
+		                         "{\\an5\\pos(400,400)}i"}) {      // one thin letter
+			w.document().SetLineText(row, text);
+			QApplication::processEvents();
+			QVERIFY2(quad_is_sound(), text);
+			// four sides of the quad and the grid's 124 half lines
+			QVERIFY2(shapes() == 128, qPrintable(QString("%1 shapes for %2").arg(shapes()).arg(text)));
+		}
+
+		// and with the grid off it is the quad alone
+		w.actionByName("visual/persp/grid")->setChecked(false);
+		QApplication::processEvents();
+		QCOMPARE(shapes(), 4);
+	}
+
 	void clipToolShadesWhatIsCutAway() {
 		QTemporaryDir dir;
 		MainWindow w;
