@@ -1139,6 +1139,10 @@ void MainWindow::WireActions() {
 		ApplyPerspSettings();
 	});
 	LoadPerspSettings();
+	// Aegisub starts with the screen in its own window again when it was left that way, and detaches
+	// as soon as there is something to show (`FrameMain::OnVideoOpen`).
+	detach_wanted_ = QSettings().value("screen/detached/enabled", false).toBool();
+	actionByName("screen/detach")->setEnabled(false);   // until there are pages to show
 	connect(pages_, &QListWidget::itemSelectionChanged, this, [this] {
 		actionByName("screen/remove")->setEnabled(!pages_->selectedItems().isEmpty());
 	});
@@ -1349,6 +1353,16 @@ void MainWindow::RefreshPages() {
 	}
 	syncing_ = guard;
 	actionByName("screen/close")->setEnabled(!pages.empty());
+	// Aegisub's video/detach needs a video open (`validator_video_loaded`), it detaches by itself when
+	// one is opened and the setting is on (`FrameMain::OnVideoOpen`), and when the video is closed the
+	// window goes but the setting stays on, so the next video opens detached again.
+	actionByName("screen/detach")->setEnabled(!pages.empty());
+	if (!pages.empty() && detach_wanted_ && !detached_) DetachScreen(true);
+	else if (pages.empty() && detached_) {
+		DetachScreen(false);
+		detach_wanted_ = true;
+		QSettings().setValue("screen/detached/enabled", true);
+	}
 	// Aegisub's snapshot commands need a video; here they need a page.
 	for (const char *name : {"screen/frame/save", "screen/frame/copy", "screen/frame/save/raw",
 	                         "screen/frame/copy/raw", "screen/frame/save/subs", "screen/frame/copy/subs"})
@@ -2439,6 +2453,7 @@ void MainWindow::UpdateUi() {
 	QString name = path_.isEmpty() ? T("Untitled") : QFileInfo(path_).fileName();
 	setWindowTitle(name + "[*] - Subbl");
 	setWindowModified(doc_.IsModified());
+	UpdateDetachedTitle();
 	auto set = [this](const char *action, bool enabled, QString const &text) {
 		QAction *a = actionByName(action);
 		a->setEnabled(enabled);
@@ -2881,35 +2896,84 @@ void MainWindow::DetachScreen(bool detach) {
 		split_sizes_ = top_split_->sizes();
 		auto *window = new QDialog(this);
 		window->setObjectName("detachedScreen");
-		window->setWindowTitle(T("Detached Screen"));
 		window->setAttribute(Qt::WA_DeleteOnClose);
 		window->setWindowFlag(Qt::WindowMinMaxButtonsHint, true);
 		auto *lay = new QVBoxLayout(window);
 		lay->setContentsMargins(0, 0, 0, 0);
+		// The window has to be free to be made smaller than the screen asks for, which Aegisub works
+		// around in its own way (`SetMinSize(1, 1)` once the dialog is up).
+		lay->setSizeConstraint(QLayout::SetNoConstraint);
+		window->setMinimumSize(1, 1);
 		top_split_->widget(0)->setParent(nullptr);
 		lay->addWidget(screen_block_);
 		screen_block_->show();
-		window->resize(screen_block_->sizeHint().expandedTo(QSize(480, 360)));
+		// Aegisub opens it at the size the video display had in the main window
+		// (`SetMinClientSize(old_display->GetClientSize())`).
+		window->resize(screen_block_->size().expandedTo(QSize(480, 360)));
+		// Aegisub's detached window answers to the hotkeys as the main window does (it checks them
+		// itself on every key, and the file's Default context is what it finds). Qt sends a window's
+		// shortcuts to the actions that window holds, so the detached one is given them all.
+		for (QAction *a : actions_) window->addAction(a);
 		detached_ = window;
 		detached_screen_ = window;
+		PlaceDetachedScreen(window);
 		connect(window, &QDialog::finished, this, [this] { DetachScreen(false); });
 		window->show();
 	}
 	else {
 		QDialog *window = detached_screen_.data();
 		detached_ = false;
+		if (window) RememberDetachedScreen(window);
 		screen_block_->setParent(nullptr);
 		top_split_->insertWidget(0, screen_block_);
 		screen_block_->show();
 		if (split_sizes_.size() == top_split_->count()) top_split_->setSizes(split_sizes_);
 		if (window) {
 			QSignalBlocker quiet(window);
+			for (QAction *a : actions_) window->removeAction(a);
 			window->close();
 		}
 		detached_screen_ = nullptr;
 	}
+	// Aegisub keeps the state in `Video/Detached/Enabled`, which the dialog sets as it opens and
+	// clears as it closes, so the screen is in its own window again next time the program starts.
+	detach_wanted_ = detach;
+	QSettings().setValue("screen/detached/enabled", detach);
 	action->setChecked(detach);
+	UpdateDetachedTitle();
 	UpdateUi();
+}
+
+/// Aegisub titles the window after what is in it (`Video: <file name>`) and renames it whenever
+/// another video is opened; Subbl's screen shows the project's pages, so it carries that name.
+void MainWindow::UpdateDetachedTitle() {
+	QDialog *window = detached_screen_.data();
+	if (!window) return;
+	const QString name = path_.isEmpty() ? T("Untitled") : QFileInfo(path_).fileName();
+	window->setWindowTitle(T("Screen") + ": " + name);
+}
+
+void MainWindow::PlaceDetachedScreen(QDialog *window) {
+	QSettings settings;
+	const QRect room = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+	                       ->availableGeometry();
+	// never larger than the display it is on, as Aegisub trims it to the display's client area
+	window->resize(window->size().boundedTo(room.size()));
+	const int x = settings.value("screen/detached/last_x", -1).toInt();
+	const int y = settings.value("screen/detached/last_y", -1).toInt();
+	if (x >= 0 && y >= 0 && room.contains(QPoint(x, y))) window->move(x, y);
+	if (settings.value("screen/detached/maximized", false).toBool())
+		window->setWindowState(window->windowState() | Qt::WindowMaximized);
+}
+
+void MainWindow::RememberDetachedScreen(QDialog *window) {
+	QSettings settings;
+	const bool full = window->windowState() & Qt::WindowMaximized;
+	settings.setValue("screen/detached/maximized", full);
+	if (!full) {   // Aegisub's PersistLocation keeps where it was, not how big it was
+		settings.setValue("screen/detached/last_x", window->pos().x());
+		settings.setValue("screen/detached/last_y", window->pos().y());
+	}
 }
 
 void MainWindow::ShowLine(int row) {
@@ -3443,8 +3507,14 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
-	if (ConfirmDiscard()) event->accept();
-	else event->ignore();
+	if (!ConfirmDiscard()) {
+		event->ignore();
+		return;
+	}
+	// Aegisub's PersistLocation writes the window's place out as the window goes, so quitting while
+	// the screen is detached still leaves it where the person put it.
+	if (detached_ && detached_screen_) RememberDetachedScreen(detached_screen_.data());
+	event->accept();
 }
 
 }

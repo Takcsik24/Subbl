@@ -4281,15 +4281,19 @@ private Q_SLOTS:
 	}
 
 	void detachScreenGivesItAWindowOfItsOwn() {
+		QSettings().setValue("screen/detached/enabled", false);
 		QTemporaryDir dir;
 		MainWindow w;
 		w.resize(1200, 800);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
-		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QAction *detach = w.actionByName("screen/detach");
+		QVERIFY(!detach->isEnabled());   // Aegisub's video/detach wants a video open
+		const QString file = WriteAss(dir);
+		QVERIFY(w.OpenFile(file));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 300, 1200)));
 		QApplication::processEvents();
-		QAction *detach = w.actionByName("screen/detach");
+		QVERIFY(detach->isEnabled());
 		QVERIFY(detach->isCheckable());
 		QVERIFY(!detach->isChecked());
 		QWidget *inside = w.screen()->window();
@@ -4301,7 +4305,24 @@ private Q_SLOTS:
 		QVERIFY(detach->isChecked());
 		QDialog *window = w.detachedScreen();
 		QVERIFY(window != nullptr);
-		QCOMPARE(window->windowTitle(), QString("Detached Screen"));
+		// Aegisub names the window after what it shows ("Video: <file name>"); Subbl's screen shows the
+		// project's pages, so it carries the name the main window carries
+		QVERIFY(window->windowTitle().startsWith("Screen: "));
+		QVERIFY(w.windowTitle().startsWith(window->windowTitle().mid(8)));
+		// and its hotkeys answer there too, which Qt does by the window's own list of actions
+		QVERIFY(window->actions().contains(w.actionByName("visual/perspective")));
+		QVERIFY(window->actions().contains(w.actionByName("subtitle/save")));
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		window->activateWindow();
+		if (QTest::qWaitForWindowActive(window)) {   // a key only reaches the window the desktop gives it to
+			QTest::keyClick(window, Qt::Key_G);
+			QApplication::processEvents();
+			QVERIFY(w.actionByName("visual/perspective")->isChecked());
+		}
+		// and it can be made smaller than the screen inside it asks for, as Aegisub's can
+		window->resize(120, 90);
+		QApplication::processEvents();
+		QVERIFY(window->width() < 300 && window->height() < 300);
 		QCOMPARE(w.screen()->window(), static_cast<QWidget *>(window));   // the screen moved over
 		QVERIFY(w.screen()->isVisible());
 		QCOMPARE(w.editBox()->window(), static_cast<QWidget *>(&w));      // the rest stays
@@ -4324,6 +4345,72 @@ private Q_SLOTS:
 		QVERIFY(!w.ScreenIsDetached());
 		QCOMPARE(w.screen()->window(), static_cast<QWidget *>(&w));
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
+	void detachedScreenOutlivesTheImagesAndTheSession() {
+		// Aegisub keeps `Video/Detached/Enabled` in its config: closing the video takes the window away
+		// but leaves the setting on, opening another video detaches it again by itself, and the next
+		// run of the program starts detached.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		const QStringList images = WriteImages(dir, 2, 300, 1200);
+		{
+			MainWindow w;
+			w.resize(1200, 800);
+			QVERIFY(w.OpenFile(WriteAss(dir)));
+			QVERIFY(w.OpenImages(images));
+			QApplication::processEvents();
+			w.actionByName("screen/detach")->trigger();
+			QApplication::processEvents();
+			QVERIFY(w.ScreenIsDetached());
+			QVERIFY(QSettings().value("screen/detached/enabled").toBool());
+
+			// closing the images folds the window away but still means to detach
+			w.actionByName("screen/close")->trigger();
+			QApplication::processEvents();
+			QVERIFY(!w.ScreenIsDetached());
+			QVERIFY(!w.actionByName("screen/detach")->isEnabled());
+			QVERIFY(w.ScreenDetachWanted());
+			QCOMPARE(w.screen()->window(), static_cast<QWidget *>(&w));
+
+			// and opening images again puts it back in its own window
+			QVERIFY(w.OpenImages(images));
+			QApplication::processEvents();
+			QVERIFY(w.ScreenIsDetached());
+			QVERIFY(w.actionByName("screen/detach")->isChecked());
+
+			// where the window is left is written out, as Aegisub's PersistLocation writes it
+			QDialog *window = w.detachedScreen();
+			window->move(140, 90);
+			QApplication::processEvents();
+			const QPoint left_at = window->pos();
+			w.actionByName("screen/detach")->trigger();
+			QApplication::processEvents();
+			QCOMPARE(QSettings().value("screen/detached/last_x").toInt(), left_at.x());
+			QCOMPARE(QSettings().value("screen/detached/last_y").toInt(), left_at.y());
+			QVERIFY(!QSettings().value("screen/detached/maximized").toBool());
+			w.actionByName("screen/detach")->trigger();   // and it opens there again
+			QApplication::processEvents();
+			QVERIFY(w.ScreenIsDetached());
+			QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		}
+		// a fresh window starts detached as soon as it has something to show
+		{
+			MainWindow w;
+			w.resize(1200, 800);
+			QVERIFY(w.ScreenDetachWanted());
+			QVERIFY(!w.ScreenIsDetached());   // nothing to show yet
+			QVERIFY(w.OpenFile(WriteAss(dir)));
+			QVERIFY(w.OpenImages(images));
+			QApplication::processEvents();
+			QVERIFY(w.ScreenIsDetached());
+			w.actionByName("screen/detach")->trigger();   // and off again, which the setting remembers
+			QApplication::processEvents();
+			QVERIFY(!w.ScreenDetachWanted());
+			QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		}
+		QVERIFY(!QSettings().value("screen/detached/enabled").toBool());
 	}
 
 	void stylingAssistantFollowsAegisub() {

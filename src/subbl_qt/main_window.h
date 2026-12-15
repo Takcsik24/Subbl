@@ -178,6 +178,9 @@ public:
 	void DetachScreen(bool detach);
 	bool ScreenIsDetached() const { return detached_; }
 	QDialog *detachedScreen() const { return detached_screen_.data(); }
+	/// Whether the screen is meant to be in a window of its own, which outlives the window itself:
+	/// Aegisub's `Video/Detached/Enabled`, which survives closing the video and closing the program.
+	bool ScreenDetachWanted() const { return detach_wanted_; }
 	/// Ask which language the interface should be in, and offer to restart (Aegisub app/language).
 	void ChangeLanguage();
 	/// Hooks the tests replace; the defaults ask the person.
@@ -248,6 +251,13 @@ private:
 	QWidget *screen_block_ = nullptr;   ///< the screen with its tools, seek bar and zoom box
 	QList<int> split_sizes_;            ///< the splitter sizes before the screen was detached
 	bool detached_ = false;
+	bool detach_wanted_ = false;        ///< Aegisub's `Video/Detached/Enabled`, kept over sessions
+	/// Put the detached window where it was left, and remember where it is now (Aegisub's
+	/// `PersistLocation` on `Video/Detached`, which keeps the place and whether it was maximised).
+	void PlaceDetachedScreen(QDialog *window);
+	void RememberDetachedScreen(QDialog *window);
+	/// Name the detached window after what it shows, as Aegisub names it after the video.
+	void UpdateDetachedTitle();
 	QTimer *autosave_timer_ = nullptr;
 	QMenu *AddMenu(const QString &title);
 	QAction *AddAction(QMenu *menu, const QString &name, const QString &text,

@@ -244,6 +244,20 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   A bezier shows its handles as squares on dashed lines and the shape itself is drawn with the page
   shaded outside it, or inside it for an `\iclip`. A rectangle `\clip(x1,y1,x2,y2)` is read as the
   drawing of that rectangle, exactly as Aegisub reads it.
+- Detach Screen takes the screen with its tools bar, seek bar and zoom box into a window of its own,
+  which is what Aegisub's `video/detach` does with the whole video box (`dialog_detached_video.cpp`).
+  The entry needs pages open, as Aegisub's needs a video (`validator_video_loaded`), and it is a
+  toggle: closing the window brings the screen back, and so does the entry. The window is named after
+  what it shows, as Aegisub names it "Video: <file name>"; it opens at the size the screen had in the
+  main window and can then be made as small as the person likes, which Aegisub has to work around in
+  its own way; it is never opened larger than the display it is on; and it carries the program's
+  hotkeys, which Aegisub's does by checking them on every key (Qt gives a window the shortcuts of the
+  actions it holds, so the detached window is given them all). Being detached outlives both the pages
+  and the session, as Aegisub keeps it in `Video/Detached/Enabled`: closing the pages puts the screen
+  back in the main window but leaves the setting on, opening pages again detaches it by itself
+  (`FrameMain::OnVideoOpen`), and the next run of the program starts detached once there is something
+  to show. Where the window was left, and whether it was maximised, are kept the same way (Aegisub's
+  `PersistLocation` on `Video/Detached`, which keeps the place but not the size).
 - How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
   size it was given and the panes around it take the change (`video_display.cpp` sets the display's
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`
