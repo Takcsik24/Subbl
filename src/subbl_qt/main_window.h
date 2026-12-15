@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QImage>
 #include "subbl/document.h"
+#include "subbl/search_replace.h"
 #include "subbl/shapes.h"
 #include "visual_tools.h"
 #include "subbl/export.h"
@@ -67,6 +68,12 @@ public:
 	/// The vector clip's own bar, shown while that tool is on.
 	QToolBar *vectorClipBar() const { return clip_bar_; }
 	QToolBar *perspectiveBar() const { return persp_bar_; }
+	/// What Find Next carries on from, for the tests.
+	subbl::SearchReplaceEngine &searchEngine() { return search_; }
+	/// Find, Find and Replace, Find Next and Select Lines (Aegisub's search and selection tools).
+	void ShowSearch(bool with_replace);
+	void FindNext();
+	void ShowSelectLines();
 	/// Hand the picked sub-tool to the vector clip.
 	void ApplyClipMode();
 	void ApplyPerspSettings();
@@ -334,6 +341,7 @@ private:
 	QToolBar *visual_tools_ = nullptr;
 	QToolBar *clip_bar_ = nullptr;
 	QToolBar *persp_bar_ = nullptr;
+	subbl::SearchReplaceEngine search_;   ///< what Find Next carries on from
 	int persp_org_ = 0;   ///< the perspective tool's \org mode, in the fork's bits
 	QSize last_pane_wanted_;
 	QSize pane_target_;   ///< the size the pane was last asked for, before the window's room cut it

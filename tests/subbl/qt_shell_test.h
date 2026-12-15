@@ -50,6 +50,9 @@
 #include "subbl/warnings.h"
 
 #include <QRegularExpression>
+
+#include "../../src/subbl_qt/search_dialog.h"
+#include "../../src/subbl_qt/select_lines_dialog.h"
 #include <QClipboard>
 #include <algorithm>
 #include <QMessageBox>
@@ -1090,6 +1093,144 @@ private Q_SLOTS:
 			for (auto kind : warning.kinds)
 				QVERIFY2(kind != subbl::WarningKind::DuplicateSerial,
 				         "a text line per box is not a duplicate");
+	}
+
+	// Aegisub's Edit menu holds the find tools and its Subtitle menu the sort, swap and select ones.
+	void findAndSortSitWhereAegisubPutsThem() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		// which of the menus on the bar holds it, through any submenu of theirs
+		std::function<bool(QMenu *, QAction *)> holds = [&](QMenu *menu, QAction *action) {
+			for (QAction *entry : menu->actions()) {
+				if (entry == action) return true;
+				if (entry->menu() && holds(entry->menu(), action)) return true;
+			}
+			return false;
+		};
+		auto menu_of = [&](QString const &name) {
+			QAction *action = w.actionByName(name);
+			for (QAction *top : w.menuBar()->actions())
+				if (top->menu() && holds(top->menu(), action)) return top->menu()->title();
+			return QString();
+		};
+		QCOMPARE(menu_of("subtitle/find"), subbl_qt::T("&Edit"));
+		QCOMPARE(menu_of("subtitle/find/next"), subbl_qt::T("&Edit"));
+		QCOMPARE(menu_of("edit/find_replace"), subbl_qt::T("&Edit"));
+		QCOMPARE(menu_of("grid/swap"), subbl_qt::T("&Subtitle"));
+		QCOMPARE(menu_of("tool/line/select"), subbl_qt::T("&Subtitle"));
+		QCOMPARE(menu_of("subtitle/select/all"), subbl_qt::T("&Subtitle"));
+		for (char const *what : {"page", "style", "actor", "effect", "layer"}) {
+			QCOMPARE(menu_of(QString("grid/sort/") + what), subbl_qt::T("&Subtitle"));
+			QCOMPARE(menu_of(QString("grid/sort/") + what + "/selected"), subbl_qt::T("&Subtitle"));
+		}
+		// Aegisub's keys for them
+		QCOMPARE(w.actionByName("subtitle/find")->shortcut(), QKeySequence::Find);
+		QCOMPARE(w.actionByName("subtitle/find/next")->shortcut(), QKeySequence::FindNext);
+		QCOMPARE(w.actionByName("edit/find_replace")->shortcut(),
+		         QKeySequence(Qt::CTRL | Qt::Key_H));
+	}
+
+	// Sorting the lines, over the file or over what is picked (Aegisub's grid sort commands).
+	void sortingPutsTheLinesInOrder() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 200, 300)));
+		auto &doc = w.document();
+		doc.Edit();
+		while (doc.LineCount() > 0) doc.DeleteLines({0});
+		for (auto const &entry : {std::pair{2, "Chalk"}, std::pair{0, "Alpha"}, std::pair{1, "Beta"}}) {
+			const int row = doc.InsertLine(doc.LineCount(), size_t(entry.first));
+			doc.SetLineText(row, entry.second);
+			doc.Edit();
+			doc.Line(row)->Style = entry.second;   // the style sorts the other way round
+			doc.Commit("set up", subbl::DocumentChange::Kind::LineText);
+		}
+		auto order = [&] {
+			QStringList texts;
+			for (int r = 0; r < doc.LineCount(); ++r)
+				texts << QString::fromStdString(doc.Line(r)->Text.get());
+			return texts.join(",");
+		};
+		QCOMPARE(order(), QString("Chalk,Alpha,Beta"));
+
+		w.actionByName("grid/sort/page")->trigger();   // the page is what Aegisub sorts by time
+		QCOMPARE(order(), QString("Alpha,Beta,Chalk"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("sort"));
+
+		w.actionByName("grid/sort/style")->trigger();
+		QCOMPARE(order(), QString("Alpha,Beta,Chalk"));
+		w.actionByName("edit/undo")->trigger();
+		w.actionByName("edit/undo")->trigger();
+		QCOMPARE(order(), QString("Chalk,Alpha,Beta"));
+
+		// only the picked lines move, and they keep their place in the selection
+		doc.SetSelection({1, 2}, 1);
+		w.actionByName("grid/sort/page/selected")->trigger();
+		QCOMPARE(order(), QString("Chalk,Alpha,Beta"));   // those two were already in order
+		doc.SetSelection({0, 1}, 0);
+		w.actionByName("grid/sort/page/selected")->trigger();
+		QCOMPARE(order(), QString("Alpha,Chalk,Beta"));
+		QCOMPARE(doc.Selection().size(), size_t(2));
+	}
+
+	// Select Lines, and Find and Replace, over the lines (Aegisub's two dialogs).
+	void selectAndSearchWorkOverTheLines() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		auto &doc = w.document();
+		doc.Edit();
+		while (doc.LineCount() > 0) doc.DeleteLines({0});
+		for (char const *text : {"the first line", "the second LINE", "nothing here"}) {
+			const int row = doc.InsertLine(doc.LineCount());
+			doc.SetLineText(row, text);
+		}
+		QCOMPARE(doc.LineCount(), 3);
+
+		// Select Lines: the ones that contain "line"
+		subbl_qt::SelectLinesDialog select(doc, &w);
+		select.findChild<QLineEdit *>("selectText")->setText("line");
+		select.findChild<QComboBox *>("selectMode")->setCurrentIndex(1);    // contains
+		select.findChild<QComboBox *>("selectField")->setCurrentIndex(0);   // text
+		select.findChild<QComboBox *>("selectAction")->setCurrentIndex(0);  // set selection
+		select.findChild<QCheckBox *>("selectMatchCase")->setChecked(false);
+		QCOMPARE(select.Apply(), 2);
+		QCOMPARE(doc.Selection(), std::vector<int>({0, 1}));
+		// and the ones that do not
+		select.findChild<QRadioButton *>("selectDoesNotMatch")->setChecked(true);
+		QCOMPARE(select.Apply(), 1);
+		QCOMPARE(doc.Selection(), std::vector<int>({2}));
+
+		// Find: the dialog walks the lines from the one that is active
+		doc.SetSelection({0}, 0);
+		subbl_qt::SearchDialog find(doc, w.searchEngine(), false, &w);
+		// the window hands the dialog the caret of its edit box; here a plain pair of offsets does
+		subbl::SearchReplaceEngine::Caret caret;
+		find.caret = [&] { return caret; };
+		find.set_caret = [&](subbl::SearchReplaceEngine::Caret at) { caret = at; };
+		find.findChild<QComboBox *>("findText")->setCurrentText("line");
+		find.FindNext();
+		QCOMPARE(doc.ActiveRow(), 0);
+		find.FindNext();
+		QCOMPARE(doc.ActiveRow(), 1);
+
+		// Replace all over the file
+		subbl_qt::SearchDialog replace(doc, w.searchEngine(), true, &w);
+		replace.findChild<QComboBox *>("findText")->setCurrentText("line");
+		replace.findChild<QComboBox *>("replaceText")->setCurrentText("row");
+		QString said;
+		replace.report = [&](QString const &message) { said = message; };
+		replace.ReplaceAll();
+		QCOMPARE(QString::fromStdString(doc.Line(0)->Text.get()), QString("the first row"));
+		QCOMPARE(QString::fromStdString(doc.Line(1)->Text.get()), QString("the second row"));
+		QVERIFY2(said.contains("2"), qPrintable(said));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("replace"));
+		// nothing to find says so
+		replace.findChild<QComboBox *>("findText")->setCurrentText("elephant");
+		replace.ReplaceAll();
+		QCOMPARE(said, subbl_qt::T("No matches found."));
 	}
 
 	void clipToolShadesWhatIsCutAway() {

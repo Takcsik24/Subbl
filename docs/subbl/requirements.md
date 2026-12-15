@@ -74,9 +74,32 @@ File, Edit, Subtitle, View, Automation and Help keep all functions that do not n
 
 File menu: New Subtitles (Ctrl-N), Open Subtitles... (Ctrl-O), Open Subtitles with Charset..., Open Autosaved Subtitles..., Save Subtitles (Ctrl-S), Save Subtitles as... (Ctrl-Shift-S), Export Subtitles..., Recent, Properties..., Attachments..., Fonts Collector..., New Window, Exit (Ctrl-Q). Open Subtitles from Video is removed. Export Subtitles... opens the Export dialog (section 12), which also offers TXT as an output format. The toolbar and the screen controls have no export button.
 
+Edit menu: Undo, Redo, Cut Lines, Copy Lines, Paste Lines, Paste Lines Over..., Find... (Ctrl-F), Find Next (F3), Find and Replace... (Ctrl-H) — the find tools where Aegisub keeps them.
+
+Subtitle menu: Styles Manager..., Styling Assistant..., Translation Assistant..., Spell Checker...; Insert Lines, Duplicate Lines, Delete Lines; Join Lines; Sort All Lines and Sort Selected Lines (both submenus), Swap Lines, Select Lines..., Select All Lines — Aegisub's own order, without the entries that need video or karaoke. Aegisub sorts by start time and by end time; in Subbl those are one entry, By Page, since a line's times are the page it is on. The other four, By Style, By Actor, By Effect and By Layer, are Aegisub's.
+
 Screen menu (was Video): Open Image(s), Close Image(s), Recent; Detach Screen; Set Zoom; Reset Screen Pan. Removed: Use Dummy Video, Show Video Details, all timecode entries, keyframes section, Override AR, Show Overscan Mask, Jump to entries.
 
 Screen context menu (right-click): Add bubble (shape submenu), Add text for bubble; Save PNG snapshot, Copy image to Clipboard; the same two "(no subtitles)" and "(only subtitles)"; Reset Screen Pan. "Copy coordinates to Clipboard" is removed.
+
+### Finding, replacing and selecting
+
+- `subbl::SearchReplaceEngine` (`src/subbl/search_replace.{h,cpp}`) is Aegisub's
+  `search_replace_engine.cpp` without wx: the matching is its own, down to the ICU regular
+  expressions, the case folding and the accessor that skips override tags, and so is the order of the
+  search — on from the caret, through the file and round to the line it began on. What changes is how
+  it reaches the editor: Aegisub walks its context and two selection controllers, while here the
+  document is handed in and the caret of the edit box comes and goes as a pair of byte offsets, so the
+  core can be tested without a window. Aegisub's message boxes become what the status bar says.
+- Find... and Find and Replace... are one dialog (`search_dialog.{h,cpp}`), as Aegisub's templated
+  `DialogSearchReplace` is, with the Replace field and its two buttons left out of the Find one. Both
+  keep what was last looked for and the option boxes, under `tool/search_replace/*`.
+- Select Lines... (`select_lines_dialog.{h,cpp}`) is Aegisub's `dialog_selection.cpp`: Matches or
+  Doesn't Match with Match case, the three modes (Exact, Contains, Regular Expression), the field to
+  look in, whether dialogues or comments count, and the four actions (set, add, subtract, intersect),
+  saved under `tool/select_lines/*`.
+- Sorting is `AssFile::Sort` with Aegisub's own comparators, through `Document::SortLines`, which
+  keeps the lines that were selected selected wherever they land.
 
 ### Edit box
 

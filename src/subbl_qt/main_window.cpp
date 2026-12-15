@@ -16,6 +16,8 @@
 #include "i18n.h"
 #include "options_dialog.h"
 #include "paste_over_dialog.h"
+#include "search_dialog.h"
+#include "select_lines_dialog.h"
 #include "properties_dialog.h"
 #include "style_editor_dialog.h"
 #include "style_manager_dialog.h"
@@ -244,7 +246,9 @@ void MainWindow::BuildMenus() {
 	AddAction(edit, "edit/line/paste", T("&Paste Lines"), QKS::Paste);
 	AddAction(edit, "edit/line/paste/over", T("Paste Lines &Over..."), QKS(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
 	edit->addSeparator();
-	AddAction(edit, "subtitle/select/all", T("Select &All Lines"), QKS::SelectAll);
+	AddAction(edit, "subtitle/find", T("&Find..."), QKS::Find);
+	AddAction(edit, "subtitle/find/next", T("Find &Next"), QKS::FindNext);
+	AddAction(edit, "edit/find_replace", T("Find and R&eplace..."), QKS(Qt::CTRL | Qt::Key_H));
 
 	auto *sub = AddMenu(T("&Subtitle"));
 	AddAction(sub, "tool/style/manager", T("&Styles Manager..."));
@@ -261,7 +265,22 @@ void MainWindow::BuildMenus() {
 	auto *join = sub->addMenu(T("&Join Lines"));
 	AddAction(join, "edit/line/join/concatenate", T("&Concatenate"));
 	sub->addSeparator();
+	// Aegisub's tail of the Subtitle menu: the two sort submenus, Swap, Select Lines and Select All
+	struct SortEntry { const char *suffix; const char *label; };
+	const SortEntry sorts[] = {
+	    {"page", "By &Page"},       // Aegisub sorts by start and by end time; here both are the page
+	    {"style", "By &Style"},     {"actor", "By &Actor"},
+	    {"effect", "By &Effect"},   {"layer", "By &Layer"},
+	};
+	auto *sort_all = sub->addMenu(T("Sort All Lines"));
+	auto *sort_selected = sub->addMenu(T("Sort Selected Lines"));
+	for (auto const &entry : sorts) {
+		AddAction(sort_all, QString("grid/sort/") + entry.suffix, T(entry.label));
+		AddAction(sort_selected, QString("grid/sort/") + entry.suffix + "/selected", T(entry.label));
+	}
 	AddAction(sub, "grid/swap", T("S&wap Lines"));
+	AddAction(sub, "tool/line/select", T("Se&lect Lines..."));
+	AddAction(sub, "subtitle/select/all", T("Select &All Lines"), QKS::SelectAll);
 
 	auto *screen = AddMenu(T("S&creen"));
 	AddAction(screen, "screen/open", T("&Add Image(s)..."));
@@ -743,7 +762,7 @@ void MainWindow::BuildCentral() {
 // ---- Wiring ----
 
 void MainWindow::WireActions() {
-	auto on = [this](const char *name, auto fn) {
+	auto on = [this](QString const &name, auto fn) {
 		QAction *a = actionByName(name);
 		a->setEnabled(true);
 		connect(a, &QAction::triggered, this, fn);
@@ -921,6 +940,24 @@ void MainWindow::WireActions() {
 	on("edit/line/duplicate", [this] { subbl::DuplicateLines(doc_); });
 	on("edit/line/join/concatenate", [this] { subbl::JoinConcatenate(doc_); });
 	on("grid/swap", [this] { subbl::SwapLines(doc_); });
+	// Sorting, as Aegisub's grid sort commands do it. Its "by start time" and "by end time" are one
+	// entry here, since a line's times are the page it is on and nothing else.
+	struct SortCommand { const char *suffix; bool (*comp)(AssDialogue const &, AssDialogue const &); };
+	const SortCommand sort_commands[] = {
+	    {"page", &AssFile::CompStart},   {"style", &AssFile::CompStyle},
+	    {"actor", &AssFile::CompActor},  {"effect", &AssFile::CompEffect},
+	    {"layer", &AssFile::CompLayer},
+	};
+	for (auto const &entry : sort_commands) {
+		auto comp = entry.comp;
+		on(QString("grid/sort/") + entry.suffix, [this, comp] { doc_.SortLines(comp); });
+		on(QString("grid/sort/") + entry.suffix + "/selected",
+		   [this, comp] { doc_.SortLines(comp, doc_.Selection()); });
+	}
+	on("tool/line/select", [this] { ShowSelectLines(); });
+	on("subtitle/find", [this] { ShowSearch(false); });
+	on("edit/find_replace", [this] { ShowSearch(true); });
+	on("subtitle/find/next", [this] { FindNext(); });
 	for (auto const &entry : recent_menus_) {
 		QMenu *menu = entry.first;
 		connect(menu, &QMenu::aboutToShow, this, [this] { RefreshRecentMenus(); });
@@ -1783,6 +1820,71 @@ QString MainWindow::ClipModeAction(VisualTools::ClipMode mode) {
 	for (auto const &entry : kClipModes)
 		if (entry.mode == mode) return QLatin1String(entry.name);
 	return QLatin1String("visual/vclip/drag");
+}
+
+void MainWindow::ShowSearch(bool with_replace) {
+	// Aegisub keeps one dialog per window and raises it again; a new one each time would lose what
+	// was typed, so the last one is found and brought forward.
+	const char *name = with_replace ? "replaceDialog" : "findDialog";
+	if (auto *open = findChild<SearchDialog *>(QLatin1String(name))) {
+		open->show();
+		open->raise();
+		open->activateWindow();
+		return;
+	}
+	auto *dialog = new SearchDialog(doc_, search_, with_replace, this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	// the caret in the edit box is where a search carries on from, in bytes as the engine counts
+	dialog->caret = [this] {
+		const QTextCursor cursor = edit_box_->textCursor();
+		const QString text = edit_box_->toPlainText();
+		return subbl::SearchReplaceEngine::Caret{
+		    size_t(text.left(cursor.selectionStart()).toUtf8().size()),
+		    size_t(text.left(cursor.selectionEnd()).toUtf8().size())};
+	};
+	dialog->set_caret = [this](subbl::SearchReplaceEngine::Caret at) {
+		const QByteArray text = edit_box_->toPlainText().toUtf8();
+		QTextCursor cursor = edit_box_->textCursor();
+		cursor.setPosition(QString::fromUtf8(text.left(int(at.start))).size());
+		cursor.setPosition(QString::fromUtf8(text.left(int(at.end))).size(), QTextCursor::KeepAnchor);
+		edit_box_->setTextCursor(cursor);
+	};
+	dialog->report = [this](QString const &message) { statusBar()->showMessage(message, 4000); };
+	dialog->show();
+}
+
+void MainWindow::FindNext() {
+	// Aegisub's subtitle/find/next: carry on with the last search, or ask what to look for
+	if (!search_.Configured()) {
+		ShowSearch(false);
+		return;
+	}
+	const QTextCursor cursor = edit_box_->textCursor();
+	const QString text = edit_box_->toPlainText();
+	subbl::SearchReplaceEngine::Caret at{
+	    size_t(text.left(cursor.selectionStart()).toUtf8().size()),
+	    size_t(text.left(cursor.selectionEnd()).toUtf8().size())};
+	bool found = false;
+	try {
+		found = search_.FindNext(doc_, at);
+	} catch (std::exception const &e) {
+		statusBar()->showMessage(QString::fromUtf8(e.what()), 4000);
+		return;
+	}
+	if (!found) {
+		statusBar()->showMessage(T("No matches found."), 4000);
+		return;
+	}
+	const QByteArray utf8 = edit_box_->toPlainText().toUtf8();
+	QTextCursor put = edit_box_->textCursor();
+	put.setPosition(QString::fromUtf8(utf8.left(int(at.start))).size());
+	put.setPosition(QString::fromUtf8(utf8.left(int(at.end))).size(), QTextCursor::KeepAnchor);
+	edit_box_->setTextCursor(put);
+}
+
+void MainWindow::ShowSelectLines() {
+	SelectLinesDialog dialog(doc_, this);
+	dialog.exec();
 }
 
 void MainWindow::ApplyPerspSettings() {

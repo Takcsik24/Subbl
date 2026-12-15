@@ -3,6 +3,7 @@
 #include "options.h"
 
 #include <libaegisub/dispatch.h>
+#include <libaegisub/util.h>
 #include <libaegisub/log.h>
 
 // Application globals declared in options.h; nothing in the core reads options.
@@ -21,6 +22,9 @@ void InitCore() {
 	done = true;
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
+	// Aegisub's main.cpp does this before anything else: the case folding and the normalising that
+	// finding and replacing go through need a locale from Boost.Locale, not the default one.
+	agi::util::InitLocale();
 }
 
 }

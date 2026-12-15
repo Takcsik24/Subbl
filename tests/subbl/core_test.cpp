@@ -9,6 +9,7 @@
 #include "subbl/page_layout.h"
 #include "subbl/page_renderer.h"
 #include "subbl/perspective.h"
+#include "subbl/search_replace.h"
 #include "subbl/project.h"
 #include "subbl/attachments.h"
 #include <libaegisub/fs.h>
@@ -32,6 +33,7 @@
 
 #include <libaegisub/dispatch.h>
 #include <libaegisub/log.h>
+#include <libaegisub/util.h>
 
 #include <filesystem>
 #include <fstream>
@@ -1882,9 +1884,163 @@ static void TestPerspective() {
 	                                           Vector2D(0, 0), Vector2D(0, 0)}), broken, OrgMode::Center));
 }
 
+
+// Finding and replacing, as Aegisub does it (search_replace_engine.cpp).
+static void TestSearchReplace() {
+	using namespace subbl;
+	auto load = [](Document &doc) {
+		std::string error;
+		CHECK(doc.OpenScript(std::string(kHeader) +
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,Rua,0,0,0,,The {\\b1}first{\\b0} line\n"
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Second,,0,0,0,note,the second LINE\n"
+			"Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,a commented line\n"
+			"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,nothing here\n", error));
+	};
+
+	// Matching one line at a time, which is what Select Lines asks for
+	{
+		Document doc;
+		load(doc);
+		SearchReplaceSettings settings;
+		settings.find = "line";
+		CHECK(Matches(*doc.Line(0), settings));     // not case sensitive by default
+		CHECK(Matches(*doc.Line(1), settings));
+		settings.match_case = true;
+		CHECK(Matches(*doc.Line(0), settings));
+		CHECK(!Matches(*doc.Line(1), settings));    // that one says LINE
+		settings.match_case = false;
+		settings.exact_match = true;
+		CHECK(!Matches(*doc.Line(0), settings));
+		settings.find = "nothing here";
+		CHECK(Matches(*doc.Line(3), settings));
+		settings.exact_match = false;
+
+		// other fields
+		settings.field = SearchReplaceSettings::Field::Style;
+		settings.find = "Second";
+		CHECK(!Matches(*doc.Line(0), settings) && Matches(*doc.Line(1), settings));
+		settings.field = SearchReplaceSettings::Field::Actor;
+		settings.find = "Rua";
+		CHECK(Matches(*doc.Line(0), settings) && !Matches(*doc.Line(1), settings));
+		settings.field = SearchReplaceSettings::Field::Effect;
+		settings.find = "note";
+		CHECK(!Matches(*doc.Line(0), settings) && Matches(*doc.Line(1), settings));
+
+		// the tags are skipped when asked, so a word broken by one is still found
+		settings.field = SearchReplaceSettings::Field::Text;
+		settings.find = "first line";
+		CHECK(!Matches(*doc.Line(0), settings));
+		settings.skip_tags = true;
+		CHECK(Matches(*doc.Line(0), settings));
+		settings.skip_tags = false;
+
+		// and regular expressions
+		settings.use_regex = true;
+		settings.find = "s.cond";
+		CHECK(Matches(*doc.Line(1), settings));
+	}
+
+	// Find next walks the file from the caret and comes round to where it started
+	{
+		Document doc;
+		load(doc);
+		doc.SetSelection({0}, 0);
+		SearchReplaceSettings settings;
+		settings.find = "line";
+		SearchReplaceEngine engine;
+		CHECK(!engine.Configured());
+		engine.Configure(settings);
+		CHECK(engine.Configured());
+
+		SearchReplaceEngine::Caret caret;
+		CHECK(engine.FindNext(doc, caret));
+		CHECK_EQ(doc.ActiveRow(), 0);                     // the first line's own "line"
+		CHECK_EQ(doc.Line(0)->Text.get().substr(caret.start, caret.end - caret.start), std::string("line"));
+		CHECK(engine.FindNext(doc, caret));
+		CHECK_EQ(doc.ActiveRow(), 1);
+		CHECK(engine.FindNext(doc, caret));
+		CHECK_EQ(doc.ActiveRow(), 2);                     // the commented line counts unless told not to
+		CHECK(engine.FindNext(doc, caret));
+		CHECK_EQ(doc.ActiveRow(), 0);                     // round again
+
+		// nothing in the file matches
+		settings.find = "elephant";
+		engine.Configure(settings);
+		caret = {};
+		CHECK(!engine.FindNext(doc, caret));
+
+		// commented lines left out
+		settings.find = "line";
+		settings.ignore_comments = true;
+		engine.Configure(settings);
+		doc.SetSelection({1}, 1);
+		caret = {};
+		CHECK(engine.FindNext(doc, caret));
+		CHECK_EQ(doc.ActiveRow(), 1);
+		CHECK(engine.FindNext(doc, caret));
+		CHECK_EQ(doc.ActiveRow(), 0);                     // skipped the comment
+	}
+
+	// Replace next replaces the match the caret is on, then moves on
+	{
+		Document doc;
+		load(doc);
+		doc.SetSelection({0}, 0);
+		SearchReplaceSettings settings;
+		settings.find = "line";
+		settings.replace_with = "row";
+		SearchReplaceEngine engine;
+		engine.Configure(settings);
+
+		SearchReplaceEngine::Caret caret;
+		CHECK(engine.FindNext(doc, caret));               // puts the caret on the first match
+		CHECK(engine.ReplaceNext(doc, caret));
+		CHECK(doc.Line(0)->Text.get().find("row") != std::string::npos);
+		CHECK(doc.Line(0)->Text.get().find("line") == std::string::npos);
+		CHECK_EQ(doc.UndoDescription(), std::string("replace"));
+	}
+
+	// Replace all, over the file or over what is selected
+	{
+		Document doc;
+		load(doc);
+		SearchReplaceSettings settings;
+		settings.find = "line";
+		settings.replace_with = "row";
+		SearchReplaceEngine engine;
+		engine.Configure(settings);
+		CHECK_EQ(engine.ReplaceAll(doc), 3);
+		CHECK(doc.Line(1)->Text.get().find("row") != std::string::npos);
+
+		Document selected;
+		load(selected);
+		selected.SetSelection({1}, 1);
+		settings.limit_to = SearchReplaceSettings::Limit::Selected;
+		engine.Configure(settings);
+		CHECK_EQ(engine.ReplaceAll(selected), 1);
+		CHECK(selected.Line(0)->Text.get().find("line") != std::string::npos);   // untouched
+		CHECK(selected.Line(1)->Text.get().find("row") != std::string::npos);
+
+		// a regular expression with a group, and nothing to find
+		Document regex;
+		load(regex);
+		SearchReplaceSettings re;
+		re.find = "(se)cond";
+		re.replace_with = "$1venth";
+		re.use_regex = true;
+		engine.Configure(re);
+		CHECK_EQ(engine.ReplaceAll(regex), 1);
+		CHECK(regex.Line(1)->Text.get().find("seventh") != std::string::npos);
+		re.find = "elephant";
+		engine.Configure(re);
+		CHECK_EQ(engine.ReplaceAll(regex), 0);
+	}
+}
+
 int main() {
 	agi::dispatch::Init([](agi::dispatch::Thunk) { });
 	agi::log::log = new agi::log::LogSink;
+	agi::util::InitLocale();
 	TestSerial();
 	TestNumbering();
 	TestLayout();
@@ -1908,6 +2064,7 @@ int main() {
 	TestFitDocument();
 	TestPageRenderer();
 	TestPerspective();
+	TestSearchReplace();
 	TestJson();
 	TestZip();
 	TestProject();

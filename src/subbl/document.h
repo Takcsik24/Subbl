@@ -123,6 +123,10 @@ public:
 	ZipEntry const* FindPageFile(size_t index) const;
 	/// Page index of a line from its start time, nullopt if the time is outside every page's slot.
 	std::optional<size_t> PageOfLine(int row) const;
+
+	/// Sort the lines as Aegisub's grid sort does (`AssFile::Sort`), over the whole file or over the
+	/// rows given, in one undo step. The lines that were selected stay selected wherever they land.
+	void SortLines(bool (*comp)(AssDialogue const &, AssDialogue const &), std::vector<int> const &rows = {});
 	/// Put a line on a page: start and end become the page's hidden slot. Does not commit.
 	void SetLinePage(int row, size_t page);
 

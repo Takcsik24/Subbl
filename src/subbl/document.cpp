@@ -436,6 +436,33 @@ ZipEntry const* Document::FindPageFile(size_t index) const {
 	return p.embedded ? project_.FindFile(p.source) : nullptr;
 }
 
+void Document::SortLines(bool (*comp)(AssDialogue const &, AssDialogue const &),
+                         std::vector<int> const &rows) {
+	if (LineCount() == 0) return;
+	std::set<AssDialogue *> limit;
+	for (int row : rows)
+		if (AssDialogue *line = Line(row)) limit.insert(line);
+	if (!rows.empty() && limit.size() < 2) return;   // nothing to put in order
+
+	// the lines move, so what is selected is remembered by the lines themselves, not by row
+	std::vector<AssDialogue *> selected;
+	for (int row : selection_)
+		if (AssDialogue *line = Line(row)) selected.push_back(line);
+	AssDialogue *active = ActiveRow() >= 0 ? Line(ActiveRow()) : nullptr;
+
+	Edit().Sort(comp, limit);
+	Commit("sort", DocumentChange::Kind::LineStructure);
+
+	std::vector<int> rows_again;
+	for (AssDialogue *line : selected) {
+		const int row = RowOf(line);
+		if (row >= 0) rows_again.push_back(row);
+	}
+	std::sort(rows_again.begin(), rows_again.end());
+	const int active_row = active ? RowOf(active) : -1;
+	if (!rows_again.empty()) SetSelection(rows_again, active_row >= 0 ? active_row : rows_again.front());
+}
+
 void Document::SetLinePage(int row, size_t page) {
 	AssDialogue *line = Line(row);
 	if (!line) return;
