@@ -31,9 +31,15 @@ std::string Num(double value) {
 
 }
 
-ShapeRect BubbleBox::TextArea() const {
+size_t BubbleBox::TextAreaCount() const {
+	return shape && !shape->text_areas.empty() ? shape->text_areas.size() : 1;
+}
+
+ShapeRect BubbleBox::TextArea(size_t index) const {
 	// the shape's box is 100 units wide and high, so its text area scales straight to page pixels
-	const ShapeRect area = shape ? shape->text_area : ShapeRect{0, 0, 100, 100};
+	const ShapeRect area = shape && !shape->text_areas.empty()
+	                           ? shape->text_areas[std::min(index, shape->text_areas.size() - 1)]
+	                           : ShapeRect{0, 0, 100, 100};
 	return {x + area.x * width / 100, y + area.y * height / 100,
 	        area.width * width / 100, area.height * height / 100};
 }
@@ -47,8 +53,8 @@ std::string BubbleLineText(Shape const &shape, BubbleBox const &box) {
 	       "\\shad0\\p1}" + std::string(shape.drawing);
 }
 
-std::string BubbleTextLineText(BubbleBox const &box) {
-	const ShapeRect area = box.TextArea();
+std::string BubbleTextLineText(BubbleBox const &box, size_t index) {
+	const ShapeRect area = box.TextArea(index);
 	return "{\\an5\\pos(" + Num(area.CentreX()) + "," + Num(area.CentreY()) + ")}";
 }
 
@@ -169,26 +175,30 @@ int AddTextForBubble(Document &doc, int row) {
 	const auto serial = ParseSerial(bubble->Effect.get());
 	if (!serial || serial->kind != SerialKind::Bubble) return -1;
 
-	// the bubble may already have its text line: then that one is just picked
+	// A shape of more than one box holds a text line in each. The next empty box gets one; when they
+	// are all filled, the bubble's first text line is picked instead of adding another.
+	const auto box = ReadBubble(*bubble);
+	const size_t areas = box ? box->TextAreaCount() : 1;
 	const auto existing = RowsOfSerial(doc.Ass(), {SerialKind::Text, serial->number});
-	if (!existing.empty()) {
+	if (existing.size() >= areas) {
 		doc.SetSelection({existing.front()}, existing.front());
 		return existing.front();
 	}
-
-	const auto box = ReadBubble(*bubble);
+	const size_t index = existing.size();
 	auto line = std::make_unique<AssDialogue>();
 	line->Style = bubble->Style;
 	line->Layer = bubble->Layer + 1;   // the text goes over its bubble
 	line->Effect = FormatSerial({SerialKind::Text, serial->number});
-	line->Text = box ? BubbleTextLineText(*box) : std::string();
+	line->Text = box ? BubbleTextLineText(*box, index) : std::string();
 	line->Start = int(bubble->Start);
 	line->End = int(bubble->End);
 
 	AssDialogue *added = line.get();
 	AssFile &ass = doc.Edit();
 	auto where = ass.Events.begin();
-	std::advance(where, std::clamp(row + 1, 0, int(ass.Events.size())));
+	// after the bubble, or after the text line it already has, so the boxes keep their order
+	const int after = existing.empty() ? row : existing.back();
+	std::advance(where, std::clamp(after + 1, 0, int(ass.Events.size())));
 	ass.Events.insert(where, *line.release());
 	doc.Commit("add text for bubble", DocumentChange::Kind::LineStructure);
 	const int text_row = doc.RowOf(added);

@@ -237,7 +237,9 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
 - **Add text for bubble:** double-click a bubble or right-click menu. Adds a layer 1 line with `\an5`, centred, same number. If the bubble already has one, that line is selected.
 - **Number boxes:** small black box with the number above the bubble's top-left corner. Editor overlay only, never in snapshots, copies or exports. A toggle shows or hides all. Constant on-screen size at any zoom.
 - **No margins:** line breaks are controlled by `\N`; `\pos` overrides margins.
-- **Linked move (setting):** moving a bubble moves its text by the same offset.
+- **Linked move (setting):** moving a bubble moves its text by the same offset, and sending either of
+  them to another page with the page box takes the whole group there, since a bubble and its text
+  belong on one page.
 - **Renumber:** command and button; renumbers bubbles and their text lines together, in the order they sit in the file, so 1, 3, 2, 4 comes out 1, 2, 3, 4. Every bubble line starts a number of its own, so a file holding two bubbles of one number comes out with one each, and a text line goes with the bubble it belongs to even where it sits before it. Numbers never change automatically; deleting leaves gaps.
 - **Copying a bubble:** duplicating or pasting one gives the copy the next free number as it is made, and the text line copied with it follows, so a copy is a bubble of its own rather than a second line of the one it came from. A text line copied without its bubble keeps its number and stays with that bubble.
 - **Wrapping:** new projects use `WrapStyle: 0`. Lines may carry `\q`, which fit respects.
@@ -251,7 +253,8 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   A shape also says how much room a new one of it gets beside a new rectangle, which is 1 x 1: the
   rectangle turned a quarter turn (its own corners rotated about the middle of the box, so a saved
   bubble still reads back as the one it is) comes out as tall as the plain one is wide, and the pair of
-  boxes joined at a corner stands the same way up as the panel the owner sent: two turned rectangles
+  boxes joined at a corner holds a text line in each box, as that panel does, and stands the same way
+  up as the panel the owner sent: two turned rectangles
   one above the other, the upper one stepped four tenths of a box to the right, overlapping three
   tenths down, which makes the pair 1.4 turned boxes across and 1.7 down. Its text crosses the pair, so
   its text area is the column both boxes cover.
@@ -282,7 +285,9 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
 - Two buttons: selected text line, and whole project (one undo step each).
 - Changes the font size and inserts `\N` only where a line is too wide. User-typed breaks are kept.
 - Text without spaces (Japanese, Chinese) wraps between characters using ICU line-break rules.
-- Each shape stores an inscribed rectangle as the usable text area.
+- Each shape stores an inscribed rectangle as the usable text area, one for each box it is made of: a
+  bubble of a shape with two boxes holds a text line in each, "Add text" fills the next empty one, and
+  each line is fitted to its own box.
 - A minimum font size applies; if text cannot fit, the line is left unchanged and warned.
 - Measurement follows inline tags: `\fn`, `\fs`, `\fscx`, `\fscy`, `\fsp`, `\b`, `\i`, `\r`, `\bord`, `\xbord`, `\ybord` and style defaults. Several `\fs` values in a line are scaled by the same ratio.
 - Drawings in text lines are measured by true bounding box (including bezier extents) using `\p` scale, `\fscx`, `\fscy`, `\pbo`; a drawing is an unbreakable item.
@@ -303,9 +308,11 @@ ASS layers are kept: higher layers draw on top. Bubbles start on layer 0, their 
   the line character for character, so a line that needs no change comes back untouched. Breaks go at
   ICU's line-break opportunities (the root locale, so the text's own script decides and Japanese breaks
   between characters), never next to a `\h` or `\n`, and the user's own `\N` stays where it is.
-- Fitting never grows a line. It lays the text out greedily at full size first and only then looks for
-  a smaller size, in half-unit steps down to the minimum (8 units), each step laid out anew and the
-  smallest shrink that fits chosen by a binary search. `\fs` values are all multiplied by the same
+- Fitting lays the text out greedily at the size it has and, when that does not fit, looks for a
+  smaller one in half-unit steps down to the minimum (8 units), each step laid out anew and the
+  smallest shrink that fits chosen by a binary search. A line with room to spare grows again the same
+  way, up to the size its style gives it and no further, so deleting a word gives back the size an
+  earlier fit took away while a short line never swells to fill its bubble. `\fs` values are all multiplied by the same
   ratio, the scaled size is put at the end of the block the line already starts with, and a `\r` gets
   the scaled size of the style it resets to put after it. A drawing is one unbreakable token and takes
   the ratio through `\fscx` and `\fscy` in its own block, which are multiplied when they are there and

@@ -48,6 +48,8 @@
 #include "../../src/subbl_qt/style_manager_dialog.h"
 #include "../../src/subbl_qt/warnings_dialog.h"
 #include "subbl/warnings.h"
+
+#include <QRegularExpression>
 #include <QClipboard>
 #include <algorithm>
 #include <QMessageBox>
@@ -657,10 +659,12 @@ private Q_SLOTS:
 		QVERIFY(qAbs(joined->height - flat->width * 1.7) < 0.01);
 		QVERIFY(qAbs(joined->width * 0.715 - turned->width) < 0.5);    // each box is a turned rectangle
 		QVERIFY(qAbs(joined->height * 0.588 - turned->height) < 0.5);
-		// the text crosses both boxes, so its area is the column they share
-		const subbl::ShapeRect area = joined->TextArea();
-		QVERIFY(area.height > joined->height * 0.9);
-		QVERIFY(area.width > joined->width * 0.3 && area.width < joined->width * 0.45);
+		// it holds a text line in each box, so it has an area for each
+		QCOMPARE(joined->TextAreaCount(), size_t(2));
+		const subbl::ShapeRect upper = joined->TextArea(0), lower = joined->TextArea(1);
+		QVERIFY(upper.width > joined->width * 0.6 && upper.height > joined->height * 0.45);
+		QVERIFY(qAbs(upper.width - lower.width) < 0.01 && qAbs(upper.height - lower.height) < 0.01);
+		QVERIFY(upper.x > lower.x && upper.y < lower.y);   // the upper box is the one stepped right
 	}
 
 	void vectorClipEditsTheShape() {
@@ -989,6 +993,103 @@ private Q_SLOTS:
 
 		// and the panel's minimum does not hold the window open: it may be made as narrow as it likes
 		QCOMPARE(bar.minimumSizeHint().width(), 0);
+	}
+
+	// A bubble and its text belong on the same page, so the page spin takes the whole group with it.
+	void thePageSpinMovesTheWholeBubble() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 4, 400, 600)));
+		w.AddBubble(*subbl::FindShape("rectangle"));
+		const int bubble = w.document().ActiveRow();
+		w.AddTextForBubble(bubble);
+		const int text = w.document().ActiveRow();
+		QCOMPARE(int(*w.document().PageOfLine(bubble)), 0);
+		QCOMPARE(int(*w.document().PageOfLine(text)), 0);
+
+		// picking the bubble alone and moving it takes its text along
+		w.document().SetSelection({bubble}, bubble);
+		w.pageSpin()->setValue(3);
+		QCOMPARE(int(*w.document().PageOfLine(bubble)), 2);
+		QCOMPARE(int(*w.document().PageOfLine(text)), 2);
+
+		// and so does picking the text line
+		w.document().SetSelection({text}, text);
+		w.pageSpin()->setValue(2);
+		QCOMPARE(int(*w.document().PageOfLine(bubble)), 1);
+		QCOMPARE(int(*w.document().PageOfLine(text)), 1);
+
+		// with linked move off, only what is picked moves, as dragging does
+		w.actionByName("bubble/linked_move")->trigger();
+		w.document().SetSelection({text}, text);
+		w.pageSpin()->setValue(4);
+		QCOMPARE(int(*w.document().PageOfLine(text)), 3);
+		QCOMPARE(int(*w.document().PageOfLine(bubble)), 1);
+		w.actionByName("bubble/linked_move")->trigger();
+	}
+
+	// A shape made of two boxes holds a text line in each, as the sample panel does: one per box,
+	// each fitted to its own box.
+	void connectedBubblesHoldATextLinePerBox() {
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssNoBubbles(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 700, 900)));
+		w.AddBubble(*subbl::FindShape("connected"));
+		const int bubble = w.document().ActiveRow();
+		const auto box = subbl::ReadBubble(*w.document().Line(bubble));
+		QVERIFY(box);
+		QCOMPARE(box->TextAreaCount(), size_t(2));
+
+		w.AddTextForBubble(bubble);
+		const int first = w.document().ActiveRow();
+		w.AddTextForBubble(bubble);
+		const int second = w.document().ActiveRow();
+		QVERIFY2(second != first, "a second text line should have been added, for the second box");
+		QCOMPARE(w.document().LineCount(), 4);
+		QCOMPARE(QString::fromStdString(w.document().Line(first)->Effect.get()), QString("text 1"));
+		QCOMPARE(QString::fromStdString(w.document().Line(second)->Effect.get()), QString("text 1"));
+		// asking again picks the first one rather than adding a third
+		w.AddTextForBubble(bubble);
+		QCOMPARE(w.document().LineCount(), 4);
+		QCOMPARE(w.document().ActiveRow(), first);
+
+		// each sits in the middle of its own box: the upper one is the one stepped to the right
+		auto centre = [&](int row) {
+			const QString text = QString::fromStdString(w.document().Line(row)->Text.get());
+			const QRegularExpression pos("\\\\pos\\(([-0-9.]+),([-0-9.]+)\\)");
+			const auto found = pos.match(text);
+			return found.hasMatch() ? QPointF(found.captured(1).toDouble(), found.captured(2).toDouble())
+			                        : QPointF();
+		};
+		const QPointF top = centre(first), bottom = centre(second);
+		QVERIFY2(top.x() > bottom.x(), qPrintable(QString("%1 vs %2").arg(top.x()).arg(bottom.x())));
+		QVERIFY(top.y() < bottom.y());
+		for (int i = 0; i < 2; ++i) {
+			const subbl::ShapeRect area = box->TextArea(size_t(i));
+			const QPointF at = i == 0 ? top : bottom;
+			QVERIFY(qAbs(at.x() - area.CentreX()) < 0.5 && qAbs(at.y() - area.CentreY()) < 0.5);
+		}
+
+		// fitting measures each line against its own box, not the other's
+		w.document().SetLineText(first, w.document().Line(first)->Text.get() +
+		                                    "BUT THAT'S EXACTLY WHY I'VE ALWAYS...");
+		w.document().SetLineText(second, w.document().Line(second)->Text.get() + "LIVED IN RUA'S SHADOW.");
+		w.document().SetSelection({first, second}, first);
+		w.actionByName("bubble/fit")->trigger();
+		for (int i = 0; i < 2; ++i) {
+			const int row = i == 0 ? first : second;
+			const subbl::ShapeRect area = box->TextArea(size_t(i));
+			const QPointF at = centre(row);
+			QVERIFY(qAbs(at.x() - area.CentreX()) < 0.5);   // the fit left it in its own box
+			QVERIFY(QString::fromStdString(w.document().Line(row)->Text.get()).contains("\\N"));
+		}
+		// two text lines for a two-box bubble are what it should have, so nothing is warned about
+		for (auto const &warning : subbl::CheckLines(w.document()))
+			for (auto kind : warning.kinds)
+				QVERIFY2(kind != subbl::WarningKind::DuplicateSerial,
+				         "a text line per box is not a duplicate");
 	}
 
 	void clipToolShadesWhatIsCutAway() {

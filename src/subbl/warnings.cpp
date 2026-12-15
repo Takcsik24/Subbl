@@ -183,7 +183,16 @@ std::vector<LineWarning> CheckLines(Document const& doc, FitCheck *fit) {
 			if (serial->kind == SerialKind::Text && !other.count(serial->number))
 				warning.kinds.push_back(WarningKind::TextWithoutBubble);
 			const auto found = same.find(serial->number);
-			if (found != same.end() && found->second > 1)
+			// A bubble of more than one box has a text line in each, so that many text lines of one
+			// number are what it should have; two bubbles of a number are always two too many.
+			size_t allowed = 1;
+			if (serial->kind == SerialKind::Text) {
+				const auto owners = RowsOfSerial(doc.Ass(), {SerialKind::Bubble, serial->number});
+				AssDialogue const *owner = owners.empty() ? nullptr : doc.Line(owners.front());
+				const auto owner_box = owner ? ReadBubble(*owner) : std::nullopt;
+				if (owner_box) allowed = owner_box->TextAreaCount();
+			}
+			if (found != same.end() && found->second > allowed)
 				warning.kinds.push_back(WarningKind::DuplicateSerial);
 
 			// the text of a bubble is measured against the room the bubble gives it
@@ -191,7 +200,10 @@ std::vector<LineWarning> CheckLines(Document const& doc, FitCheck *fit) {
 				const auto bubbles = RowsOfSerial(doc.Ass(), {SerialKind::Bubble, serial->number});
 				AssDialogue const *bubble = bubbles.empty() ? nullptr : doc.Line(bubbles.front());
 				const auto box = bubble ? ReadBubble(*bubble) : std::nullopt;
-				if (box && fit->Overflows(line->Style, line->Text.get(), box->TextArea()))
+				const auto texts = RowsOfSerial(doc.Ass(), {SerialKind::Text, serial->number});
+				const auto which = std::find(texts.begin(), texts.end(), row);
+				const size_t index = which == texts.end() ? 0 : size_t(which - texts.begin());
+				if (box && fit->Overflows(line->Style, line->Text.get(), box->TextArea(index)))
 					warning.kinds.push_back(WarningKind::DoesNotFit);
 			}
 		}

@@ -1107,7 +1107,11 @@ void MainWindow::WireActions() {
 	});
 	connect(page_spin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
 		if (syncing_ || value < 1) return;
-		doc_.SetLinesPage(doc_.Selection(), size_t(value - 1));
+		// A bubble and its text belong on the same page, so with linked move on the whole group goes,
+		// whichever of its lines is picked -- the same rule as dragging one about (section 9).
+		const std::vector<int> rows =
+		    linked_move_ ? subbl::GroupRows(doc_.Ass(), doc_.Selection()) : doc_.Selection();
+		doc_.SetLinesPage(rows, size_t(value - 1));
 		// The move is an edit of the lines, so the screen does not follow the selection for it (that
 		// would make typing jump); the panel and the seek bar are brought along here instead.
 		const bool guard = syncing_;

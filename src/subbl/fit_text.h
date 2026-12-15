@@ -1,9 +1,11 @@
 // Subbl core: fit a bubble's text inside the bubble (wx-free). Requirements section 10.
 //
-// Fitting never grows a line: it breaks it where it is too wide and, only when breaking is not enough,
-// shrinks the font. The text the user typed is kept as far as possible — their own `\N` breaks stay,
-// and so does every tag; the font size tags are the only ones rewritten, plus a drawing's `\fscx` and
-// `\fscy`, which carry the same ratio so a drawing shrinks with the text around it.
+// Fitting breaks a line where it is too wide and, only when breaking is not enough, shrinks the font.
+// A line with room to spare grows again, but never past the size its style gives it, so deleting a
+// word puts back the size an earlier fit took away without a short line ever swelling to fill its
+// bubble. The text the user typed is kept as far as possible — their own `\N` breaks stay, and so does
+// every tag; the font size tags are the only ones rewritten, plus a drawing's `\fscx` and `\fscy`,
+// which carry the same ratio so a drawing shrinks with the text around it.
 #pragma once
 
 #include "shapes.h"

@@ -403,12 +403,17 @@ FitResult FitTextToArea(TextMeasure &measure, std::string const& style, std::str
 
 	const double smallest = SmallestSize(tokens, line_size);
 	const double step = std::max(0.01, options.size_step);
-	const int steps = smallest > options.min_font_size ? int((smallest - options.min_font_size) / step) : 0;
+	// how far the size may go each way: down to the smallest size allowed, and back up to the size
+	// the style itself gives the line, which is where a line that was shrunk came from. Growing stops
+	// there, so deleting a word puts the size back without a short line ever swelling to fill the
+	// bubble.
+	const int downs = smallest > options.min_font_size ? int((smallest - options.min_font_size) / step) : 0;
+	const int ups = smallest < line_size ? int((line_size - smallest) / step) : 0;
 
 	std::string fitted;
 	double fitted_ratio = 1;
-	auto fits = [&](int down) {
-		const double ratio = std::max(0.0, (smallest - down * step) / smallest);
+	auto fits_at = [&](double size) {
+		const double ratio = size / smallest;
 		if (ratio <= 0) return false;
 		const auto scaled = WithRatio(tokens, ratio, line_size, measure);
 		const auto breaks = Layout(measure, style, scaled, area.width);
@@ -421,23 +426,32 @@ FitResult FitTextToArea(TextMeasure &measure, std::string const& style, std::str
 		return true;
 	};
 
-	if (!fits(0)) {
-		if (steps <= 0 || !fits(steps)) {
+	if (!fits_at(smallest)) {
+		if (downs <= 0 || !fits_at(smallest - downs * step)) {
 			result.outcome = FitOutcome::TooSmall;
 			return result;
 		}
 		// the smallest step that fits: shrink as little as the bubble allows
-		int low = 1, high = steps;
+		int low = 1, high = downs;
 		while (low < high) {
 			const int mid = low + (high - low) / 2;
-			if (fits(mid)) high = mid;
+			if (fits_at(smallest - mid * step)) high = mid;
 			else low = mid + 1;
 		}
-		fits(low);
+		fits_at(smallest - low * step);
+	} else if (ups > 0) {
+		// it fits with room to spare, so put back as much of the style's own size as still fits
+		int low = 0, high = ups;
+		while (low < high) {
+			const int mid = low + (high - low + 1) / 2;
+			if (fits_at(smallest + mid * step)) low = mid;
+			else high = mid - 1;
+		}
+		fits_at(smallest + low * step);
 	}
 
 	result.ratio = fitted_ratio;
-	result.font_size = line_size * fitted_ratio;
+	result.font_size = smallest * fitted_ratio;
 	if (fitted == text) {
 		result.outcome = FitOutcome::AlreadyFits;
 		return result;
@@ -475,7 +489,14 @@ int FitTextLines(Document &doc, std::vector<int> const& rows, FitOptions const& 
 		const auto box = bubble ? ReadBubble(*bubble) : std::nullopt;
 		if (!box) continue;
 
-		const auto result = FitTextToArea(measure, line->Style, line->Text.get(), box->TextArea(), options);
+		// a bubble of more than one box holds a text line in each: the first text line goes in the
+		// first box, the next in the next
+		const auto texts = RowsOfSerial(doc.Ass(), {SerialKind::Text, serial->number});
+		const auto which = std::find(texts.begin(), texts.end(), row);
+		const size_t index = which == texts.end() ? 0 : size_t(which - texts.begin());
+
+		const auto result =
+		    FitTextToArea(measure, line->Style, line->Text.get(), box->TextArea(index), options);
 		if (result.outcome == FitOutcome::TooSmall && too_small) too_small->push_back(row);
 		if (result.outcome == FitOutcome::Fitted) changes.emplace_back(row, result.text);
 	}

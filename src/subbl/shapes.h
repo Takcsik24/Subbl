@@ -24,7 +24,10 @@ struct Shape {
 	std::string_view id;        ///< what settings and commands call it, never translated
 	std::string_view name;      ///< English name; the UI puts it through T()
 	std::string_view drawing;   ///< the ASS drawing commands, in a 100 x 100 box
-	ShapeRect text_area;        ///< the inscribed rectangle, in the same box
+	/// Where its text may go: one rectangle inside the shape, in the same box. A shape made of more
+	/// than one box has one for each, in reading order, and a bubble of it holds a text line per box,
+	/// as the panels these are copied from do.
+	std::vector<ShapeRect> text_areas;
 	/// How big a new bubble of this shape is beside a new rectangle, which is 1 x 1. A shape that is
 	/// not a plain box needs its own room: the rectangle turned on its side is as tall as the
 	/// rectangle is wide, and the pair of joined boxes is wider than one of them.

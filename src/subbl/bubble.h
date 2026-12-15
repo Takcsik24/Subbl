@@ -34,6 +34,10 @@ int NextSerial(AssFile const& ass);
 /// bubbles after renumbering.
 int Renumber(AssFile &ass);
 
+/// The rows given, plus every other line carrying the same number as one of them: a bubble and its
+/// text lines move together. Sorted, with no row twice.
+std::vector<int> GroupRows(AssFile const &ass, std::vector<int> const &rows);
+
 /// Give lines just added to the file numbers of their own: every bubble among them takes the next
 /// free number and the text lines added with it follow, so a copied bubble is a new bubble rather
 /// than a second line of the one it came from. Text lines added without their bubble keep the number

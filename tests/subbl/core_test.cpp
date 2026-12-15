@@ -943,6 +943,37 @@ static void TestFitText() {
 		CHECK(measure.Measure("Default", bigger.text).width > 400);
 	}
 
+	// Once some of the text is gone, fitting gives the size back: it grows again, but never past the
+	// size the style itself gives the line.
+	{
+		auto shrunk = FitTextToArea(measure, "Default", sentence, {0, 0, 400, 60}, options);
+		CHECK(shrunk.outcome == FitOutcome::Fitted);
+		const double style_size = measure.FontSize("Default");
+		CHECK(shrunk.font_size < style_size);
+
+		// the same line with most of its words deleted, still carrying the size the fit wrote
+		const std::string start = shrunk.text.substr(0, shrunk.text.find('}') + 1);
+		auto grown = FitTextToArea(measure, "Default", start + "Short", {0, 0, 400, 60}, options);
+		CHECK(grown.outcome == FitOutcome::Fitted);
+		CHECK(grown.ratio > 1);
+		CHECK(grown.font_size > shrunk.font_size);
+		CHECK(grown.font_size <= style_size + 0.01);
+		auto box = measure.Measure("Default", grown.text);
+		CHECK(box.width <= 400 && box.height <= 60);
+
+		// a line already at the style's size is left alone, however much room it has
+		auto plenty = FitTextToArea(measure, "Default", "Short", {0, 0, 4000, 4000}, options);
+		CHECK(plenty.outcome == FitOutcome::AlreadyFits);
+		CHECK_EQ(plenty.text, std::string("Short"));
+		CHECK_EQ(plenty.ratio, 1.0);
+
+		// and one the person made bigger than the style is not cut back to it
+		auto bigger = FitTextToArea(measure, "Default", "{\\fs" + std::to_string(int(style_size * 2)) + "}Short",
+		                            {0, 0, 4000, 4000}, options);
+		CHECK(bigger.outcome == FitOutcome::AlreadyFits);
+		CHECK_EQ(bigger.ratio, 1.0);
+	}
+
 	// No room at all for it: nothing is changed and the caller is told
 	{
 		auto fit = FitTextToArea(measure, "Default", sentence, {0, 0, 40, 20}, options);
@@ -1606,10 +1637,13 @@ static void TestBubbleShapes() {
 		// every shape is drawn in the same 100 x 100 box, so \fscx and \fscy are the bubble's size
 		CHECK(!shape.drawing.empty());
 		CHECK(shape.drawing.substr(0, 2) == "m ");
-		CHECK(shape.text_area.width > 0 && shape.text_area.height > 0);
-		CHECK(shape.text_area.x >= 0 && shape.text_area.y >= 0);
-		CHECK(shape.text_area.x + shape.text_area.width <= 100);
-		CHECK(shape.text_area.y + shape.text_area.height <= 100);
+		CHECK(!shape.text_areas.empty());
+		for (auto const &area : shape.text_areas) {
+			CHECK(area.width > 0 && area.height > 0);
+			CHECK(area.x >= 0 && area.y >= 0);
+			CHECK(area.x + area.width <= 100);
+			CHECK(area.y + area.height <= 100);
+		}
 		CHECK(FindShape(shape.id) == &shape);
 		CHECK(FindShapeByDrawing(shape.drawing) == &shape);
 	}

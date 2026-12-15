@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <charconv>
 #include <map>
+#include <set>
 
 namespace subbl {
 
@@ -60,6 +61,26 @@ int Renumber(AssFile &ass) {
 		line.Effect = FormatSerial({serial->kind, group.number});
 	}
 	return next;
+}
+
+std::vector<int> GroupRows(AssFile const &ass, std::vector<int> const &rows) {
+	std::set<int> numbers;
+	for (int row : rows) {
+		int at = 0;
+		for (auto const &line : ass.Events) {
+			if (at++ != row) continue;
+			if (const auto serial = ParseSerial(line.Effect.get())) numbers.insert(serial->number);
+			break;
+		}
+	}
+	std::set<int> all(rows.begin(), rows.end());
+	int row = 0;
+	for (auto const &line : ass.Events) {
+		const auto serial = ParseSerial(line.Effect.get());
+		if (serial && numbers.count(serial->number)) all.insert(row);
+		++row;
+	}
+	return std::vector<int>(all.begin(), all.end());
 }
 
 void RenumberAdded(AssFile &ass, std::vector<AssDialogue *> const &added) {
