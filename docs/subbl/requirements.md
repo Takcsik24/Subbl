@@ -264,12 +264,18 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   size for the viewport and `PositionVideo` fits the picture into it, both ways, so a larger window
   shows a larger picture. It is the pages' width that is fitted, since pages are as tall as they like
   and scroll, and unlike the docked fit this one is not an option and is not held to 100%: the window
-  is the picture's own frame now. A picture the person has zoomed or panned themselves is left alone,
-  as Aegisub leaves it (`preserveContentSize` while a content zoom is active), until Reset Screen Pan.
+  is the picture's own frame now. The zoom box follows the window rather than the other way about:
+  `PositionVideo`'s free-size branch works the zoom out from the room there is
+  (`windowZoomValue = content_height / vidH`, here the width against the widest page) and writes it
+  into the box, so dragging the window's edge walks the zoom through values like 108.3%. A picture the
+  person has zoomed themselves keeps the size it has while the window changes round it, which is what
+  Aegisub's `preserveContentSize` does, and a content zoom (Ctrl+wheel) multiplies on top of the
+  window's own zoom, so the picture can be zoomed past the window and scrolled, as it can docked.
   Setting a zoom works the other way round from the docked screen as well: it gives the *window* the
   size the picture wants, rather than a pane (`FitClientSizeToVideo`'s free-size branch grows the
-  top-level window by the difference), held to the display it is on, and the zoom box goes on showing
-  the zoom that was asked for even where the window could not grow that far, as Aegisub's does.
+  top-level window by the difference). Aegisub does not hold that to the display, so neither does
+  Subbl: a zoom larger than the display makes the window larger than the display and the picture goes
+  on growing, as it does docked. Only the place the window opens at is held to the display.
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.

@@ -1566,22 +1566,26 @@ void MainWindow::FitWidest() {
 }
 
 void MainWindow::FitDetached() {
-	// Detached, Aegisub's display is in "free size" mode: it fills the window, and what is in it is
-	// scaled to the room there is (`video_display.cpp`: `UpdateViewportSize` takes the client size and
-	// `PositionVideo` fits the video into it, both ways, so a larger window shows a larger picture).
-	// Docked it is the other way about, the pane keeping the size the zoom gives it. The pages are as
-	// tall as they like and scroll, so it is their width that is fitted, and unlike the docked fit this
-	// one is not an option and is not held to 100%: the window is the picture's own frame now. What it
-	// does leave alone is a picture the person has zoomed or panned themselves, which Aegisub also
-	// keeps as it is (`preserveContentSize` when a content zoom is active).
-	if (!detached_ || fitting_ || !fit_active_ || screen_->PageCount() == 0) return;
+	// Detached, Aegisub's display is in "free size" mode: it fills the window, and the window is what
+	// says how big the picture is. `PositionVideo`'s free-size branch works the zoom out from the room
+	// there is -- `windowZoomValue = content_height / vidH` -- and writes it into the zoom box, so the
+	// box follows the window rather than the other way about. Docked it is the other way about, the
+	// pane taking the size the zoom gives it. The pages are as tall as they like and scroll, so here it
+	// is their width that the window's room is measured against.
+	if (!detached_ || fitting_ || screen_->PageCount() == 0) return;
 	const int room = screen_->viewport()->width();
-	if (room <= 0) return;
+	const double widest = double(screen_->WidestPage());
+	if (room <= 0 || widest <= 0) return;
 	fitting_ = true;
-	const double total = screen_->FitScale(room, 10.0);
-	content_zoom_ = total / window_scale_;
-	screen_->SetScale(total);
-	screen_->horizontalScrollBar()->setValue(0);
+	const double was = screen_->Scale();
+	window_scale_ = std::clamp(double(room) / widest, 0.125, 10.0);
+	// A picture the person has zoomed themselves keeps the size it has while the window changes round
+	// it, which is what Aegisub's `preserveContentSize` does: it works the content zoom back out from
+	// the size the picture had. Everything else fills the window.
+	content_zoom_ = fit_active_ ? 1.0 : std::clamp(was / window_scale_, 0.125, 10.0);
+	screen_->SetScale(window_scale_ * content_zoom_);
+	if (fit_active_) screen_->horizontalScrollBar()->setValue(0);
+	ShowZoom();
 	fitting_ = false;
 }
 
@@ -1593,12 +1597,24 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 	// Aegisub grows the window by as much as the picture wants over what the window gives it now
 	// (`top->SetSize(top->GetSize() + newViewportSize / scale_factor - cs)`), so everything else in the
 	// window -- the tools bar, the seek bar, the zoom box -- keeps the room it has.
-	const QSize wanted(window->width() + int(std::lround(w)) - view->width(),
-	                   window->height() + int(std::lround(h)) - view->height());
-	const QRect room = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
-	                       ->availableGeometry();
+	// Aegisub does not hold this one to the display: a zoom that wants more room than the display has
+	// makes the window larger than the display, and the picture goes on growing as it does docked,
+	// where it grows past the pane. Only the window's place when it opens is held to the display.
 	resizing_pane_ = true;
-	window->resize(wanted.boundedTo(room.size()).expandedTo(QSize(1, 1)));
+	// What is round the picture -- the tools bar, the scroll bars, the seek bar -- does not keep the
+	// same width as the window changes, so the step is taken again until the picture has the room it
+	// asked for, the way the docked pane is settled.
+	for (int pass = 0; pass < 3; ++pass) {
+		const QSize wanted(window->width() + int(std::lround(w)) - view->width(),
+		                   window->height() + int(std::lround(h)) - view->height());
+		if (wanted == window->size()) break;
+		window->resize(wanted.expandedTo(QSize(1, 1)));
+		if (window->layout()) window->layout()->activate();
+		if (screen_block_->layout()) screen_block_->layout()->activate();
+		if (screen_->parentWidget() && screen_->parentWidget()->layout())
+			screen_->parentWidget()->layout()->activate();
+		if (std::abs(view->width() - int(std::lround(w))) <= 1) break;
+	}
 	resizing_pane_ = false;
 	FitDetached();   // and the picture takes the room the window ended up with
 }

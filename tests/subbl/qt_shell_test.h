@@ -4309,10 +4309,22 @@ private Q_SLOTS:
 		QApplication::processEvents();
 		QVERIFY(w.screen()->Scale() > first);   // a wider window, a larger picture
 		QVERIFY(fits());
+		// and the zoom box says what the window makes it, as Aegisub writes `windowZoomValue` there
+		QCOMPARE(w.zoomBox()->currentText(),
+		         QString("%1%").arg(std::round(w.screen()->Scale() * 1000) / 10));
 		window->resize(320, 420);
 		QApplication::processEvents();
 		QVERIFY(w.screen()->Scale() < first);
 		QVERIFY(fits());
+
+		// A zoom asks for the room it needs, and Aegisub lets the window outgrow the display for it
+		// rather than stopping: the picture goes on growing as it does docked.
+		const QSize display = window->screen()->availableGeometry().size();
+		w.actionByName("screen/zoom/200")->trigger();
+		QApplication::processEvents();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		QCOMPARE(w.zoomBox()->currentText(), QString("200%"));
+		QVERIFY(window->width() > display.width());
 
 		// but a picture the person has zoomed themselves is left as it is, which is what Aegisub keeps
 		// when a content zoom is active (`preserveContentSize`)
