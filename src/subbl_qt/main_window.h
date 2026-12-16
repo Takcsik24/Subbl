@@ -250,6 +250,7 @@ private:
 	QPointer<QDialog> detached_screen_;
 	QWidget *screen_block_ = nullptr;   ///< the screen with its tools, seek bar and zoom box
 	QList<int> split_sizes_;            ///< the splitter sizes before the screen was detached
+	QList<int> right_sizes_;            ///< and the edit panel's height against the grid's
 	bool detached_ = false;
 	bool detach_wanted_ = false;        ///< Aegisub's `Video/Detached/Enabled`, kept over sessions
 	/// Put the detached window where it was left, and remember where it is now (Aegisub's
@@ -258,6 +259,11 @@ private:
 	void RememberDetachedScreen(QDialog *window);
 	/// Name the detached window after what it shows, as Aegisub names it after the video.
 	void UpdateDetachedTitle();
+	/// Fit the picture to the detached window, which it fills (Aegisub's "free size" display).
+	void FitDetached();
+	/// Give the detached window the size the picture wants at this zoom, as Aegisub's free-size
+	/// `FitClientSizeToVideo` grows the top-level window to the video instead of sizing a pane.
+	void ResizeDetachedTo(double w, double h);
 	QTimer *autosave_timer_ = nullptr;
 	QMenu *AddMenu(const QString &title);
 	QAction *AddAction(QMenu *menu, const QString &name, const QString &text,

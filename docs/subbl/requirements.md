@@ -258,6 +258,21 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   (`FrameMain::OnVideoOpen`), and the next run of the program starts detached once there is something
   to show. Where the window was left, and whether it was maximised, are kept the same way (Aegisub's
   `PersistLocation` on `Video/Detached`, which keeps the place but not the size).
+- The detached screen fills its window and what is in it follows the window's size, which is Aegisub's
+  "free size" display: `video_box.cpp` gives the detached display the whole window
+  (`Add(videoDisplay, isDetached, isDetached ? wxEXPAND : 0)`), `UpdateViewportSize` takes the client
+  size for the viewport and `PositionVideo` fits the picture into it, both ways, so a larger window
+  shows a larger picture. It is the pages' width that is fitted, since pages are as tall as they like
+  and scroll, and unlike the docked fit this one is not an option and is not held to 100%: the window
+  is the picture's own frame now. A picture the person has zoomed or panned themselves is left alone,
+  as Aegisub leaves it (`preserveContentSize` while a content zoom is active), until Reset Screen Pan.
+  Setting a zoom works the other way round from the docked screen as well: it gives the *window* the
+  size the picture wants, rather than a pane (`FitClientSizeToVideo`'s free-size branch grows the
+  top-level window by the difference), held to the display it is on, and the zoom box goes on showing
+  the zoom that was asked for even where the window could not grow that far, as Aegisub's does.
+- The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
+  because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
+  everything left over. Attaching it again puts the two back where they were.
 - How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
   size it was given and the panes around it take the change (`video_display.cpp` sets the display's
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`

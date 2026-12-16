@@ -987,7 +987,7 @@ void MainWindow::WireActions() {
 	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
 	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
-	screen_->on_resized = [this] { FitWidest(); };
+	screen_->on_resized = [this] { detached_ ? FitDetached() : FitWidest(); };
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
 	// The fields of the line, as Aegisub's edit box sets them: on every selected line at once.
 	edit_bar_->on_comment = [this](bool on) {
@@ -1438,7 +1438,17 @@ int MainWindow::ApplyPaneSize(double zoom, bool squeeze) {
 }
 
 int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
-	if (detached_) return int(w);   // the screen has a window of its own
+	if (detached_) {
+		// The screen has a window of its own, and Aegisub sizes that window to the picture rather than
+		// fitting the picture into a pane. The width wanted is the widest page at this zoom, which is
+		// Aegisub's video size at its zoom; the height follows the configured aspect, since a page can
+		// be taller than any display and the window is held to the display anyway.
+		const double widest = double(screen_->WidestPage());
+		if (widest <= 0) return int(w);
+		const double want_w = widest * window_scale_;
+		ResizeDetachedTo(want_w, want_w * h / std::max(1.0, w));
+		return int(want_w);
+	}
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
 	// scroll bars, the visual tools and the seek bar around it.
 	const int total = top_split_->width();
@@ -1553,6 +1563,44 @@ void MainWindow::FitWidest() {
 	screen_->SetScale(total);
 	screen_->horizontalScrollBar()->setValue(0);
 	fitting_ = false;
+}
+
+void MainWindow::FitDetached() {
+	// Detached, Aegisub's display is in "free size" mode: it fills the window, and what is in it is
+	// scaled to the room there is (`video_display.cpp`: `UpdateViewportSize` takes the client size and
+	// `PositionVideo` fits the video into it, both ways, so a larger window shows a larger picture).
+	// Docked it is the other way about, the pane keeping the size the zoom gives it. The pages are as
+	// tall as they like and scroll, so it is their width that is fitted, and unlike the docked fit this
+	// one is not an option and is not held to 100%: the window is the picture's own frame now. What it
+	// does leave alone is a picture the person has zoomed or panned themselves, which Aegisub also
+	// keeps as it is (`preserveContentSize` when a content zoom is active).
+	if (!detached_ || fitting_ || !fit_active_ || screen_->PageCount() == 0) return;
+	const int room = screen_->viewport()->width();
+	if (room <= 0) return;
+	fitting_ = true;
+	const double total = screen_->FitScale(room, 10.0);
+	content_zoom_ = total / window_scale_;
+	screen_->SetScale(total);
+	screen_->horizontalScrollBar()->setValue(0);
+	fitting_ = false;
+}
+
+void MainWindow::ResizeDetachedTo(double w, double h) {
+	QDialog *window = detached_screen_.data();
+	if (!window || resizing_pane_ || !std::isfinite(w) || !std::isfinite(h)) return;
+	QWidget *view = screen_->viewport();
+	if (view->width() <= 0 || view->height() <= 0) return;
+	// Aegisub grows the window by as much as the picture wants over what the window gives it now
+	// (`top->SetSize(top->GetSize() + newViewportSize / scale_factor - cs)`), so everything else in the
+	// window -- the tools bar, the seek bar, the zoom box -- keeps the room it has.
+	const QSize wanted(window->width() + int(std::lround(w)) - view->width(),
+	                   window->height() + int(std::lround(h)) - view->height());
+	const QRect room = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+	                       ->availableGeometry();
+	resizing_pane_ = true;
+	window->resize(wanted.boundedTo(room.size()).expandedTo(QSize(1, 1)));
+	resizing_pane_ = false;
+	FitDetached();   // and the picture takes the room the window ended up with
 }
 
 double MainWindow::DefaultZoom() const {
@@ -2904,9 +2952,21 @@ void MainWindow::DetachScreen(bool detach) {
 		// around in its own way (`SetMinSize(1, 1)` once the dialog is up).
 		lay->setSizeConstraint(QLayout::SetNoConstraint);
 		window->setMinimumSize(1, 1);
+		right_sizes_ = right_split_->sizes();
 		top_split_->widget(0)->setParent(nullptr);
 		lay->addWidget(screen_block_);
 		screen_block_->show();
+		// With the screen gone the edit panel is no longer as tall as the picture, and Aegisub hands
+		// the height that frees up to the subtitle grid (in `frame_main.cpp` the grid is the only one of
+		// the three with a proportion, so it takes everything left over).
+		right_split_->setStretchFactor(0, 0);
+		right_split_->setStretchFactor(1, 1);
+		if (QWidget *panel = top_split_->widget(0)) {
+			if (panel->layout()) panel->layout()->activate();
+			const int all = right_split_->height();
+			const int wants = panel->sizeHint().height();
+			if (all > 0 && wants > 0) right_split_->setSizes({wants, std::max(0, all - wants)});
+		}
 		// Aegisub opens it at the size the video display had in the main window
 		// (`SetMinClientSize(old_display->GetClientSize())`).
 		window->resize(screen_block_->size().expandedTo(QSize(480, 360)));
@@ -2919,6 +2979,7 @@ void MainWindow::DetachScreen(bool detach) {
 		PlaceDetachedScreen(window);
 		connect(window, &QDialog::finished, this, [this] { DetachScreen(false); });
 		window->show();
+		FitDetached();   // the picture takes the new window at once, as Aegisub positions it on opening
 	}
 	else {
 		QDialog *window = detached_screen_.data();
@@ -2928,6 +2989,9 @@ void MainWindow::DetachScreen(bool detach) {
 		top_split_->insertWidget(0, screen_block_);
 		screen_block_->show();
 		if (split_sizes_.size() == top_split_->count()) top_split_->setSizes(split_sizes_);
+		right_split_->setStretchFactor(0, 4);
+		right_split_->setStretchFactor(1, 2);
+		if (right_sizes_.size() == right_split_->count()) right_split_->setSizes(right_sizes_);
 		if (window) {
 			QSignalBlocker quiet(window);
 			for (QAction *a : actions_) window->removeAction(a);

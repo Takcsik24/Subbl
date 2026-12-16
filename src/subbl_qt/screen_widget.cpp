@@ -115,11 +115,16 @@ void ScreenWidget::SetScale(double scale, std::optional<QPoint> anchor) {
 	if (on_scale_changed) on_scale_changed(scale_);
 }
 
-double ScreenWidget::FitScale(int width) const {
+long long ScreenWidget::WidestPage() const {
 	long long widest = 0;
 	for (auto const &p : sizes_) widest = std::max<long long>(widest, p.width);
+	return widest;
+}
+
+double ScreenWidget::FitScale(int width, double most) const {
+	const long long widest = WidestPage();
 	if (widest <= 0 || width <= 0) return 1.0;
-	return std::clamp(double(width) / double(widest), 0.125, 1.0);
+	return std::clamp(double(width) / double(widest), 0.125, most);
 }
 
 void ScreenWidget::ResetPan() {

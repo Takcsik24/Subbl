@@ -4280,6 +4280,88 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void detachedScreenFillsItsWindow() {
+		// Aegisub's detached display is in "free size" mode: it fills the window and what is in it is
+		// scaled to the room there is, so a larger window shows a larger picture. Docked it is the other
+		// way about: the picture keeps its size and the panes around it give way.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QApplication::processEvents();
+		auto fits = [&] {   // the widest page just fills the width the window leaves it
+			const double want = double(w.screen()->viewport()->width()) / 600;
+			return std::abs(w.screen()->Scale() - want) < 0.01;
+		};
+		QVERIFY(fits());
+
+		const double first = w.screen()->Scale();
+		window->resize(1000, 700);
+		QApplication::processEvents();
+		QVERIFY(w.screen()->Scale() > first);   // a wider window, a larger picture
+		QVERIFY(fits());
+		window->resize(320, 420);
+		QApplication::processEvents();
+		QVERIFY(w.screen()->Scale() < first);
+		QVERIFY(fits());
+
+		// but a picture the person has zoomed themselves is left as it is, which is what Aegisub keeps
+		// when a content zoom is active (`preserveContentSize`)
+		QWidget *view = w.screen()->viewport();
+		QWheelEvent zoom(QPointF(20, 20), view->mapToGlobal(QPointF(20, 20)), QPoint(), QPoint(0, 120),
+		                 Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(view, &zoom);
+		QApplication::processEvents();
+		const double by_hand = w.screen()->Scale();
+		window->resize(700, 500);
+		QApplication::processEvents();
+		QCOMPARE(w.screen()->Scale(), by_hand);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
+	void detachedScreenLeavesItsHeightToTheGrid() {
+		// In Aegisub the grid is the only one of the three with a proportion, so the height the video
+		// gives up when it is detached goes to the grid, not to the edit box.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+		const QList<int> docked = w.rightSplitter()->sizes();
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QWidget *panel = w.topSplitter()->widget(0);
+		const int wants = panel->sizeHint().height();
+		const QList<int> apart = w.rightSplitter()->sizes();
+		QVERIFY(std::abs(apart.value(0) - wants) <= 2);              // the edit panel asks for no more
+		QVERIFY(apart.value(1) > docked.value(1) + 100);             // and the grid has the rest
+		QCOMPARE(apart.value(0) + apart.value(1), docked.value(0) + docked.value(1));
+
+		w.actionByName("screen/detach")->trigger();                  // and back as it was
+		QApplication::processEvents();
+		QCOMPARE(w.rightSplitter()->sizes(), docked);
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachScreenGivesItAWindowOfItsOwn() {
 		QSettings().setValue("screen/detached/enabled", false);
 		QTemporaryDir dir;
