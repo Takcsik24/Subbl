@@ -1447,6 +1447,12 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		if (page.isEmpty()) return int(w);
 		const double asked = window_scale_;
 		const double want_w = page.width() * asked;
+		// The picture goes to the zoom first and the window is measured after, or the scroll bars that
+		// come and go with the zoom would take their room out of the window afterwards and leave the
+		// picture a little short of it.
+		content_zoom_ = 1.0;
+		fit_active_ = false;   // the zoom says how big the picture is until this is settled below
+		screen_->SetScale(asked);
 		// The window is asked for the room the whole page wants at this zoom, both ways, as Aegisub
 		// asks for the video's size times the zoom (`FitClientSizeToVideo`).
 		ResizeDetachedTo(want_w, page.height() * asked);
@@ -1456,7 +1462,6 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// as the docked picture runs past its pane. It is then a picture sized by hand, so the window
 		// stops saying how big it is until Reset Screen Pan, and it survives the window's own resize
 		// event arriving later, which is how a desktop answers a resize.
-		content_zoom_ = 1.0;
 		window_scale_ = asked;
 		screen_->SetScale(asked);
 		ShowZoom();
@@ -1603,7 +1608,9 @@ void MainWindow::FitDetached() {
 	// `preserveContentSize` does while a content zoom is active: a Ctrl+wheel zoom, or a zoom the
 	// window could not grow far enough for, keeps its size until Reset Screen Pan hands the picture
 	// back to the window.
-	if (!detached_ || fitting_ || !fit_active_ || screen_->PageCount() == 0) return;
+	// Not while the window is being given a size for a zoom: the picture is that zoom's business then,
+	// and a layout pass in the middle of it would fit the picture to a window still on its way.
+	if (!detached_ || fitting_ || resizing_pane_ || !fit_active_ || screen_->PageCount() == 0) return;
 	const double fit = DetachedFit();
 	if (fit <= 0) return;
 	fitting_ = true;
@@ -1646,18 +1653,31 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 	// What is round the picture -- the tools bar, the scroll bars, the seek bar -- does not keep the
 	// same width as the window changes, so the step is taken again until the picture has the room it
 	// asked for, the way the docked pane is settled.
-	for (int pass = 0; pass < 3; ++pass) {
-		const QSize wanted(window->width() + int(std::lround(w)) - view->width(),
+	for (int pass = 0; pass < 6; ++pass) {
+		// Never narrower than what sits under the picture needs: that row wraps to a second line when
+		// it is squeezed, and the line it takes comes out of the picture, so the window would end up
+		// shorter than the picture asked for. A window wider than the picture simply leaves room at
+		// its sides, as Aegisub's does.
+		const QSize wanted(std::max(window->width() + int(std::lround(w)) - view->width(),
+		                            screen_block_->sizeHint().width()),
 		                   window->height() + int(std::lround(h)) - view->height());
 		if (wanted == window->size()) break;
 		window->resize(wanted.expandedTo(QSize(1, 1)));
+		// A row that reflows or a scroll bar that comes and goes asks for its new room by posting a
+		// layout request, which would otherwise only be answered once this is over and would then take
+		// that room out of the picture; delivering them here keeps the measurement honest.
+		QCoreApplication::sendPostedEvents(window, QEvent::LayoutRequest);
+		QCoreApplication::sendPostedEvents(screen_block_, QEvent::LayoutRequest);
 		if (window->layout()) window->layout()->activate();
 		if (screen_block_->layout()) screen_block_->layout()->activate();
 		if (screen_->parentWidget() && screen_->parentWidget()->layout())
 			screen_->parentWidget()->layout()->activate();
-		if (std::abs(view->width() - int(std::lround(w))) <= 1) break;
+		if (std::abs(view->width() - int(std::lround(w))) <= 1 &&
+		    std::abs(view->height() - int(std::lround(h))) <= 1)
+			break;
 	}
 	resizing_pane_ = false;
+	KeepDetachedOnDisplay(window);   // a window we made larger ourselves still belongs on the display
 }
 
 double MainWindow::DefaultZoom() const {
@@ -3033,10 +3053,15 @@ void MainWindow::DetachScreen(bool detach) {
 		for (QAction *a : actions_) window->addAction(a);
 		detached_ = window;
 		detached_screen_ = window;
-		PlaceDetachedScreen(window);
 		connect(window, &QDialog::finished, this, [this] { DetachScreen(false); });
 		window->show();
-		FitDetached();   // the picture takes the new window at once, as Aegisub positions it on opening
+		// Aegisub's window opens at the size the docked display had, and that display is exactly the
+		// video at its zoom, so the picture keeps the zoom it was at and fills the window with no black
+		// bars anywhere. Subbl's docked screen is a pane of its own size that pages scroll through, so
+		// to the same end the window is given the room the page wants at the zoom it is already at --
+		// otherwise it opens letterboxed and the first zoom step snaps it to the page's real size.
+		ApplyPaneSize(window_scale_, false);
+		PlaceDetachedScreen(window);   // placed once it has the size it will have
 	}
 	else {
 		QDialog *window = detached_screen_.data();
@@ -3074,6 +3099,20 @@ void MainWindow::UpdateDetachedTitle() {
 	window->setWindowTitle(T("Screen") + ": " + name);
 }
 
+void MainWindow::KeepDetachedOnDisplay(QDialog *window) {
+	const QRect area = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+	                       ->availableGeometry();
+	const QSize size = window->frameGeometry().size();
+	// `PersistLocation`'s rule: the top left corner is brought onto the display, and the bottom right
+	// one after it as far as that does not push the top left one off again. A window wider or taller
+	// than the display -- which a zoom can ask for -- therefore sits at the display's own top left
+	// corner.
+	int at_x = std::max(window->x(), area.x()), at_y = std::max(window->y(), area.y());
+	if (at_x + size.width() > area.right()) at_x = std::max(area.x(), area.right() - size.width());
+	if (at_y + size.height() > area.bottom()) at_y = std::max(area.y(), area.bottom() - size.height());
+	if (at_x != window->x() || at_y != window->y()) window->move(at_x, at_y);
+}
+
 void MainWindow::PlaceDetachedScreen(QDialog *window) {
 	QSettings settings;
 	const int x = settings.value("screen/detached/last_x", -1).toInt();
@@ -3085,19 +3124,7 @@ void MainWindow::PlaceDetachedScreen(QDialog *window) {
 	}
 	else {
 		window->move(x, y);   // the saved place first, so that it lands on the display it was on
-		const QRect area = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
-		                       ->availableGeometry();
-		const QSize size = window->frameGeometry().size();
-		int at_x = x, at_y = y;
-		// Then, as `PersistLocation` does: the top left corner is brought onto the display, and the
-		// bottom right one after it as far as that does not push the top left one off again. A window
-		// wider than the display -- which a zoom can ask for -- therefore opens at the display's own
-		// top left corner.
-		at_x = std::max(at_x, area.x());
-		at_y = std::max(at_y, area.y());
-		if (at_x + size.width() > area.right()) at_x = std::max(area.x(), area.right() - size.width());
-		if (at_y + size.height() > area.bottom()) at_y = std::max(area.y(), area.bottom() - size.height());
-		window->move(at_x, at_y);
+		KeepDetachedOnDisplay(window);
 	}
 	if (settings.value("screen/detached/maximized", false).toBool())
 		window->setWindowState(window->windowState() | Qt::WindowMaximized);

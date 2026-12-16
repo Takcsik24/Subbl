@@ -4348,9 +4348,10 @@ private Q_SLOTS:
 		QDialog *window = w.detachedScreen();
 		QVERIFY(window);
 		// it was left hanging off the bottom right, so it is pulled back in
-		QVERIFY(window->x() + window->width() <= area.right() + 1);
-		QVERIFY(window->y() + window->height() <= area.bottom() + 1);
-		QVERIFY(window->x() >= area.x() && window->y() >= area.y());
+		QVERIFY(window->x() >= area.x() && window->y() >= area.y());   // the top left corner is on
+		// and the bottom right one too, as far as the window fits the display at all
+		if (window->width() <= area.width()) QVERIFY(window->x() + window->width() <= area.right() + 1);
+		if (window->height() <= area.height()) QVERIFY(window->y() + window->height() <= area.bottom() + 1);
 
 		// with no place saved yet it opens on the window it belongs to, as Aegisub centres it there
 		w.actionByName("screen/detach")->trigger();
@@ -4387,11 +4388,19 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
 		QApplication::processEvents();
+		const double docked_zoom = w.screen()->Scale();
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
 		QDialog *window = w.detachedScreen();
 		QVERIFY(QTest::qWaitForWindowExposed(window));
-		QApplication::processEvents();
+		QTest::qWait(50);   // the window settles its size once the event loop has caught up with it
+		// it opens with the picture at the zoom it had docked and the window built round it, as
+		// Aegisub's opens at the size of its display, which is the video at its zoom
+		QCOMPARE(w.screen()->Scale(), docked_zoom);
+		QCOMPARE(w.screen()->viewport()->height(), int(std::lround(850 * docked_zoom)));
+		// as wide as the page at that zoom, or as wide as the row of buttons under it needs
+		QVERIFY(w.screen()->viewport()->width() >= int(std::lround(600 * docked_zoom)));
+
 		auto fits = [&] {   // the whole page is in the window, the shorter side deciding
 			const double want = std::min(double(w.screen()->viewport()->width()) / 600,
 			                             double(w.screen()->viewport()->height()) / 850);

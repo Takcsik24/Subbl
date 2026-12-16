@@ -256,6 +256,8 @@ private:
 	/// Put the detached window where it was left, and remember where it is now (Aegisub's
 	/// `PersistLocation` on `Video/Detached`, which keeps the place and whether it was maximised).
 	void PlaceDetachedScreen(QDialog *window);
+	/// Bring the detached window onto its display, the top left corner first (Aegisub PersistLocation).
+	void KeepDetachedOnDisplay(QDialog *window);
 	void RememberDetachedScreen(QDialog *window);
 	/// Name the detached window after what it shows, as Aegisub names it after the video.
 	void UpdateDetachedTitle();

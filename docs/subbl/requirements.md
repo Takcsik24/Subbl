@@ -281,7 +281,13 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   window's own zoom, so the picture can be zoomed past the window and scrolled, as it can docked.
   Setting a zoom works the other way round from the docked screen as well: it gives the *window* the
   size the picture wants, rather than a pane (`FitClientSizeToVideo`'s free-size branch grows the
-  top-level window by the difference), both ways, as Aegisub asks for the video's size times the zoom.
+  top-level window by the difference), both ways, as Aegisub asks for the video's size times the zoom,
+  and never narrower than the row of buttons under the picture needs, since that row wraps to a second
+  line when it is squeezed and the line it takes comes out of the picture. Detaching asks for that
+  size straight away, so the picture keeps the zoom it had docked and the window is built round it:
+  Aegisub's window opens at the size of its docked display, which is the video at its zoom, while
+  Subbl's docked screen is a pane of its own size with pages scrolling through it, so without this the
+  window would open letterboxed and the first zoom step would snap it to the page's real size.
   Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
   than the display makes the window larger than the display. Only the place the window opens at is
   held to the display. And where the window cannot grow at all -- it is maximised, or as large as the
