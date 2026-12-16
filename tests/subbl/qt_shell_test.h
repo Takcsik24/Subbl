@@ -4409,12 +4409,15 @@ private Q_SLOTS:
 
 		// A zoom asks for the room it needs, and Aegisub lets the window outgrow the display for it
 		// rather than stopping: the picture goes on growing as it does docked.
-		const QSize display = window->screen()->availableGeometry().size();
+		const int before = window->width();
 		w.actionByName("screen/zoom/200")->trigger();
 		QApplication::processEvents();
 		QCOMPARE(w.screen()->Scale(), 2.0);
 		QCOMPARE(w.zoomBox()->currentText(), QString("200%"));
-		QVERIFY(window->width() > display.width());
+		QVERIFY(window->width() > before);
+		// how far a window may grow is the desktop's business, and some will not have one larger than
+		// the display; what matters is that the picture is the size that was asked for either way,
+		// which detachedScreenZoomsPastAWindowThatCannotGrow pins down
 
 		// but a picture the person has zoomed themselves is left as it is, which is what Aegisub keeps
 		// when a content zoom is active (`preserveContentSize`)
