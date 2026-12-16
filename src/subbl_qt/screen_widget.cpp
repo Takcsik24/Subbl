@@ -121,6 +121,11 @@ long long ScreenWidget::WidestPage() const {
 	return widest;
 }
 
+QSize ScreenWidget::PageSize(size_t index) const {
+	if (index >= sizes_.size()) return {};
+	return {sizes_[index].width, sizes_[index].height};
+}
+
 double ScreenWidget::FitScale(int width, double most) const {
 	const long long widest = WidestPage();
 	if (widest <= 0 || width <= 0) return 1.0;

@@ -264,6 +264,10 @@ private:
 	/// Give the detached window the size the picture wants at this zoom, as Aegisub's free-size
 	/// `FitClientSizeToVideo` grows the top-level window to the video instead of sizing a pane.
 	void ResizeDetachedTo(double w, double h);
+	/// The page the detached window is showing, which stands for Aegisub's one video frame.
+	QSize DetachedPageSize() const;
+	/// The scale at which that whole page fits the detached window, the shorter side deciding.
+	double DetachedFit() const;
 	QTimer *autosave_timer_ = nullptr;
 	QMenu *AddMenu(const QString &title);
 	QAction *AddAction(QMenu *menu, const QString &name, const QString &text,

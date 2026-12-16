@@ -269,7 +269,10 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   size for the viewport and `PositionVideo` fits the picture into it, both ways, so a larger window
   shows a larger picture. It is the pages' width that is fitted, since pages are as tall as they like
   and scroll, and unlike the docked fit this one is not an option and is not held to 100%: the window
-  is the picture's own frame now. The zoom box follows the window rather than the other way about:
+  is the picture's own frame now. The whole page is fitted into the window and the side that runs out
+  first decides, as Aegisub letterboxes its frame: wider than the page the window leaves room to the
+  left and right, taller than the page above and below, and the page the window is showing stands for
+  Aegisub's one video frame. The zoom box follows the window rather than the other way about:
   `PositionVideo`'s free-size branch works the zoom out from the room there is
   (`windowZoomValue = content_height / vidH`, here the width against the widest page) and writes it
   into the box, so dragging the window's edge walks the zoom through values like 108.3%. A picture the
@@ -278,13 +281,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   window's own zoom, so the picture can be zoomed past the window and scrolled, as it can docked.
   Setting a zoom works the other way round from the docked screen as well: it gives the *window* the
   size the picture wants, rather than a pane (`FitClientSizeToVideo`'s free-size branch grows the
-  top-level window by the difference). Only the width is asked of the window, since pages are as tall
-  as they like and scroll and no height goes with a zoom; Aegisub asks for both because its video is
-  one frame. Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
+  top-level window by the difference), both ways, as Aegisub asks for the video's size times the zoom.
+  Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
   than the display makes the window larger than the display. Only the place the window opens at is
   held to the display. And where the window cannot grow at all -- it is maximised, or as large as the
   desktop will have it -- the zoom still counts: the picture goes to the size asked for and runs past
-  the window, scrolling, as the docked picture runs past its pane. It is then a picture sized by hand,
+  the window, scrolling and panning, as the docked picture runs past its pane. It is then a picture sized by hand,
   so the window stops saying how big it is until Reset Screen Pan hands it back (Aegisub's
   `reset_pan`), which also means the window's own resize event, arriving once the desktop has thought
   about it, cannot undo the zoom. The fit that the docked screen does (Fit widest, which only ever

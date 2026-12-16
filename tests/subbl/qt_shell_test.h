@@ -4318,7 +4318,9 @@ private Q_SLOTS:
 
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
-		QVERIFY(std::abs(w.screen()->Scale() - double(w.screen()->viewport()->width()) / 600) < 0.01);
+		QVERIFY(std::abs(w.screen()->Scale() -
+		                 std::min(double(w.screen()->viewport()->width()) / 600,
+		                          double(w.screen()->viewport()->height()) / 850)) < 0.01);
 
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
@@ -4388,8 +4390,9 @@ private Q_SLOTS:
 		QDialog *window = w.detachedScreen();
 		QVERIFY(QTest::qWaitForWindowExposed(window));
 		QApplication::processEvents();
-		auto fits = [&] {   // the widest page just fills the width the window leaves it
-			const double want = double(w.screen()->viewport()->width()) / 600;
+		auto fits = [&] {   // the whole page is in the window, the shorter side deciding
+			const double want = std::min(double(w.screen()->viewport()->width()) / 600,
+			                             double(w.screen()->viewport()->height()) / 850);
 			return std::abs(w.screen()->Scale() - want) < 0.01;
 		};
 		QVERIFY(fits());
@@ -4402,6 +4405,12 @@ private Q_SLOTS:
 		// and the zoom box says what the window makes it, as Aegisub writes `windowZoomValue` there
 		QCOMPARE(w.zoomBox()->currentText(),
 		         QString("%1%").arg(std::round(w.screen()->Scale() * 1000) / 10));
+		// a taller window alone makes it larger too, since the page is fitted both ways
+		const double wide = w.screen()->Scale();
+		window->resize(1000, 1100);
+		QApplication::processEvents();
+		QVERIFY(w.screen()->Scale() > wide);
+		QVERIFY(fits());
 		window->resize(320, 420);
 		QApplication::processEvents();
 		QVERIFY(w.screen()->Scale() < first);

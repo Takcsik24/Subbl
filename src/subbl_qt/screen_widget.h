@@ -46,6 +46,8 @@ public:
 	double FitScale(int width, double most = 1.0) const;
 	/// How wide the widest page is, in its own pixels (0 with no pages).
 	long long WidestPage() const;
+	/// One page's own pixel size (empty when there is no such page).
+	QSize PageSize(size_t index) const;
 	void ResetPan();                   ///< like Aegisub's Reset Video Pan: fit the pages to the pane (up to 100%) and recentre
 	void SetPageSpacing(int px);       ///< gap between pages, in page pixels
 	int PageSpacing() const { return spacing_; }

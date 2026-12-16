@@ -1443,14 +1443,13 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// fitting the picture into a pane. The width wanted is the widest page at this zoom, which is
 		// Aegisub's video size at its zoom; the height follows the configured aspect, since a page can
 		// be taller than any display and the window is held to the display anyway.
-		const double widest = double(screen_->WidestPage());
-		if (widest <= 0) return int(w);
+		const QSize page = DetachedPageSize();
+		if (page.isEmpty()) return int(w);
 		const double asked = window_scale_;
-		const double want_w = widest * asked;
-		// Only the width is asked of the window. Aegisub sets both, since its video is one frame with
-		// a height of its own, but pages are as tall as they like and scroll, so there is no height
-		// the zoom could ask for: the window keeps the height the person gave it.
-		ResizeDetachedTo(want_w, screen_->viewport()->height());
+		const double want_w = page.width() * asked;
+		// The window is asked for the room the whole page wants at this zoom, both ways, as Aegisub
+		// asks for the video's size times the zoom (`FitClientSizeToVideo`).
+		ResizeDetachedTo(want_w, page.height() * asked);
 		// The picture ends up at the zoom that was asked for whatever room the window could take. A
 		// window that is already as large as it can be -- maximised, or as large as the desktop will
 		// have it -- therefore does not stop the zoom: the picture runs past the window and scrolls,
@@ -1461,8 +1460,8 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		window_scale_ = asked;
 		screen_->SetScale(asked);
 		ShowZoom();
-		const int room = screen_->viewport()->width();
-		fit_active_ = room <= 0 || asked <= double(room) / widest + 0.001;
+		const double fit = DetachedFit();
+		fit_active_ = fit <= 0 || asked <= fit + 0.001;
 		return int(want_w);
 	}
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
@@ -1605,16 +1604,31 @@ void MainWindow::FitDetached() {
 	// window could not grow far enough for, keeps its size until Reset Screen Pan hands the picture
 	// back to the window.
 	if (!detached_ || fitting_ || !fit_active_ || screen_->PageCount() == 0) return;
-	const int room = screen_->viewport()->width();
-	const double widest = double(screen_->WidestPage());
-	if (room <= 0 || widest <= 0) return;
+	const double fit = DetachedFit();
+	if (fit <= 0) return;
 	fitting_ = true;
-	window_scale_ = std::clamp(double(room) / widest, 0.125, 10.0);
+	window_scale_ = std::clamp(fit, 0.125, 10.0);
 	content_zoom_ = 1.0;
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
 	ShowZoom();
 	fitting_ = false;
+}
+
+QSize MainWindow::DetachedPageSize() const {
+	// Aegisub's free-size display fits one video frame; the page the window is showing stands for it.
+	QSize page = screen_->PageSize(screen_->CurrentPage());
+	return page.isEmpty() ? screen_->PageSize(0) : page;
+}
+
+double MainWindow::DetachedFit() const {
+	const QSize page = DetachedPageSize();
+	const int room_w = screen_->viewport()->width(), room_h = screen_->viewport()->height();
+	if (page.isEmpty() || room_w <= 0 || room_h <= 0) return 0;
+	// The whole page is fitted into the window and the side that runs out first decides, which is how
+	// Aegisub letterboxes its frame into a free-size display: wider than the video it leaves room to
+	// the left and right, taller than the video above and below.
+	return std::min(double(room_w) / page.width(), double(room_h) / page.height());
 }
 
 void MainWindow::ResizeDetachedTo(double w, double h) {
