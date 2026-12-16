@@ -4280,6 +4280,50 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void detachedScreenOpensWhereItFitsOnTheDisplay() {
+		// Aegisub's PersistLocation puts the window back where it was left, but brings the top left
+		// corner onto the display first and the bottom right one after it, as far as that does not push
+		// the top left one off again. A window wider than the display -- which a zoom can ask for --
+		// therefore opens at the display's own top left corner.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+		QSettings().setValue("screen/detached/last_x", area.x() + area.width() - 60);
+		QSettings().setValue("screen/detached/last_y", area.y() + area.height() - 40);
+		MainWindow w;
+		w.resize(1200, 800);
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 1, 600, 850)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(window);
+		// it was left hanging off the bottom right, so it is pulled back in
+		QVERIFY(window->x() + window->width() <= area.right() + 1);
+		QVERIFY(window->y() + window->height() <= area.bottom() + 1);
+		QVERIFY(window->x() >= area.x() && window->y() >= area.y());
+
+		// with no place saved yet it opens on the window it belongs to, as Aegisub centres it there
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QSettings().remove("screen/detached/last_x");
+		QSettings().remove("screen/detached/last_y");
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		window = w.detachedScreen();
+		QVERIFY(window);
+		const QPoint off = window->geometry().center() - w.frameGeometry().center();
+		QVERIFY(std::abs(off.x()) <= 2 && std::abs(off.y()) <= 2);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().remove("screen/detached/last_x");
+		QSettings().remove("screen/detached/last_y");
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenFillsItsWindow() {
 		// Aegisub's detached display is in "free size" mode: it fills the window and what is in it is
 		// scaled to the room there is, so a larger window shows a larger picture. Docked it is the other

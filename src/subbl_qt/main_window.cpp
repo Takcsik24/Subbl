@@ -3035,13 +3035,29 @@ void MainWindow::UpdateDetachedTitle() {
 
 void MainWindow::PlaceDetachedScreen(QDialog *window) {
 	QSettings settings;
-	const QRect room = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
-	                       ->availableGeometry();
-	// never larger than the display it is on, as Aegisub trims it to the display's client area
-	window->resize(window->size().boundedTo(room.size()));
 	const int x = settings.value("screen/detached/last_x", -1).toInt();
 	const int y = settings.value("screen/detached/last_y", -1).toInt();
-	if (x >= 0 && y >= 0 && room.contains(QPoint(x, y))) window->move(x, y);
+	if (x == -1 && y == -1) {
+		// Aegisub's `Video/Detached/Last/X` and `/Y` start at -1, which it reads as "no place yet" and
+		// centres the window on the one it belongs to (`PersistLocation`: `CenterOnParent`).
+		window->move(frameGeometry().center() - QPoint(window->width() / 2, window->height() / 2));
+	}
+	else {
+		window->move(x, y);   // the saved place first, so that it lands on the display it was on
+		const QRect area = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+		                       ->availableGeometry();
+		const QSize size = window->frameGeometry().size();
+		int at_x = x, at_y = y;
+		// Then, as `PersistLocation` does: the top left corner is brought onto the display, and the
+		// bottom right one after it as far as that does not push the top left one off again. A window
+		// wider than the display -- which a zoom can ask for -- therefore opens at the display's own
+		// top left corner.
+		at_x = std::max(at_x, area.x());
+		at_y = std::max(at_y, area.y());
+		if (at_x + size.width() > area.right()) at_x = std::max(area.x(), area.right() - size.width());
+		if (at_y + size.height() > area.bottom()) at_y = std::max(area.y(), area.bottom() - size.height());
+		window->move(at_x, at_y);
+	}
 	if (settings.value("screen/detached/maximized", false).toBool())
 		window->setWindowState(window->windowState() | Qt::WindowMaximized);
 }

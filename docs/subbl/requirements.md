@@ -257,7 +257,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   back in the main window but leaves the setting on, opening pages again detaches it by itself
   (`FrameMain::OnVideoOpen`), and the next run of the program starts detached once there is something
   to show. Where the window was left, and whether it was maximised, are kept the same way (Aegisub's
-  `PersistLocation` on `Video/Detached`, which keeps the place but not the size).
+  `PersistLocation` on `Video/Detached`, which keeps the place but not the size). With no place saved
+  yet (Aegisub's `Last/X` and `Last/Y` start at -1) the window is centred on the main window, and a
+  saved place is brought onto the display the way `PersistLocation` brings it: the top left corner
+  first, then the bottom right one as far as that does not push the top left one off again. A window
+  wider or taller than the display -- which a zoom can ask for -- therefore opens at the display's own
+  top left corner.
 - The detached screen fills its window and what is in it follows the window's size, which is Aegisub's
   "free size" display: `video_box.cpp` gives the detached display the whole window
   (`Add(videoDisplay, isDetached, isDetached ? wxEXPAND : 0)`), `UpdateViewportSize` takes the client
