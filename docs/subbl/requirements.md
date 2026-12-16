@@ -278,9 +278,17 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   window's own zoom, so the picture can be zoomed past the window and scrolled, as it can docked.
   Setting a zoom works the other way round from the docked screen as well: it gives the *window* the
   size the picture wants, rather than a pane (`FitClientSizeToVideo`'s free-size branch grows the
-  top-level window by the difference). Aegisub does not hold that to the display, so neither does
-  Subbl: a zoom larger than the display makes the window larger than the display and the picture goes
-  on growing, as it does docked. Only the place the window opens at is held to the display.
+  top-level window by the difference). Only the width is asked of the window, since pages are as tall
+  as they like and scroll and no height goes with a zoom; Aegisub asks for both because its video is
+  one frame. Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
+  than the display makes the window larger than the display. Only the place the window opens at is
+  held to the display. And where the window cannot grow at all -- it is maximised, or as large as the
+  desktop will have it -- the zoom still counts: the picture goes to the size asked for and runs past
+  the window, scrolling, as the docked picture runs past its pane. It is then a picture sized by hand,
+  so the window stops saying how big it is until Reset Screen Pan hands it back (Aegisub's
+  `reset_pan`), which also means the window's own resize event, arriving once the desktop has thought
+  about it, cannot undo the zoom. The fit that the docked screen does (Fit widest, which only ever
+  zooms out and stops at 100%) is left out of all this.
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.

@@ -4280,6 +4280,52 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void detachedScreenZoomsPastAWindowThatCannotGrow() {
+		// A zoom asks the window for the room it needs, but a window that is already as large as it can
+		// be -- maximised, or as large as the desktop will have it -- cannot give it. The zoom is not
+		// thrown away for that: the picture runs past the window and scrolls, as the docked picture runs
+		// past its pane, and Reset Screen Pan hands it back to the window.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		window->setMaximumSize(700, 650);
+		window->resize(700, 650);
+		QApplication::processEvents();
+		const double fitted = w.screen()->Scale();
+		QVERIFY(fitted < 1.0);
+
+		w.actionByName("screen/zoom/200")->trigger();
+		QApplication::processEvents();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+		QCOMPARE(w.zoomBox()->currentText(), QString("200%"));
+		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);   // and it scrolls to the rest
+
+		// the window's own resize event arrives after the desktop has thought about it, and that must
+		// not undo the zoom
+		window->resize(690, 640);
+		QApplication::processEvents();
+		QCOMPARE(w.screen()->Scale(), 2.0);
+
+		w.actionByName("screen/reset_pan")->trigger();
+		QApplication::processEvents();
+		QVERIFY(std::abs(w.screen()->Scale() - double(w.screen()->viewport()->width()) / 600) < 0.01);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenOpensWhereItFitsOnTheDisplay() {
 		// Aegisub's PersistLocation puts the window back where it was left, but brings the top left
 		// corner onto the display first and the bottom right one after it, as far as that does not push

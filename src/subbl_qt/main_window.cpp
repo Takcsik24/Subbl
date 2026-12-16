@@ -1445,8 +1445,24 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// be taller than any display and the window is held to the display anyway.
 		const double widest = double(screen_->WidestPage());
 		if (widest <= 0) return int(w);
-		const double want_w = widest * window_scale_;
-		ResizeDetachedTo(want_w, want_w * h / std::max(1.0, w));
+		const double asked = window_scale_;
+		const double want_w = widest * asked;
+		// Only the width is asked of the window. Aegisub sets both, since its video is one frame with
+		// a height of its own, but pages are as tall as they like and scroll, so there is no height
+		// the zoom could ask for: the window keeps the height the person gave it.
+		ResizeDetachedTo(want_w, screen_->viewport()->height());
+		// The picture ends up at the zoom that was asked for whatever room the window could take. A
+		// window that is already as large as it can be -- maximised, or as large as the desktop will
+		// have it -- therefore does not stop the zoom: the picture runs past the window and scrolls,
+		// as the docked picture runs past its pane. It is then a picture sized by hand, so the window
+		// stops saying how big it is until Reset Screen Pan, and it survives the window's own resize
+		// event arriving later, which is how a desktop answers a resize.
+		content_zoom_ = 1.0;
+		window_scale_ = asked;
+		screen_->SetScale(asked);
+		ShowZoom();
+		const int room = screen_->viewport()->width();
+		fit_active_ = room <= 0 || asked <= double(room) / widest + 0.001;
 		return int(want_w);
 	}
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
@@ -1540,6 +1556,14 @@ void MainWindow::ResetContentZoom() {
 	content_zoom_ = 1.0;
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
+	if (detached_) {
+		// Aegisub's reset_pan puts the picture back in the hands of the free-size display, which fills
+		// the window with it again; there is no pane here to take a size back from.
+		fit_active_ = true;
+		FitDetached();
+		if (screen_->PageCount()) screen_->ScrollToPage(screen_->CurrentPage());
+		return;
+	}
 	pane_zoom_ = window_scale_;
 	pin_pane_ = true;   // Reset Screen Pan takes the size back from the options
 	ApplyPaneSize(pane_zoom_, window_scale_ > DefaultZoom());
@@ -1553,6 +1577,9 @@ bool MainWindow::FitWidestOn() const {
 }
 
 void MainWindow::FitWidest() {
+	// Detached, the window is what says how big the picture is, and it is not held to 100%: that is
+	// FitDetached's business, and this fit, which only ever zooms out, would pull the picture back.
+	if (detached_) return;
 	if (fitting_ || !fit_active_ || screen_->PageCount() == 0 || !FitWidestOn()) return;
 	const int room = screen_->viewport()->width();
 	if (room <= 0) return;
@@ -1572,19 +1599,20 @@ void MainWindow::FitDetached() {
 	// box follows the window rather than the other way about. Docked it is the other way about, the
 	// pane taking the size the zoom gives it. The pages are as tall as they like and scroll, so here it
 	// is their width that the window's room is measured against.
-	if (!detached_ || fitting_ || screen_->PageCount() == 0) return;
+	//
+	// A picture the person has sized themselves is left alone, which is what Aegisub's
+	// `preserveContentSize` does while a content zoom is active: a Ctrl+wheel zoom, or a zoom the
+	// window could not grow far enough for, keeps its size until Reset Screen Pan hands the picture
+	// back to the window.
+	if (!detached_ || fitting_ || !fit_active_ || screen_->PageCount() == 0) return;
 	const int room = screen_->viewport()->width();
 	const double widest = double(screen_->WidestPage());
 	if (room <= 0 || widest <= 0) return;
 	fitting_ = true;
-	const double was = screen_->Scale();
 	window_scale_ = std::clamp(double(room) / widest, 0.125, 10.0);
-	// A picture the person has zoomed themselves keeps the size it has while the window changes round
-	// it, which is what Aegisub's `preserveContentSize` does: it works the content zoom back out from
-	// the size the picture had. Everything else fills the window.
-	content_zoom_ = fit_active_ ? 1.0 : std::clamp(was / window_scale_, 0.125, 10.0);
-	screen_->SetScale(window_scale_ * content_zoom_);
-	if (fit_active_) screen_->horizontalScrollBar()->setValue(0);
+	content_zoom_ = 1.0;
+	screen_->SetScale(window_scale_);
+	screen_->horizontalScrollBar()->setValue(0);
 	ShowZoom();
 	fitting_ = false;
 }
@@ -1616,7 +1644,6 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		if (std::abs(view->width() - int(std::lround(w))) <= 1) break;
 	}
 	resizing_pane_ = false;
-	FitDetached();   // and the picture takes the room the window ended up with
 }
 
 double MainWindow::DefaultZoom() const {
