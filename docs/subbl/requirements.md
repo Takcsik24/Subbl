@@ -287,7 +287,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   size straight away, so the picture keeps the zoom it had docked and the window is built round it:
   Aegisub's window opens at the size of its docked display, which is the video at its zoom, while
   Subbl's docked screen is a pane of its own size with pages scrolling through it, so without this the
-  window would open letterboxed and the first zoom step would snap it to the page's real size.
+  window would open letterboxed and the first zoom step would snap it to the page's real size. What it
+  is never given when it opens is a size larger than the display it opens on: a page can be larger
+  than any display, and a window taller than the screen puts its own zoom box out of reach. Aegisub's
+  opens at the size of its docked display, which the main window keeps within the display, so the
+  question does not arise there. The picture is then letterboxed into the room there is, as the docked
+  one is. Only a zoom asked for afterwards has the window grow past the display.
   Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
   than the display makes the window larger than the display. Only the place the window opens at is
   held to the display. And where the window cannot grow at all -- it is maximised, or as large as the

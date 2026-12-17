@@ -3061,6 +3061,21 @@ void MainWindow::DetachScreen(bool detach) {
 		// to the same end the window is given the room the page wants at the zoom it is already at --
 		// otherwise it opens letterboxed and the first zoom step snaps it to the page's real size.
 		ApplyPaneSize(window_scale_, false);
+		// A window that opens is never larger than the display it opens on. Aegisub's opens at the size
+		// of its docked display, which the main window keeps within the display, so the question never
+		// arises there; a page can be larger than any display, and a window taller than the screen puts
+		// its own zoom box out of reach. The picture then takes the room there is, as it always does.
+		// A zoom asked for later may still have the window grow past the display.
+		const QRect room = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+		                       ->availableGeometry();
+		const QSize frame = window->frameGeometry().size() - window->size();
+		const QSize most(std::max(1, room.width() - frame.width()),
+		                 std::max(1, room.height() - frame.height()));
+		if (window->width() > most.width() || window->height() > most.height()) {
+			window->resize(window->size().boundedTo(most));
+			fit_active_ = true;
+			FitDetached();
+		}
 		PlaceDetachedScreen(window);   // placed once it has the size it will have
 	}
 	else {
@@ -3124,8 +3139,8 @@ void MainWindow::PlaceDetachedScreen(QDialog *window) {
 	}
 	else {
 		window->move(x, y);   // the saved place first, so that it lands on the display it was on
-		KeepDetachedOnDisplay(window);
 	}
+	KeepDetachedOnDisplay(window);
 	if (settings.value("screen/detached/maximized", false).toBool())
 		window->setWindowState(window->windowState() | Qt::WindowMaximized);
 }

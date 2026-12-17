@@ -4280,6 +4280,44 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void detachedScreenNeverOpensLargerThanTheDisplay() {
+		// A page can be larger than any display, and a window taller than the screen puts its own zoom
+		// box out of reach. Aegisub's window opens at the size of its docked display, which the main
+		// window keeps within the display, so it never gets that far; here the window is held to the
+		// display when it opens and the picture takes the room there is.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1400, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1332, 1915)));   // a manga page
+		QApplication::processEvents();
+		w.actionByName("screen/zoom/100")->trigger();   // larger than any ordinary display at this zoom
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(40);
+
+		const QRect area = window->screen()->availableGeometry();
+		QVERIFY(window->frameGeometry().width() <= area.width());
+		QVERIFY(window->frameGeometry().height() <= area.height());
+		QVERIFY(window->x() >= area.x() && window->y() >= area.y());
+		// and the whole page is in it, the shorter side deciding, so the zoom box says what is on show
+		const double fit = std::min(double(w.screen()->viewport()->width()) / 1332,
+		                            double(w.screen()->viewport()->height()) / 1915);
+		QVERIFY(std::abs(w.screen()->Scale() - fit) < 0.01);
+		QVERIFY(w.screen()->Scale() < 1.0);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenZoomsPastAWindowThatCannotGrow() {
 		// A zoom asks the window for the room it needs, but a window that is already as large as it can
 		// be -- maximised, or as large as the desktop will have it -- cannot give it. The zoom is not
