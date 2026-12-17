@@ -1513,6 +1513,10 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	}
 	int left = std::min(most_left, int(std::lround(w)) + room.width());
 	int top = std::min(most_top, int(std::lround(h)) + room.height());
+	// Whether the pane could take the whole picture area this zoom asked for. Until it cannot, the
+	// pane grows with the zoom and the widest page keeps fitting it; past that, the zoom is the only
+	// thing left that can grow, so the picture runs past the pane.
+	pane_capped_ = int(std::lround(w)) + room.width() > most_left;
 	for (int pass = 0; pass < 6; ++pass) {
 		top_split_->setSizes({left, total - left});
 		right_split_->setSizes({top, all - top});
@@ -1589,10 +1593,11 @@ void MainWindow::FitWidest() {
 	if (room <= 0) return;
 	fitting_ = true;
 	// Zoom out only (never above 100%): the widest page just fits the screen. The window zoom stays what it is.
-	// It is never taken below the zoom that was asked for, though: once the pane has all the room there
-	// is, a zoom asking for more grows the picture past the pane and scrolls it, as Aegisub's does, and
-	// coming back down to a zoom the pane can hold fits the widest page to it again.
-	const double total = std::max(screen_->FitScale(room), window_scale_);
+	// It is never taken below the zoom that was asked for once the pane has run out of room, though:
+	// a zoom asking for more than the pane can take grows the picture past it and scrolls it, as
+	// Aegisub's does, and stepping back down to a zoom the pane can take fits the widest page again.
+	const double total = pane_capped_ ? std::max(screen_->FitScale(room), window_scale_)
+	                                  : screen_->FitScale(room);
 	content_zoom_ = total / window_scale_;
 	screen_->SetScale(total);
 	screen_->horizontalScrollBar()->setValue(0);

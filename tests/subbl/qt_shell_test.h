@@ -4303,16 +4303,35 @@ private Q_SLOTS:
 		const int pane = w.screen()->viewport()->width();
 		QVERIFY(w.screen()->PageRect(0).width() <= pane + 2);   // fitted to start with
 
+		// up to the last step the pane can take, the pane grows with the zoom and the page keeps fitting
+		int steps_in = 0;
+		while (w.screen()->PageRect(0).width() <= w.screen()->viewport()->width() + 2) {
+			QVERIFY2(steps_in < 12, "the pane must run out of room before the zoom does");
+			w.actionByName("screen/zoom/in")->trigger();
+			QApplication::processEvents();
+			++steps_in;
+		}
+		// past it the picture is the only thing that can grow, so it runs past the pane and scrolls
 		int was = w.screen()->PageRect(0).width();
-		for (int i = 0; i < 4; ++i) {
+		QVERIFY(was > w.screen()->viewport()->width() + 2);
+		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);
+		for (int i = 0; i < 3; ++i) {
 			w.actionByName("screen/zoom/in")->trigger();
 			QApplication::processEvents();
 			const int now = w.screen()->PageRect(0).width();
 			QVERIFY2(now > was, "a zoom in must make the picture larger, pane or no pane");
 			was = now;
 		}
-		QVERIFY(was > pane);                                     // and it has run past the pane
-		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);
+
+		// and stepping back down to a zoom the pane can take fits the widest page to it again
+		for (int i = 0; i < 3 + 1; ++i) {
+			w.actionByName("screen/zoom/out")->trigger();
+			QApplication::processEvents();
+		}
+		QVERIFY2(std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2,
+		         qPrintable(QString("picture %1 in a pane of %2")
+		                        .arg(w.screen()->PageRect(0).width())
+		                        .arg(w.screen()->viewport()->width())));
 	}
 
 	void detachedScreenMaximisedZoomsTheImageAndThenGoesToTheCorner() {

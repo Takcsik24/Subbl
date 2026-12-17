@@ -253,6 +253,7 @@ private:
 	QList<int> right_sizes_;            ///< and the edit panel's height against the grid's
 	bool detached_ = false;
 	bool detach_wanted_ = false;        ///< Aegisub's `Video/Detached/Enabled`, kept over sessions
+	bool pane_capped_ = false;          ///< the pane could not take the picture area the zoom asked for
 	/// Put the detached window where it was left, and remember where it is now (Aegisub's
 	/// `PersistLocation` on `Video/Detached`, which keeps the place and whether it was maximised).
 	void PlaceDetachedScreen(QDialog *window);
