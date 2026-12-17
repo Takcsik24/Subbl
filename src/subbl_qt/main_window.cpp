@@ -1649,6 +1649,15 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 	// Aegisub does not hold this one to the display: a zoom that wants more room than the display has
 	// makes the window larger than the display, and the picture goes on growing as it does docked,
 	// where it grows past the pane. Only the window's place when it opens is held to the display.
+	bool to_corner = false;
+	if (window->windowState() & Qt::WindowMaximized) {
+		// A maximised window cannot grow, so a zoom that wants more room than it has does not move it:
+		// the picture grows past it and is panned, which is what Aegisub does once a window or a pane
+		// has reached its size. A zoom that wants less does size it, which leaves it no longer
+		// maximised, and it keeps the top left corner the maximised window had.
+		if (int(std::lround(w)) >= view->width() && int(std::lround(h)) >= view->height()) return;
+		to_corner = true;
+	}
 	resizing_pane_ = true;
 	// What is round the picture -- the tools bar, the scroll bars, the seek bar -- does not keep the
 	// same width as the window changes, so the step is taken again until the picture has the room it
@@ -1677,6 +1686,13 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 			break;
 	}
 	resizing_pane_ = false;
+	// A window that was maximised lands where Aegisub's lands when a zoom gives it a size: at the
+	// display's own top left corner, which is where the maximised window began.
+	if (to_corner) {
+		const QPoint corner = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+		                          ->availableGeometry().topLeft();
+		window->move(corner);
+	}
 	KeepDetachedOnDisplay(window);   // a window we made larger ourselves still belongs on the display
 }
 

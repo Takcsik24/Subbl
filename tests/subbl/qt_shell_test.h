@@ -4280,6 +4280,57 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void detachedScreenMaximisedZoomsTheImageAndThenGoesToTheCorner() {
+		// A maximised window has reached its size, so a zoom asking for more room does not move it: the
+		// picture grows past it and is panned, as Aegisub does once a window or a pane has its size. A
+		// zoom asking for less takes the window out of maximised, and it lands at the display's own
+		// top left corner.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1000, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(40);
+
+		window->setWindowState(window->windowState() | Qt::WindowMaximized);
+		QTest::qWait(60);
+		const QRect area = window->screen()->availableGeometry();
+		if (!(window->windowState() & Qt::WindowMaximized)) QSKIP("this desktop does not maximise");
+		// filled with the picture, and the zoom box says what the window makes of it
+		const double full = w.screen()->Scale();
+		QVERIFY(std::abs(full - std::min(double(w.screen()->viewport()->width()) / 600,
+		                                 double(w.screen()->viewport()->height()) / 850)) < 0.01);
+
+		// a zoom wanting more room leaves the window alone and grows the picture
+		const QSize was = window->size();
+		w.actionByName("screen/zoom/200")->trigger();
+		QTest::qWait(40);
+		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
+		QCOMPARE(window->size(), was);
+		QVERIFY(window->windowState() & Qt::WindowMaximized);
+
+		// and one wanting less takes it out of maximised, into the display's corner
+		w.actionByName("screen/zoom/50")->trigger();
+		QTest::qWait(60);
+		QVERIFY(!(window->windowState() & Qt::WindowMaximized));
+		QCOMPARE(window->pos(), area.topLeft());
+		QVERIFY(window->width() < area.width());
+		QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenNeverOpensLargerThanTheDisplay() {
 		// A page can be larger than any display, and a window taller than the screen puts its own zoom
 		// box out of reach. Aegisub's window opens at the size of its docked display, which the main

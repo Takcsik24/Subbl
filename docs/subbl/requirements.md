@@ -292,7 +292,11 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   than any display, and a window taller than the screen puts its own zoom box out of reach. Aegisub's
   opens at the size of its docked display, which the main window keeps within the display, so the
   question does not arise there. The picture is then letterboxed into the room there is, as the docked
-  one is. Only a zoom asked for afterwards has the window grow past the display.
+  one is. Only a zoom asked for afterwards has the window grow past the display. A maximised window is
+  the same case: it has reached its size, so a zoom wanting more room leaves it where it is and the
+  picture grows past it and is panned, which is what the docked screen does once its pane has taken
+  all the room there is; a zoom wanting less sizes the window, which leaves it no longer maximised,
+  and it keeps the top left corner the maximised window had -- the display's own.
   Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
   than the display makes the window larger than the display. Only the place the window opens at is
   held to the display. And where the window cannot grow at all -- it is maximised, or as large as the
