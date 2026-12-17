@@ -4482,23 +4482,14 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(WriteAss(dir)));
 		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
 		QApplication::processEvents();
-		const double docked_zoom = w.screen()->Scale();
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
 		QDialog *window = w.detachedScreen();
 		QVERIFY(QTest::qWaitForWindowExposed(window));
-		QTest::qWait(50);   // the window settles its size once the event loop has caught up with it
-		// It opens with the window built round the picture, as Aegisub's opens at the size of its
-		// docked display, which is the video at its zoom: the page's whole height, and no room left
-		// above and below it. Its width is the page's too, or the row of buttons' where that is wider.
-		QVERIFY(std::abs(w.screen()->viewport()->height() - 850 * w.screen()->Scale()) <= 2 ||
-		        std::abs(w.screen()->viewport()->width() - 600 * w.screen()->Scale()) <= 2);
-		QVERIFY(w.screen()->viewport()->width() >= int(std::lround(600 * w.screen()->Scale())));
-		// and it never ends up larger than it was docked: where the desktop gives the window the size
-		// it asks for the zoom is the docked one, and where it gives less the picture fills what there
-		// is. Which of the two a desktop does is its own business, so the test does not ask.
-		QVERIFY(w.screen()->Scale() <= docked_zoom + 0.001);
-
+		QTest::qWait(50);
+		// What the window opens at is a size Subbl asks the desktop for, and a desktop need not give
+		// it: that is detachedScreenNeverOpensLargerThanTheDisplay's business, which asks only what
+		// holds whatever the desktop does. From here on the window is sized by the test itself.
 		auto fits = [&] {   // the whole page is in the window, the shorter side deciding
 			const double want = std::min(double(w.screen()->viewport()->width()) / 600,
 			                             double(w.screen()->viewport()->height()) / 850);
@@ -4525,25 +4516,11 @@ private Q_SLOTS:
 		QVERIFY(w.screen()->Scale() < first);
 		QVERIFY(fits());
 
-		// A zoom asks for the room it needs, and Aegisub lets the window outgrow the display for it
-		// rather than stopping: the picture goes on growing as it does docked.
-		w.actionByName("screen/zoom/200")->trigger();
-		QApplication::processEvents();
-		// 200%, or what the window could take of it: a desktop need not give a window the size it asks
-		// for, and the picture then fills the window instead. That a window which cannot grow at all
-		// does not stop the zoom is what detachedScreenZoomsPastAWindowThatCannotGrow pins down, with
-		// no desktop in the way.
-		{
-			const double fit = std::min(double(w.screen()->viewport()->width()) / 600,
-			                            double(w.screen()->viewport()->height()) / 850);
-			QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02 ||
-			        std::abs(w.screen()->Scale() - fit) < 0.01);
-		}
-		// how far the window itself may grow for that is the desktop's business, and some will not
-		// have one larger than the display; what matters is that the picture is the size that was
-		// asked for either way, which detachedScreenZoomsPastAWindowThatCannotGrow pins down
+		// What a zoom does to the window, and to a picture the window cannot hold, is
+		// detachedScreenZoomsPastAWindowThatCannotGrow's business: it pins the window itself, so no
+		// desktop decides the answer.
 
-		// but a picture the person has zoomed themselves is left as it is, which is what Aegisub keeps
+		// A picture the person has zoomed themselves is left as it is, which is what Aegisub keeps
 		// when a content zoom is active (`preserveContentSize`)
 		QWidget *view = w.screen()->viewport();
 		QWheelEvent zoom(QPointF(20, 20), view->mapToGlobal(QPointF(20, 20)), QPoint(), QPoint(0, 120),
