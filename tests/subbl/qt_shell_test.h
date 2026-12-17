@@ -3494,11 +3494,16 @@ private Q_SLOTS:
 			return qAbs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
 		};
 		QVERIFY2(fits(), qPrintable(QString("page %1 viewport %2").arg(w.screen()->PageRect(0).width()).arg(w.screen()->viewport()->width())));
-		// the state is kept when the screen changes size
+		// A zoom that is asked for is not pulled back to the pane: the pane takes what room there is
+		// and the picture keeps the zoom, part of it out of view, as it is in Aegisub once the pane
+		// has all the room there is.
 		w.actionByName("screen/zoom/100")->trigger();
 		QApplication::processEvents();
-		QVERIFY(fits());
-		w.actionByName("screen/zoom/50")->trigger();
+		QCOMPARE(w.screen()->Scale(), 1.0);
+		QCOMPARE(w.screen()->PageRect(0).width(), 1600);
+		QVERIFY(!fits());
+		// but the room the picture is given is still fitted when the screen itself changes size
+		w.resize(1100, 800);
 		QApplication::processEvents();
 		QVERIFY(fits());
 		// a manual zoom pauses it until Reset Screen Pan
@@ -4280,6 +4285,36 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void zoomPastTheFullPaneKeepsGrowingTheImage() {
+		// Once the pane has all the room there is, a zoom asking for more does not stop there: the
+		// picture grows past the pane and is scrolled, as Aegisub's does. Fit widest has its say over
+		// the room the picture is given, not over a zoom that was asked for -- it used to pull every
+		// zoom back to the pane's own width, so zooming in did nothing at all.
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 2200)));   // pages wider than the pane can be
+		QApplication::processEvents();
+		const int pane = w.screen()->viewport()->width();
+		QVERIFY(w.screen()->PageRect(0).width() <= pane + 2);   // fitted to start with
+
+		int was = w.screen()->PageRect(0).width();
+		for (int i = 0; i < 4; ++i) {
+			w.actionByName("screen/zoom/in")->trigger();
+			QApplication::processEvents();
+			const int now = w.screen()->PageRect(0).width();
+			QVERIFY2(now > was, "a zoom in must make the picture larger, pane or no pane");
+			was = now;
+		}
+		QVERIFY(was > pane);                                     // and it has run past the pane
+		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);
+	}
+
 	void detachedScreenMaximisedZoomsTheImageAndThenGoesToTheCorner() {
 		// A maximised window has reached its size, so a zoom asking for more room does not move it: the
 		// picture grows past it and is panned, as Aegisub does once a window or a pane has its size. A
@@ -4309,8 +4344,14 @@ private Q_SLOTS:
 		QVERIFY(std::abs(full - std::min(double(w.screen()->viewport()->width()) / 600,
 		                                 double(w.screen()->viewport()->height()) / 850)) < 0.01);
 
-		// a zoom wanting more room leaves the window alone and grows the picture
+		// a zoom wanting more room leaves the window alone and grows the picture -- more room either
+		// way, since a window wider than the picture still has the picture's height to answer for
 		const QSize was = window->size();
+		const int tall = w.screen()->PageRect(0).height();
+		w.actionByName("screen/zoom/in")->trigger();
+		QTest::qWait(40);
+		QCOMPARE(window->size(), was);
+		QVERIFY(w.screen()->PageRect(0).height() > tall);
 		w.actionByName("screen/zoom/200")->trigger();
 		QTest::qWait(40);
 		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);

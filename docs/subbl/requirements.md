@@ -295,7 +295,8 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   one is. Only a zoom asked for afterwards has the window grow past the display. A maximised window is
   the same case: it has reached its size, so a zoom wanting more room leaves it where it is and the
   picture grows past it and is panned, which is what the docked screen does once its pane has taken
-  all the room there is; a zoom wanting less sizes the window, which leaves it no longer maximised,
+  all the room there is -- more room either way, since a window wider than the picture still has the
+  picture's height to answer for; a zoom wanting less room both ways sizes the window, which leaves it no longer maximised,
   and it keeps the top left corner the maximised window had -- the display's own.
   Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
   than the display makes the window larger than the display. Only the place the window opens at is
@@ -309,6 +310,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.
+- A zoom that is asked for is the size the picture gets, docked as well: the pane takes what room
+  there is and the picture keeps the zoom, part of it out of view and scrolled where the pane has run
+  out, as in Aegisub. Fit widest has its say over the room the picture is given -- opening pages, and
+  a window or pane that changes size, still fit the widest page -- but not over a zoom that was asked
+  for, which it used to pull back to the pane's own width and never past 100%, so that zooming in did
+  nothing at all once the pane had all the room there was.
 - How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
   size it was given and the panes around it take the change (`video_display.cpp` sets the display's
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`

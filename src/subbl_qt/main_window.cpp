@@ -1417,11 +1417,28 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	window_scale_ = std::clamp(scale, 0.125, 10.0);
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
 	ShowZoom();
-	FitWidest();
-	if (!resize_pane) return;
+	if (!resize_pane) {
+		FitWidest();   // not the person asking, so the automatic fit still has its say
+		return;
+	}
+	// The person has asked for a size, so that is the size they get: the pane takes what room there
+	// is and the picture keeps the zoom, part of it out of view where the pane has run out, as it is
+	// in Aegisub. Fit widest has its say over the room the picture is given -- a window or a pane
+	// that changes size still fits the widest page -- but not over a zoom that was asked for, which
+	// it used to pull back to the pane's own width and never past 100%, so that zooming in did
+	// nothing at all once the pane had all the room there was.
+	content_zoom_ = 1.0;
+	screen_->SetScale(window_scale_, anchor);
 	pane_zoom_ = window_scale_;
+	if (detached_) {   // there the window is sized for the zoom, and it says itself what is left to fit
+		ApplyPaneSize(pane_zoom_, squeeze);
+		return;
+	}
+	const bool fitting_was_on = fit_active_;
+	fit_active_ = false;   // the pane resize below is this zoom's doing, not the person's
 	ApplyPaneSize(pane_zoom_, squeeze);
-	FitWidest();
+	screen_->SetScale(window_scale_, anchor);
+	fit_active_ = fitting_was_on;
 }
 
 QSize MainWindow::ConfiguredScreenSize() const {
@@ -1651,11 +1668,13 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 	// where it grows past the pane. Only the window's place when it opens is held to the display.
 	bool to_corner = false;
 	if (window->windowState() & Qt::WindowMaximized) {
-		// A maximised window cannot grow, so a zoom that wants more room than it has does not move it:
-		// the picture grows past it and is panned, which is what Aegisub does once a window or a pane
-		// has reached its size. A zoom that wants less does size it, which leaves it no longer
-		// maximised, and it keeps the top left corner the maximised window had.
-		if (int(std::lround(w)) >= view->width() && int(std::lround(h)) >= view->height()) return;
+		// A maximised window cannot grow, so a zoom that wants more room than it has either way --
+		// wider or taller, since a window wider than the picture still has the picture's height to
+		// answer for -- does not move it: the picture grows past it and is panned, which is what
+		// Aegisub does once a window or a pane has reached its size. Only a zoom that wants less room
+		// both ways sizes it, which leaves it no longer maximised, and it keeps the top left corner
+		// the maximised window had.
+		if (int(std::lround(w)) >= view->width() || int(std::lround(h)) >= view->height()) return;
 		to_corner = true;
 	}
 	resizing_pane_ = true;
