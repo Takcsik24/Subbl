@@ -1417,28 +1417,11 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	window_scale_ = std::clamp(scale, 0.125, 10.0);
 	screen_->SetScale(window_scale_ * content_zoom_, anchor);
 	ShowZoom();
-	if (!resize_pane) {
-		FitWidest();   // not the person asking, so the automatic fit still has its say
-		return;
-	}
-	// The person has asked for a size, so that is the size they get: the pane takes what room there
-	// is and the picture keeps the zoom, part of it out of view where the pane has run out, as it is
-	// in Aegisub. Fit widest has its say over the room the picture is given -- a window or a pane
-	// that changes size still fits the widest page -- but not over a zoom that was asked for, which
-	// it used to pull back to the pane's own width and never past 100%, so that zooming in did
-	// nothing at all once the pane had all the room there was.
-	content_zoom_ = 1.0;
-	screen_->SetScale(window_scale_, anchor);
+	FitWidest();
+	if (!resize_pane) return;
 	pane_zoom_ = window_scale_;
-	if (detached_) {   // there the window is sized for the zoom, and it says itself what is left to fit
-		ApplyPaneSize(pane_zoom_, squeeze);
-		return;
-	}
-	const bool fitting_was_on = fit_active_;
-	fit_active_ = false;   // the pane resize below is this zoom's doing, not the person's
 	ApplyPaneSize(pane_zoom_, squeeze);
-	screen_->SetScale(window_scale_, anchor);
-	fit_active_ = fitting_was_on;
+	FitWidest();
 }
 
 QSize MainWindow::ConfiguredScreenSize() const {
@@ -1606,7 +1589,10 @@ void MainWindow::FitWidest() {
 	if (room <= 0) return;
 	fitting_ = true;
 	// Zoom out only (never above 100%): the widest page just fits the screen. The window zoom stays what it is.
-	const double total = screen_->FitScale(room);
+	// It is never taken below the zoom that was asked for, though: once the pane has all the room there
+	// is, a zoom asking for more grows the picture past the pane and scrolls it, as Aegisub's does, and
+	// coming back down to a zoom the pane can hold fits the widest page to it again.
+	const double total = std::max(screen_->FitScale(room), window_scale_);
 	content_zoom_ = total / window_scale_;
 	screen_->SetScale(total);
 	screen_->horizontalScrollBar()->setValue(0);
@@ -1649,10 +1635,12 @@ double MainWindow::DetachedFit() const {
 	const QSize page = DetachedPageSize();
 	const int room_w = screen_->viewport()->width(), room_h = screen_->viewport()->height();
 	if (page.isEmpty() || room_w <= 0 || room_h <= 0) return 0;
-	// The whole page is fitted into the window and the side that runs out first decides, which is how
-	// Aegisub letterboxes its frame into a free-size display: wider than the video it leaves room to
-	// the left and right, taller than the video above and below.
-	return std::min(double(room_w) / page.width(), double(room_h) / page.height());
+	// With "aligning the widest image to the screen" on, it is the page's width the window fits, as the
+	// docked screen does, and the page scrolls below. With it off the whole page is fitted in and the
+	// side that runs out first decides, which is how Aegisub letterboxes its frame into a free-size
+	// display: wider than the video it leaves room to the left and right, taller than it above and below.
+	const double by_width = double(room_w) / page.width();
+	return FitWidestOn() ? by_width : std::min(by_width, double(room_h) / page.height());
 }
 
 void MainWindow::ResizeDetachedTo(double w, double h) {

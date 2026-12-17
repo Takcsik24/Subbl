@@ -310,12 +310,15 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.
-- A zoom that is asked for is the size the picture gets, docked as well: the pane takes what room
-  there is and the picture keeps the zoom, part of it out of view and scrolled where the pane has run
-  out, as in Aegisub. Fit widest has its say over the room the picture is given -- opening pages, and
-  a window or pane that changes size, still fit the widest page -- but not over a zoom that was asked
-  for, which it used to pull back to the pane's own width and never past 100%, so that zooming in did
-  nothing at all once the pane had all the room there was.
+- Fit widest never takes the picture below the zoom that was asked for. Once the pane has all the
+  room there is, a zoom asking for more grows the picture past the pane and scrolls it, as Aegisub's
+  does; coming back down to a zoom the pane can hold fits the widest page to it again. It used to pull
+  every zoom back to the pane's own width, and never past 100%, so zooming in did nothing at all once
+  the pane was full.
+- "Aligning the widest image to the screen automatically" governs the detached screen as well: with it
+  on the page's width fills the window and the page scrolls below, as it does docked; with it off the
+  whole page is fitted in and the side that runs out first decides, the way Aegisub letterboxes its
+  frame into a free-size display.
 - How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
   size it was given and the panes around it take the change (`video_display.cpp` sets the display's
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`

@@ -3502,8 +3502,8 @@ private Q_SLOTS:
 		QCOMPARE(w.screen()->Scale(), 1.0);
 		QCOMPARE(w.screen()->PageRect(0).width(), 1600);
 		QVERIFY(!fits());
-		// but the room the picture is given is still fitted when the screen itself changes size
-		w.resize(1100, 800);
+		// and coming back down to a zoom the pane can hold fits the widest page to it again
+		w.actionByName("screen/zoom/50")->trigger();
 		QApplication::processEvents();
 		QVERIFY(fits());
 		// a manual zoom pauses it until Reset Screen Pan
@@ -4321,6 +4321,7 @@ private Q_SLOTS:
 		// zoom asking for less takes the window out of maximised, and it lands at the display's own
 		// top left corner.
 		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
 		MainWindow w;
 		w.resize(1000, 700);
@@ -4380,6 +4381,7 @@ private Q_SLOTS:
 		// window keeps within the display, so it never gets that far; here the window is held to the
 		// display when it opens and the picture takes the room there is.
 		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
 		MainWindow w;
 		w.resize(1400, 900);
@@ -4418,6 +4420,7 @@ private Q_SLOTS:
 		// thrown away for that: the picture runs past the window and scrolls, as the docked picture runs
 		// past its pane, and Reset Screen Pan hands it back to the window.
 		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
 		MainWindow w;
 		w.resize(1200, 800);
@@ -4507,11 +4510,58 @@ private Q_SLOTS:
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 
+	void detachedScreenFitsTheWidestPageWhenThatIsTheSetting() {
+		// "Aligning the widest image to the screen automatically" governs the detached screen as well:
+		// with it on the page's width fills the window and the page scrolls below, as it does docked.
+		// With it off the whole page is fitted in, the way Aegisub letterboxes its frame.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 1700)));   // a page far taller than it is wide
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(50);
+
+		// the page fills the window's width, whatever its height does
+		window->resize(700, 500);
+		QApplication::processEvents();
+		auto fills_width = [&] {
+			return std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
+		};
+		QVERIFY(fills_width());
+		window->resize(900, 500);
+		QApplication::processEvents();
+		QVERIFY(fills_width());
+		QVERIFY(w.screen()->verticalScrollBar()->maximum() > 0);   // and the rest of it scrolls
+
+		// with the setting off it is the whole page that is fitted, so the shorter side decides
+		QSettings().setValue("screen/fit_widest", false);
+		window->resize(900, 520);
+		QApplication::processEvents();
+		QVERIFY(!fills_width());
+		QVERIFY(std::abs(w.screen()->PageRect(0).height() - w.screen()->viewport()->height()) <= 2);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenFillsItsWindow() {
 		// Aegisub's detached display is in "free size" mode: it fills the window and what is in it is
 		// scaled to the room there is, so a larger window shows a larger picture. Docked it is the other
 		// way about: the picture keeps its size and the panes around it give way.
 		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
 		MainWindow w;
 		w.resize(1200, 800);
