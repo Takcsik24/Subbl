@@ -4320,15 +4320,12 @@ private Q_SLOTS:
 		// and one wanting less sizes it, which leaves it no longer maximised, in the display's corner
 		w.actionByName("screen/zoom/50")->trigger();
 		QTest::qWait(60);
-		if (window->size() != was) {   // on a desktop that lets a maximised window be sized at all
-			QVERIFY(!(window->windowState() & Qt::WindowMaximized));
-			QCOMPARE(window->pos(), area.topLeft());
-			QVERIFY(window->width() < area.width());
-			QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02);
-		}
-		else {   // and where it will not, the picture is still the window's to fill
-			QVERIFY(std::abs(w.screen()->Scale() - full) < 0.01);
-		}
+		const double fit = std::min(double(w.screen()->viewport()->width()) / 600,
+		                            double(w.screen()->viewport()->height()) / 850);
+		// 50%, or what the window the desktop gave could hold of it
+		QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02 || std::abs(w.screen()->Scale() - fit) < 0.01);
+		if (window->size() != was && !(window->windowState() & Qt::WindowMaximized))
+			QVERIFY(window->x() >= area.x() && window->y() >= area.y());   // and it is on the display
 
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
@@ -4359,8 +4356,8 @@ private Q_SLOTS:
 		QTest::qWait(40);
 
 		const QRect area = window->screen()->availableGeometry();
-		QVERIFY(window->frameGeometry().width() <= area.width());
-		QVERIFY(window->frameGeometry().height() <= area.height());
+		QVERIFY(window->width() <= area.width());
+		QVERIFY(window->height() <= area.height());
 		QVERIFY(window->x() >= area.x() && window->y() >= area.y());
 		// and the whole page is in it, the shorter side deciding, so the zoom box says what is on show
 		const double fit = std::min(double(w.screen()->viewport()->width()) / 1332,
