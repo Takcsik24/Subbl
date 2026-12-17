@@ -1471,6 +1471,10 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		ShowZoom();
 		const double fit = DetachedFit();
 		fit_active_ = fit <= 0 || asked <= fit + 0.001;
+		// And where it could, the picture goes back to filling the window -- the page's width with
+		// "aligning the widest image" on, the whole page without it. Nothing else would put it back:
+		// a window that did not change size, a maximised one above all, sends no resize to fit on.
+		if (fit_active_) FitDetached();
 		return int(want_w);
 	}
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
@@ -1517,10 +1521,7 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	}
 	int left = std::min(most_left, int(std::lround(w)) + room.width());
 	int top = std::min(most_top, int(std::lround(h)) + room.height());
-	// Whether the pane could take the whole picture area this zoom asked for. Until it cannot, the
-	// pane grows with the zoom and the widest page keeps fitting it; past that, the zoom is the only
-	// thing left that can grow, so the picture runs past the pane.
-	pane_capped_ = int(std::lround(w)) + room.width() > most_left;
+
 	for (int pass = 0; pass < 6; ++pass) {
 		top_split_->setSizes({left, total - left});
 		right_split_->setSizes({top, all - top});
@@ -1536,6 +1537,12 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		left = new_left;
 		top = new_top;
 	}
+	// Whether the pane could give the picture the room this zoom asked for, judged by the room it
+	// ended up with rather than by the sum beforehand, which is a pixel or two out when what sits
+	// round the picture changes with the size. Until it cannot, the pane grows with the zoom and the
+	// widest page keeps fitting it; past that, the zoom is the only thing left that can grow, so the
+	// picture runs past the pane.
+	pane_capped_ = int(std::lround(w)) - screen_->viewport()->width() > 2;
 
 	return int(std::lround(w));
 }

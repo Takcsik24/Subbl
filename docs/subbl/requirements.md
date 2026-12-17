@@ -310,8 +310,9 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.
-- Fit widest gives way only to a zoom the person asks for that the pane cannot take -- that is, when
-  the picture area that zoom asks for is more than the pane can be given. Pages opened in a window too
+- Fit widest gives way only to a zoom the person asks for that the pane cannot take -- judged by the
+  room the pane ended up giving the picture, not by the sum beforehand, which is a pixel or two out
+  when what sits round the picture changes with the size and would start zooming a step early. Pages opened in a window too
   small for the zoom it happens to be at are still fitted, which is what the setting is for. Until then the pane grows with the zoom and
   the widest page keeps fitting it; past it the picture is the only thing left that can grow, so it
   runs past the pane and scrolls, as Aegisub's does, and stepping back down to a zoom the pane can
@@ -320,7 +321,9 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - "Aligning the widest image to the screen automatically" governs the detached screen as well: with it
   on the page's width fills the window and the page scrolls below, as it does docked; with it off the
   whole page is fitted in and the side that runs out first decides, the way Aegisub letterboxes its
-  frame into a free-size display.
+  frame into a free-size display. Either way the picture goes back to filling the window whenever the
+  window could take the zoom, a window that cannot grow included: nothing else would put it back,
+  since a window that does not change size sends no resize for the fit to follow.
 - How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
   size it was given and the panes around it take the change (`video_display.cpp` sets the display's
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`

@@ -4582,6 +4582,24 @@ private Q_SLOTS:
 		QVERIFY(fills_width());
 		QVERIFY(w.screen()->verticalScrollBar()->maximum() > 0);   // and the rest of it scrolls
 
+		// A window that cannot grow -- maximised, or as large as the desktop will have it -- does not
+		// stop the fit either: a zoom it can hold still fills the window's width with the page.
+		window->setMaximumSize(window->size());
+		const int pinned = w.screen()->viewport()->width();
+		w.actionByName("screen/zoom/out")->trigger();
+		QTest::qWait(40);
+		QVERIFY2(fills_width(), qPrintable(QString("picture %1 in a window of %2")
+		                                       .arg(w.screen()->PageRect(0).width())
+		                                       .arg(w.screen()->viewport()->width())));
+		// and a zoom it cannot hold runs past it, as it does docked past the pane
+		w.actionByName("screen/zoom/200")->trigger();
+		QTest::qWait(40);
+		QVERIFY(w.screen()->PageRect(0).width() > pinned);
+		w.actionByName("screen/reset_pan")->trigger();
+		QTest::qWait(40);
+		QVERIFY(fills_width());
+		window->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+
 		// with the setting off it is the whole page that is fitted, so the shorter side decides
 		QSettings().setValue("screen/fit_widest", false);
 		window->resize(900, 520);
