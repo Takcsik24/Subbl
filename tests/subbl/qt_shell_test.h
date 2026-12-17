@@ -4285,6 +4285,26 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 	}
 
+	void widestPageFitsEvenInAWindowTooSmallForTheZoom() {
+		// The setting is there so that pages open fitted to the screen, however small the window and
+		// whatever zoom it happens to be at: only a zoom the person asks for can send the fit away.
+		// A desktop that will not give a window the size it asks for used to be enough to lose it.
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1100, 700);   // too small for 1600px pages at the default zoom
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 2200)));
+		QApplication::processEvents();
+		QVERIFY2(std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2,
+		         qPrintable(QString("picture %1 in a pane of %2")
+		                        .arg(w.screen()->PageRect(0).width())
+		                        .arg(w.screen()->viewport()->width())));
+	}
+
 	void zoomPastTheFullPaneKeepsGrowingTheImage() {
 		// Once the pane has all the room there is, a zoom asking for more does not stop there: the
 		// picture grows past the pane and is scrolled, as Aegisub's does. Fit widest has its say over

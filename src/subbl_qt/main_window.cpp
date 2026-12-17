@@ -1421,6 +1421,10 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	if (!resize_pane) return;
 	pane_zoom_ = window_scale_;
 	ApplyPaneSize(pane_zoom_, squeeze);
+	// Only a zoom the person asked for can send the fit away, and only while the pane cannot take it:
+	// a window too small for the zoom it happens to be at still opens with the widest page fitted,
+	// which is what the setting is for.
+	fit_overridden_ = pane_capped_;
 	FitWidest();
 }
 
@@ -1564,6 +1568,7 @@ void MainWindow::ResetContentZoom() {
 	content_zoom_ = 1.0;
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
+	fit_overridden_ = false;
 	if (detached_) {
 		// Aegisub's reset_pan puts the picture back in the hands of the free-size display, which fills
 		// the window with it again; there is no pane here to take a size back from.
@@ -1596,8 +1601,8 @@ void MainWindow::FitWidest() {
 	// It is never taken below the zoom that was asked for once the pane has run out of room, though:
 	// a zoom asking for more than the pane can take grows the picture past it and scrolls it, as
 	// Aegisub's does, and stepping back down to a zoom the pane can take fits the widest page again.
-	const double total = pane_capped_ ? std::max(screen_->FitScale(room), window_scale_)
-	                                  : screen_->FitScale(room);
+	const double total = fit_overridden_ ? std::max(screen_->FitScale(room), window_scale_)
+	                                     : screen_->FitScale(room);
 	content_zoom_ = total / window_scale_;
 	screen_->SetScale(total);
 	screen_->horizontalScrollBar()->setValue(0);
@@ -1715,6 +1720,7 @@ double MainWindow::DefaultZoom() const {
 void MainWindow::ApplyDefaultZoom() {
 	content_zoom_ = 1.0;
 	fit_active_ = true;
+	fit_overridden_ = false;
 	// Aegisub's "Default Zoom" option (here 50% unless changed in Options), or smaller when the picture is
 	// wider than the screen. The screen itself gets the size from the options.
 	if (screen_->PageCount() == 0) return;

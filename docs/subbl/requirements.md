@@ -310,8 +310,9 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.
-- Fit widest gives way to the zoom only once the pane has run out of room -- that is, once the picture
-  area a zoom asks for is more than the pane can be given. Until then the pane grows with the zoom and
+- Fit widest gives way only to a zoom the person asks for that the pane cannot take -- that is, when
+  the picture area that zoom asks for is more than the pane can be given. Pages opened in a window too
+  small for the zoom it happens to be at are still fitted, which is what the setting is for. Until then the pane grows with the zoom and
   the widest page keeps fitting it; past it the picture is the only thing left that can grow, so it
   runs past the pane and scrolls, as Aegisub's does, and stepping back down to a zoom the pane can
   take fits the widest page to it again. It used to pull every zoom back to the pane's own width, and
