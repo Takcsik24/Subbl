@@ -292,15 +292,20 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   than any display, and a window taller than the screen puts its own zoom box out of reach. Aegisub's
   opens at the size of its docked display, which the main window keeps within the display, so the
   question does not arise there. The picture is then letterboxed into the room there is, as the docked
-  one is. Only a zoom asked for afterwards has the window grow past the display. A maximised window is
-  the same case: it has reached its size, so a zoom wanting more room leaves it where it is and the
-  picture grows past it and is panned, which is what the docked screen does once its pane has taken
-  all the room there is -- more room either way, since a window wider than the picture still has the
-  picture's height to answer for; a zoom wanting less room both ways sizes the window, which leaves it no longer maximised,
-  and it keeps the top left corner the maximised window had -- the display's own.
-  Aegisub does not hold the window to the display, so neither does Subbl: a zoom larger
-  than the display makes the window larger than the display. Only the place the window opens at is
-  held to the display. And where the window cannot grow at all -- it is maximised, or as large as the
+  one is. A zoom asked for afterwards does not grow it past the display either, in either direction:
+  the row under the picture carries the seek bar at its left and the zoom box at its right, so a
+  window grown too wide puts the zoom box out of reach exactly as a window grown too tall puts the
+  whole row out of reach, and nothing on screen would bring either back. A window the person has
+  already pulled past the display is left at that size -- only growing one past the display is
+  stopped. A maximised window is the same case: it has reached its size, so a zoom wanting more room
+  leaves it where it is and the picture grows past it and is panned, which is what the docked screen
+  does once its pane has taken all the room there is -- more room either way, since a window wider
+  than the picture still has the picture's height to answer for; a zoom wanting less room both ways
+  sizes the window. The desktop turns a resize down while a window is maximised, so the window is
+  taken out of maximised first and then sized -- otherwise the picture would be the only thing that
+  shrank, inside a window still filling the display -- and it keeps the top left corner the maximised
+  window had, the display's own.
+  And where the window cannot grow at all -- it is maximised, or as large as the
   desktop will have it -- the zoom still counts: the picture goes to the size asked for and runs past
   the window, scrolling and panning, as the docked picture runs past its pane. It is then a picture sized by hand,
   so the window stops saying how big it is until Reset Screen Pan hands it back (Aegisub's

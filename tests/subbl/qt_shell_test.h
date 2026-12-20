@@ -4405,6 +4405,10 @@ private Q_SLOTS:
 		                            double(w.screen()->viewport()->height()) / 850);
 		// 50%, or what the window the desktop gave could hold of it
 		QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02 || std::abs(w.screen()->Scale() - fit) < 0.01);
+		// no longer maximised: a maximised window turns a resize down, and the picture would be the
+		// only thing that shrank, in a window still filling the display
+		QVERIFY(!(window->windowState() & Qt::WindowMaximized));
+		QVERIFY(window->width() <= was.width() && window->height() <= was.height());
 		if (window->size() != was && !(window->windowState() & Qt::WindowMaximized)) {
 			// on the display, give or take the frame's invisible resizing border, which is placed off
 			// the edge on purpose so that the window's visible edge is the one at the corner
@@ -4450,6 +4454,44 @@ private Q_SLOTS:
 		                            double(w.screen()->viewport()->height()) / 1915);
 		QVERIFY(std::abs(w.screen()->Scale() - fit) < 0.01);
 		QVERIFY(w.screen()->Scale() < 1.0);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
+	void detachedScreenNeverGrowsPastTheDisplay() {
+		// The row under the picture carries the seek bar at its left and the zoom box at its right, so
+		// a window grown wider than the display for a zoom puts the zoom box out of reach exactly as a
+		// window grown taller puts the whole row out of reach. The window stops at the display either
+		// way and the picture takes the rest of the zoom, running past the window and panning, as the
+		// docked picture runs past its pane.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1000, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1332, 1915)));   // a manga page
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(40);
+
+		const QRect area = window->screen()->availableGeometry();
+		w.actionByName("screen/zoom/200")->trigger();   // 2664x3830: past any display
+		QTest::qWait(60);
+		QVERIFY(window->frameGeometry().width() <= area.width() + 1);
+		QVERIFY(window->frameGeometry().height() <= area.height() + 1);
+		// the zoom is still the person's, and the picture pans to the rest of it
+		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
+		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);
+		QVERIFY(w.screen()->verticalScrollBar()->maximum() > 0);
 
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();

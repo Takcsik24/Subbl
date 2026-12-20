@@ -1711,6 +1711,13 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		// window had. Room it asks for and already has counts as neither, or a zoom down could never
 		// size a maximised window at all, since the height it asks for is the height it has.
 		if (int(std::lround(w)) > view->width() + 1 || int(std::lround(h)) > view->height() + 1) return;
+		// A maximised window turns a resize down: the desktop holds it at the display's size until it
+		// is told to stop being maximised, and the picture would be the only thing that shrank, inside
+		// a window still filling the screen. So it is taken out of maximised first, and the passes
+		// below then size it to the picture.
+		window->setWindowState(window->windowState() & ~Qt::WindowMaximized);
+		QCoreApplication::sendPostedEvents(window, QEvent::LayoutRequest);
+		if (window->layout()) window->layout()->activate();
 		to_corner = true;
 	}
 	resizing_pane_ = true;
@@ -1722,19 +1729,28 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		// it is squeezed, and the line it takes comes out of the picture, so the window would end up
 		// shorter than the picture asked for. A window wider than the picture simply leaves room at
 		// its sides, as Aegisub's does.
-		// A window may grow wider than the display for a zoom, as Aegisub's does, but not taller: its
-		// own bottom -- the seek bar, the zoom box -- would go off the screen with nothing to bring it
-		// back, which a window that is only too wide does not do.
+		// A window never grows past the display for a zoom, in either direction: the row under the
+		// picture holds the seek bar at its left and the zoom box at its right, so a window too wide
+		// puts the zoom box out of reach just as a window too tall puts the whole row out of reach,
+		// and nothing on screen would bring either back. A zoom asking for more than the display has
+		// is not thrown away for that -- the picture runs past the window and is panned, as the docked
+		// picture runs past its pane.
 		const QRect room_on = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
 		                          ->availableGeometry();
-		const int tallest = std::max(1, room_on.height() - (window->frameGeometry().height() - window->height()));
+		// A window the person has already pulled past the display is left as large as it is -- only
+		// growing one past the display is what puts its own bottom row out of reach.
+		const int tallest = std::max({1, window->height(),
+		                              room_on.height() - (window->frameGeometry().height() - window->height())});
+		const int widest = std::max({1, window->width(),
+		                             room_on.width() - (window->frameGeometry().width() - window->width())});
 		// Never ask for a size the window would refuse: the refusal comes back as a resize of its own
 		// once the layout has caught up, and that would be taken for the person reaching for the
 		// window's edge and would fit the picture again, undoing the zoom. Asking only for what the
 		// window will take leaves the picture to keep the zoom, smaller than the window.
 		const int narrowest = std::max(screen_block_->sizeHint().width(), window->minimumSizeHint().width());
 		const int shortest = std::max(1, window->minimumSizeHint().height());
-		const QSize wanted(std::max(window->width() + int(std::lround(w)) - view->width(), narrowest),
+		const QSize wanted(std::clamp(window->width() + int(std::lround(w)) - view->width(),
+		                              narrowest, std::max(narrowest, widest)),
 		                   std::clamp(window->height() + int(std::lround(h)) - view->height(),
 		                              shortest, tallest));
 		if (wanted == window->size()) break;
