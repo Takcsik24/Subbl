@@ -4645,6 +4645,63 @@ private Q_SLOTS:
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 
+	void detachedScreenComesBackToTheSameWindowAtTheSameZoom() {
+		// Stepping the zoom down and back up again leaves the window the size it was at each step, and
+		// the picture filling it. The row under the picture wraps to a second line as the window
+		// narrows and unwraps as it widens, and it posts that to itself: left in the queue, the passes
+		// that size the window measured the picture before the wrap had happened and handed the window
+		// the wrapped line's height on the way back, so the picture sat in a window a line taller than
+		// itself with a strip of the next page showing under it.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1300, 850);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 3, 2700, 1900)));   // a wide cover, with pages after it
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(60);
+
+		w.actionByName("screen/zoom/50")->trigger();   // room above the window's narrowest to step in
+		QTest::qWait(60);
+		QList<QSize> down;
+		for (int i = 0; i < 3; ++i) {
+			w.actionByName("screen/zoom/out")->trigger();
+			QTest::qWait(60);
+			down << window->size();
+		}
+		for (int i = 0; i < 3; ++i) {
+			w.actionByName("screen/zoom/in")->trigger();
+			QTest::qWait(60);
+			if (i + 1 < down.size()) {
+				const QSize back = down[down.size() - 2 - i];
+				QVERIFY2(std::abs(window->width() - back.width()) <= 2 &&
+				             std::abs(window->height() - back.height()) <= 2,
+				         qPrintable(QString("window %1x%2 coming back where it was %3x%4 going down")
+				                        .arg(window->width()).arg(window->height())
+				                        .arg(back.width()).arg(back.height())));
+			}
+			// and the window is no taller than the picture it holds, so no strip of the page after it
+			// shows underneath
+			QVERIFY2(w.screen()->viewport()->height() <= w.screen()->PageRect(0).height() + 2,
+			         qPrintable(QString("viewport %1 tall for a picture of %2")
+			                        .arg(w.screen()->viewport()->height())
+			                        .arg(w.screen()->PageRect(0).height())));
+		}
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenSizesItselfFromTheWidestPage() {
 		// "Aligning the widest image to the screen" governs the detached window as well: its size at a
 		// zoom, and the zoom it works out from its own size, both come from the widest page, as the

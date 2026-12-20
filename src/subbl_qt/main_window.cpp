@@ -1818,8 +1818,11 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		// A row that reflows or a scroll bar that comes and goes asks for its new room by posting a
 		// layout request, which would otherwise only be answered once this is over and would then take
 		// that room out of the picture; delivering them here keeps the measurement honest.
-		QCoreApplication::sendPostedEvents(window, QEvent::LayoutRequest);
-		QCoreApplication::sendPostedEvents(screen_block_, QEvent::LayoutRequest);
+		// Every layout request there is, not only this window's and the picture block's: the row under
+		// the picture wraps to a second line of its own accord, and it posts that to itself, so
+		// leaving its request in the queue measures the window before the wrap and takes the wrapped
+		// line's height for the picture's.
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
 		if (window->layout()) window->layout()->activate();
 		if (screen_block_->layout()) screen_block_->layout()->activate();
 		if (screen_->parentWidget() && screen_->parentWidget()->layout())
