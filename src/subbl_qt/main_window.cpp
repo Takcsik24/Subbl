@@ -1446,8 +1446,17 @@ void MainWindow::ApplyScale(double scale, bool resize_pane, std::optional<QPoint
 	ApplyPaneSize(pane_zoom_, squeeze);
 	// Only a zoom the person asked for can send the fit away, and only while the pane cannot take it:
 	// a window too small for the zoom it happens to be at still opens with the widest page fitted,
-	// which is what the setting is for.
-	fit_overridden_ = pane_capped_;
+	// which is what the setting is for. Stepping back down hands the fit back -- at the zoom the pane
+	// first ran out of room at, or anywhere below it, rather than only at a zoom the pane can take
+	// whole. On a window small enough that even the default zoom is more than the pane can give, that
+	// second reading never came true and the fit stayed away for good once a zoom had sent it off.
+	if (!pane_capped_)
+		fit_overridden_ = false;
+	else if (!fit_overridden_) {
+		fit_overridden_ = true;
+		pane_cap_zoom_ = window_scale_;
+	} else if (window_scale_ < pane_cap_zoom_ - 0.001)
+		fit_overridden_ = false;
 	FitWidest();
 }
 
@@ -3191,6 +3200,12 @@ void MainWindow::DetachScreen(bool detach) {
 		// around in its own way (`SetMinSize(1, 1)` once the dialog is up).
 		lay->setSizeConstraint(QLayout::SetNoConstraint);
 		window->setMinimumSize(1, 1);
+		// And free to be made larger than the display, which a zoom can ask for. Windows holds a window
+		// to the desktop's work area unless the program says otherwise, and Qt only says otherwise --
+		// in the MINMAXINFO the desktop asks it for -- when the window has a maximum size of its own,
+		// so without this a zoom asking for more than the display has is quietly refused and the
+		// picture is left at what the display can take.
+		window->setMaximumSize(QWIDGETSIZE_MAX - 1, QWIDGETSIZE_MAX - 1);
 		right_sizes_ = right_split_->sizes();
 		top_split_->widget(0)->setParent(nullptr);
 		lay->addWidget(screen_block_);

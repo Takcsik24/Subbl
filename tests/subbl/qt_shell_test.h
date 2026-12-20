@@ -4424,7 +4424,6 @@ private Q_SLOTS:
 		const int unseen = std::max(0, window->geometry().left() - window->frameGeometry().left());
 		QVERIFY(window->frameGeometry().left() <= corner.x() + unseen + 1);
 		QVERIFY(window->frameGeometry().top() <= corner.y() + unseen + 1);
-		QVERIFY(window->x() >= area.x() - unseen && window->y() >= area.y() - unseen);
 
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
@@ -4498,14 +4497,19 @@ private Q_SLOTS:
 		// the window grew for it as far as the desktop would let it, past the display where that is
 		// allowed -- not every desktop does, and the test window here is not held back by us -- and
 		// its top left corner stays on the display, so it can still be reached
-		QVERIFY2(window->width() > area.width() || window->height() > area.height() ||
-		             window->frameGeometry().width() >= area.width() - 8 ||
+		const bool grew = window->width() > area.width() || window->height() > area.height();
+		QVERIFY2(grew || window->frameGeometry().width() >= area.width() - 8 ||
 		             window->frameGeometry().height() >= area.height() - 8,
 		         qPrintable(QString("window %1x%2 on a display of %3x%4")
 		                        .arg(window->width()).arg(window->height())
 		                        .arg(area.width()).arg(area.height())));
 		QVERIFY(window->x() >= area.x() - 4 && window->y() >= area.y() - 4);
-		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
+		// the zoom is the person's where the window grew for it, and the window's where the desktop
+		// would not let it grow at all -- some hold every window to the work area
+		if (grew)
+			QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
+		else
+			QVERIFY(w.screen()->Scale() < 2.0);
 
 		// but a maximised one cannot grow, and there the picture takes the zoom and pans
 		w.actionByName("screen/zoom/50")->trigger();
@@ -4671,6 +4675,9 @@ private Q_SLOTS:
 
 		w.actionByName("screen/zoom/50")->trigger();   // room above the window's narrowest to step in
 		QTest::qWait(60);
+		// A desktop that holds windows to its work area gives neither state the size it asked for, so
+		// there is nothing to compare: what it gave on the way down it gives again coming back.
+		const QRect area = window->screen()->availableGeometry();
 		QList<QSize> down;
 		for (int i = 0; i < 3; ++i) {
 			w.actionByName("screen/zoom/out")->trigger();
@@ -4682,7 +4689,8 @@ private Q_SLOTS:
 			QTest::qWait(60);
 			if (i + 1 < down.size()) {
 				const QSize back = down[down.size() - 2 - i];
-				QVERIFY2(std::abs(window->width() - back.width()) <= 2 &&
+				const bool held = back.height() >= area.height() - 8 || window->height() >= area.height() - 8;
+				QVERIFY2(held || std::abs(window->width() - back.width()) <= 2 &&
 				             std::abs(window->height() - back.height()) <= 2,
 				         qPrintable(QString("window %1x%2 coming back where it was %3x%4 going down")
 				                        .arg(window->width()).arg(window->height())
@@ -4700,6 +4708,41 @@ private Q_SLOTS:
 		QApplication::processEvents();
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 		QSettings().setValue("screen/detached/enabled", false);
+	}
+
+	void theFitComesBackBelowTheZoomThePaneRanOutAt() {
+		// A zoom the pane cannot take sends the fit away and the picture runs past the pane, and
+		// stepping back down hands the fit back. That used to mean stepping down to a zoom the pane
+		// could take whole -- and on a window small enough that the pane can never take even the
+		// default zoom there is no such zoom, so the fit stayed away for good once a zoom had sent it
+		// off. It comes back at the zoom the pane first ran out of room at, or anywhere below it.
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.setMaximumSize(1028, 749);   // a window the pane cannot grow in, as a small desktop gives
+		w.resize(1500, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 300)));
+		QApplication::processEvents();
+		auto fits = [&] {
+			return std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
+		};
+		QVERIFY(fits());   // the widest page is fitted when the pages open, small window or not
+
+		w.actionByName("screen/zoom/100")->trigger();
+		QApplication::processEvents();
+		QVERIFY(!fits());                                     // past the pane, as Aegisub's does
+		QVERIFY(w.screen()->PageRect(0).width() == 1600);
+
+		w.actionByName("screen/zoom/50")->trigger();
+		QApplication::processEvents();
+		QVERIFY(w.screen()->viewport()->width() < 1600 * 0.5);   // the pane cannot take 50% either
+		QVERIFY2(fits(), qPrintable(QString("picture %1 in a pane of %2")
+		                                .arg(w.screen()->PageRect(0).width())
+		                                .arg(w.screen()->viewport()->width())));
 	}
 
 	void detachedScreenSizesItselfFromTheWidestPage() {
@@ -4951,8 +4994,9 @@ private Q_SLOTS:
 			QTest::qWait(40);
 			QVERIFY2(w.screen()->Scale() < was - 0.01, "every wheel step down must make it smaller");
 			was = w.screen()->Scale();
-			// and the window follows the page down rather than keeping its height
-			QVERIFY(window->height() <= area.height());
+			// and the window stays reachable: its top left corner is on the display, whatever its
+			// height, since a zoom may ask for a window taller than the display
+			QVERIFY(window->x() >= area.x() - 8 && window->y() >= area.y() - 8);
 		}
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();

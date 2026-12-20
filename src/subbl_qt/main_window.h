@@ -255,7 +255,8 @@ private:
 	bool detached_ = false;
 	bool detach_wanted_ = false;        ///< Aegisub's `Video/Detached/Enabled`, kept over sessions
 	bool pane_capped_ = false;          ///< the pane could not take the picture area the zoom asked for
-	bool fit_overridden_ = false;       ///< a zoom was asked for that the pane could not take
+	bool fit_overridden_ = false;
+	double pane_cap_zoom_ = 0;         ///< the zoom at which the pane first ran out of room       ///< a zoom was asked for that the pane could not take
 	QSize detached_view_;               ///< the room the detached window last left the picture
 	bool detached_zoom_held_ = false;   ///< a zoom the detached window had no room for is being kept
 	/// Put the detached window where it was left, and remember where it is now (Aegisub's
