@@ -297,14 +297,17 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   window grown too wide puts the zoom box out of reach exactly as a window grown too tall puts the
   whole row out of reach, and nothing on screen would bring either back. A window the person has
   already pulled past the display is left at that size -- only growing one past the display is
-  stopped. A maximised window is the same case: it has reached its size, so a zoom wanting more room
-  leaves it where it is and the picture grows past it and is panned, which is what the docked screen
-  does once its pane has taken all the room there is -- more room either way, since a window wider
-  than the picture still has the picture's height to answer for; a zoom wanting less room both ways
-  sizes the window. The desktop turns a resize down while a window is maximised, so the window is
-  taken out of maximised first and then sized -- otherwise the picture would be the only thing that
-  shrank, inside a window still filling the display -- and it keeps the top left corner the maximised
-  window had, the display's own.
+  stopped. A maximised window is sized like any other and stays maximised while it is: a zoom
+  wanting less room brings it down to the picture, a zoom wanting more grows it back out to the
+  display, and whatever is past the display the picture takes, running past the window and panning as
+  the docked picture runs past its pane. That is what Aegisub's window does, because wxWidgets'
+  `SetSize` asks the desktop for a size and Windows gives a maximised window one without taking it
+  out of maximised. Qt's `QWidget::resize` does not do that -- on a maximised window it records the
+  size as that window's normal geometry and leaves the window where it is, which would shrink the
+  picture inside a window still filling the display -- so the window of the desktop underneath is
+  asked instead, which is the same call wx makes. Where a desktop refuses a size for a maximised
+  window outright, the window leaves maximised to take one and is put back at the top left corner the
+  maximised window had, the display's own.
   And where the window cannot grow at all -- it is maximised, or as large as the
   desktop will have it -- the zoom still counts: the picture goes to the size asked for and runs past
   the window, scrolling and panning, as the docked picture runs past its pane. It is then a picture sized by hand,

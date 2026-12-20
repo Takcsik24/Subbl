@@ -4354,11 +4354,12 @@ private Q_SLOTS:
 		                        .arg(w.screen()->viewport()->width())));
 	}
 
-	void detachedScreenMaximisedZoomsTheImageAndThenGoesToTheCorner() {
+	void detachedScreenMaximisedZoomsTheImageAndThenComesDownToIt() {
 		// A maximised window has reached its size, so a zoom asking for more room does not move it: the
 		// picture grows past it and is panned, as Aegisub does once a window or a pane has its size. A
-		// zoom asking for less takes the window out of maximised, and it lands at the display's own
-		// top left corner.
+		// zoom asking for less sizes the window to the picture while it stays maximised, which is what
+		// the desktop does for Aegisub's window, and it keeps the top left corner it had, the
+		// display's own.
 		QSettings().setValue("screen/detached/enabled", false);
 		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
@@ -4384,37 +4385,44 @@ private Q_SLOTS:
 		QVERIFY(std::abs(full - std::min(double(w.screen()->viewport()->width()) / 600,
 		                                 double(w.screen()->viewport()->height()) / 850)) < 0.01);
 
-		// a zoom wanting more room leaves the window alone and grows the picture -- more room either
-		// way, since a window wider than the picture still has the picture's height to answer for
+		// a zoom wanting more room than the display can give grows the picture, which then pans, as
+		// the docked picture pans past its pane; the window itself never grows past the display
 		const QSize was = window->size();
 		const int tall = w.screen()->PageRect(0).height();
 		w.actionByName("screen/zoom/in")->trigger();
 		QTest::qWait(40);
-		QCOMPARE(window->size(), was);
 		QVERIFY(w.screen()->PageRect(0).height() > tall);
+		QVERIFY(window->width() <= was.width() && window->height() <= was.height());
 		w.actionByName("screen/zoom/200")->trigger();
 		QTest::qWait(40);
 		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
+		// 200% wants more room than the display has both ways, so the window is back at the size the
+		// display allows with nothing more to give
 		QCOMPARE(window->size(), was);
-		QVERIFY(window->windowState() & Qt::WindowMaximized);
 
-		// and one wanting less sizes it, which leaves it no longer maximised, in the display's corner
+		// and one wanting less sizes it, still maximised, still in the display's corner
+		const QPoint corner = window->frameGeometry().topLeft();
 		w.actionByName("screen/zoom/50")->trigger();
 		QTest::qWait(60);
 		const double fit = std::min(double(w.screen()->viewport()->width()) / 600,
 		                            double(w.screen()->viewport()->height()) / 850);
 		// 50%, or what the window the desktop gave could hold of it
 		QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02 || std::abs(w.screen()->Scale() - fit) < 0.01);
-		// no longer maximised: a maximised window turns a resize down, and the picture would be the
-		// only thing that shrank, in a window still filling the display
-		QVERIFY(!(window->windowState() & Qt::WindowMaximized));
+		// the window came down to the picture, rather than the picture shrinking inside a window
+		// still filling the display
+		QVERIFY2(window->width() < was.width() || window->height() < was.height(),
+		         qPrintable(QString("window %1x%2, was %3x%4")
+		                        .arg(window->width()).arg(window->height())
+		                        .arg(was.width()).arg(was.height())));
 		QVERIFY(window->width() <= was.width() && window->height() <= was.height());
-		if (window->size() != was && !(window->windowState() & Qt::WindowMaximized)) {
-			// on the display, give or take the frame's invisible resizing border, which is placed off
-			// the edge on purpose so that the window's visible edge is the one at the corner
-			const int unseen = std::max(0, window->geometry().left() - window->frameGeometry().left());
-			QVERIFY(window->x() >= area.x() - unseen && window->y() >= area.y() - unseen);
-		}
+		// and it is at the corner it was maximised at, the display's own. Whether it is still
+		// maximised is the desktop's own doing: Windows sizes a maximised window and leaves it
+		// maximised, which is what wx asks of it for Aegisub, while other desktops make a window
+		// leave maximised to take a size at all, and then it is put back in the corner by hand.
+		const int unseen = std::max(0, window->geometry().left() - window->frameGeometry().left());
+		QVERIFY(window->frameGeometry().left() <= corner.x() + unseen + 1);
+		QVERIFY(window->frameGeometry().top() <= corner.y() + unseen + 1);
+		QVERIFY(window->x() >= area.x() - unseen && window->y() >= area.y() - unseen);
 
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();

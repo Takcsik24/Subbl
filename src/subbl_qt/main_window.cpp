@@ -51,6 +51,8 @@
 
 #include <QAction>
 #include <QClipboard>
+#include <QEventLoop>
+#include <QWindow>
 #include <QGuiApplication>
 #include <QLineEdit>
 #include <QTextEdit>
@@ -1701,25 +1703,32 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 	// Aegisub does not hold this one to the display: a zoom that wants more room than the display has
 	// makes the window larger than the display, and the picture goes on growing as it does docked,
 	// where it grows past the pane. Only the window's place when it opens is held to the display.
-	bool to_corner = false;
-	if (window->windowState() & Qt::WindowMaximized) {
-		// A maximised window cannot grow, so a zoom that wants more room than it has either way --
-		// wider or taller, since a window wider than the picture still has the picture's height to
-		// answer for -- does not move it: the picture grows past it and is panned, which is what
-		// Aegisub does once a window or a pane has reached its size. A zoom that wants less room does
-		// size it, which leaves it no longer maximised, and it keeps the top left corner the maximised
-		// window had. Room it asks for and already has counts as neither, or a zoom down could never
-		// size a maximised window at all, since the height it asks for is the height it has.
-		if (int(std::lround(w)) > view->width() + 1 || int(std::lround(h)) > view->height() + 1) return;
-		// A maximised window turns a resize down: the desktop holds it at the display's size until it
-		// is told to stop being maximised, and the picture would be the only thing that shrank, inside
-		// a window still filling the screen. So it is taken out of maximised first, and the passes
-		// below then size it to the picture.
-		window->setWindowState(window->windowState() & ~Qt::WindowMaximized);
-		QCoreApplication::sendPostedEvents(window, QEvent::LayoutRequest);
-		if (window->layout()) window->layout()->activate();
-		to_corner = true;
-	}
+	// A maximised window is sized like any other, and stays maximised while it is: the desktop lets a
+	// maximised window be given a size without taking it out of maximised, which is what wxWidgets'
+	// SetSize does and therefore what Aegisub's detached video window does -- a smaller zoom brings
+	// the window down to the picture and the restore button stays as it was. Qt's QWidget::resize does
+	// not do that: on a maximised window it only records the size as the window's normal geometry and
+	// leaves the window where it is, so the picture would be the only thing that shrank, standing in a
+	// window still filling the display. The window of the desktop underneath is asked instead, which
+	// is the same call wx makes. A maximised window keeps its top left corner, the display's own, so
+	// there is nothing to move afterwards.
+	const bool stays_put = window->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen);
+	QWindow *handle = window->windowHandle();
+	auto size_to = [&](QSize wanted) {
+		if (stays_put && handle) {
+			const QSize before = window->size();
+			handle->setGeometry(QRect(window->geometry().topLeft(), wanted));
+			// The desktop answers a size it was given with a resize of its own, and the passes below
+			// measure the picture, so that answer has to arrive before the next one is worked out.
+			// Nothing of the person's is taken in while this runs, and the fit is held off by
+			// resizing_pane_, as it is for every pass here.
+			QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+			if (window->size() != before) return;
+			// Some desktops refuse a size for a maximised window outright. There it has to leave
+			// maximised to take one, which Qt does by itself for a plain resize.
+		}
+		window->resize(wanted);
+	};
 	resizing_pane_ = true;
 	// What is round the picture -- the tools bar, the scroll bars, the seek bar -- does not keep the
 	// same width as the window changes, so the step is taken again until the picture has the room it
@@ -1754,7 +1763,7 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		                   std::clamp(window->height() + int(std::lround(h)) - view->height(),
 		                              shortest, tallest));
 		if (wanted == window->size()) break;
-		window->resize(wanted.expandedTo(QSize(1, 1)));
+		size_to(wanted.expandedTo(QSize(1, 1)));
 		// A row that reflows or a scroll bar that comes and goes asks for its new room by posting a
 		// layout request, which would otherwise only be answered once this is over and would then take
 		// that room out of the picture; delivering them here keeps the measurement honest.
@@ -1769,10 +1778,13 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 			break;
 	}
 	resizing_pane_ = false;
-	// A window that was maximised lands where Aegisub's lands when a zoom gives it a size: at the
-	// display's own top left corner, which is where the maximised window began.
-	if (to_corner) window->move(DetachedRoom(window).topLeft());
-	KeepDetachedOnDisplay(window);   // a window we made larger ourselves still belongs on the display
+	// A window we made larger ourselves still belongs on the display. One that is maximised is there
+	// by the desktop's own doing and must not be moved, or it would come away from the corner it
+	// keeps; but a desktop that made it leave maximised to take a size puts it where it likes, and
+	// the corner the maximised window had -- the display's own -- is where Aegisub's lands.
+	if (stays_put && !(window->windowState() & Qt::WindowMaximized))
+		window->move(DetachedRoom(window).topLeft());
+	if (!(window->windowState() & Qt::WindowMaximized)) KeepDetachedOnDisplay(window);
 }
 
 double MainWindow::DefaultZoom() const {
