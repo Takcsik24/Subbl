@@ -321,9 +321,18 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - "Aligning the widest image to the screen automatically" governs the detached screen as well: with it
   on the page's width fills the window and the page scrolls below, as it does docked; with it off the
   whole page is fitted in and the side that runs out first decides, the way Aegisub letterboxes its
-  frame into a free-size display. Either way the picture goes back to filling the window whenever the
-  window could take the zoom, a window that cannot grow included: nothing else would put it back,
-  since a window that does not change size sends no resize for the fit to follow.
+  frame into a free-size display. With it on only the width is asked of the window and the window
+  keeps its height, since a page is far taller than it is wide and asking for its whole height would
+  put the window's own bottom off the display; a window is never made taller than the display for a
+  zoom either, though it may be made wider, as Aegisub's may. Either way the picture goes back to
+  filling the window whenever the window could take the zoom, a window that cannot grow included:
+  nothing else would put it back, since a window that does not change size sends no resize for the
+  fit to follow. Where the window could not take it -- it is maximised, as large as the desktop will
+  have it, or as small as what sits under the picture allows -- the picture takes the zoom instead,
+  larger than the window or smaller, rather than being pulled back to a size nobody asked for, and it
+  keeps it until the person reaches for the window's edge; the resize the desktop sends back for that
+  very zoom is not mistaken for that. A picture zoomed by hand with Ctrl and the wheel keeps its size
+  through both, as Aegisub's `preserveContentSize` does, until Reset Screen Pan.
 - How the screen behaves when the window changes follows Aegisub's docked video display: it keeps the
   size it was given and the panes around it take the change (`video_display.cpp` sets the display's
   minimum and maximum client size to the same thing and lays the parent out again; in `frame_main.cpp`

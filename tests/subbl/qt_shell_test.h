@@ -4484,10 +4484,23 @@ private Q_SLOTS:
 		QCOMPARE(w.zoomBox()->currentText(), QString("200%"));
 		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);   // and it scrolls to the rest
 
-		// the window's own resize event arrives after the desktop has thought about it, and that must
-		// not undo the zoom
-		window->resize(690, 640);
-		QApplication::processEvents();
+		// the resize the desktop sends back for this very zoom arrives once it has thought about it,
+		// and that must not undo the zoom
+		QTest::qWait(80);
+		QCOMPARE(w.screen()->Scale(), 2.0);
+
+		// but a window the person resizes takes the picture back into its own hands
+		window->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+		window->resize(860, 760);
+		QTest::qWait(40);
+		QVERIFY(std::abs(w.screen()->Scale() -
+		                 std::min(double(w.screen()->viewport()->width()) / 600,
+		                          double(w.screen()->viewport()->height()) / 850)) < 0.01);
+		window->setMaximumSize(700, 650);
+		window->resize(700, 650);
+		QTest::qWait(40);
+		w.actionByName("screen/zoom/200")->trigger();
+		QTest::qWait(40);
 		QCOMPARE(w.screen()->Scale(), 2.0);
 
 		w.actionByName("screen/reset_pan")->trigger();
@@ -4546,6 +4559,54 @@ private Q_SLOTS:
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 		QSettings().remove("screen/detached/last_x");
 		QSettings().remove("screen/detached/last_y");
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
+	void detachedScreenZoomsDownInAWindowThatCannotShrink() {
+		// A window as large as the display will have it, or as small as what sits under the picture
+		// allows, cannot be sized for a zoom -- and that must not leave the zoom box dead: the picture
+		// takes the zoom, smaller than the window. Nor may the window be made taller than the display
+		// for a zoom, or its own bottom -- the seek bar, the zoom box -- goes off the screen.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1400, 900);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 2200)));   // a page far taller than it is wide
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(50);
+
+		const QRect area = window->screen()->availableGeometry();
+		window->move(area.topLeft());
+		window->resize(area.size());
+		window->setMaximumSize(area.size());   // as good as maximised: it cannot grow
+		QTest::qWait(50);
+
+		int was = w.screen()->PageRect(0).width();
+		for (int i = 0; i < 3; ++i) {
+			w.actionByName("screen/zoom/out")->trigger();
+			QTest::qWait(40);
+			const int now = w.screen()->PageRect(0).width();
+			QVERIFY2(now < was, "a zoom out must make the picture smaller, window or no window");
+			was = now;
+			QVERIFY(window->height() <= area.height());   // and the window stays on the display
+			QVERIFY(window->y() + window->height() <= area.bottom() + 2);
+		}
+		w.actionByName("screen/zoom/in")->trigger();
+		QTest::qWait(40);
+		QVERIFY(w.screen()->PageRect(0).width() > was);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 

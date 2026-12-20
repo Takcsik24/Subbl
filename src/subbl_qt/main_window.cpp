@@ -987,7 +987,23 @@ void MainWindow::WireActions() {
 	screen_->on_zoom_wheel = [this](int steps, QPoint at) { ZoomContent(steps, at); };
 	// Aegisub SCALE_VIDEO: the window zoom moves by 12.5% per notch
 	screen_->on_resize_wheel = [this](int steps) { ApplyScale(window_scale_ + 0.125 * steps, true); };
-	screen_->on_resized = [this] { detached_ ? FitDetached() : FitWidest(); };
+	screen_->on_resized = [this] {
+		if (!detached_) {
+			FitWidest();
+			return;
+		}
+		// A window the person has resized takes the picture back into its own hands, where a zoom the
+		// window could not hold had left it at that zoom. The desktop answering our own resize does
+		// not: that one carries the size this zoom already ended at. A picture zoomed by hand with
+		// Ctrl and the wheel keeps its size through either, as Aegisub's preserveContentSize does,
+		// until Reset Screen Pan.
+		if (detached_zoom_held_ && screen_->viewport()->size() != detached_view_) {
+			detached_zoom_held_ = false;
+			fit_active_ = true;
+		}
+		FitDetached();
+		detached_view_ = screen_->viewport()->size();
+	};
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
 	// The fields of the line, as Aegisub's edit box sets them: on every selected line at once.
 	edit_bar_->on_comment = [this](bool on) {
@@ -1457,9 +1473,12 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		content_zoom_ = 1.0;
 		fit_active_ = false;   // the zoom says how big the picture is until this is settled below
 		screen_->SetScale(asked);
-		// The window is asked for the room the whole page wants at this zoom, both ways, as Aegisub
-		// asks for the video's size times the zoom (`FitClientSizeToVideo`).
-		ResizeDetachedTo(want_w, page.height() * asked);
+		// The window is asked for the room the page wants at this zoom, as Aegisub asks for the video's
+		// size times the zoom (`FitClientSizeToVideo`). With "aligning the widest image" on it is the
+		// page's width that is fitted and the page scrolls below, so only the width is asked for and
+		// the window keeps the height the person gave it; a page is far taller than it is wide, and
+		// asking for its whole height would put the window's own bottom off the display.
+		ResizeDetachedTo(want_w, FitWidestOn() ? screen_->viewport()->height() : page.height() * asked);
 		// The picture ends up at the zoom that was asked for whatever room the window could take. A
 		// window that is already as large as it can be -- maximised, or as large as the desktop will
 		// have it -- therefore does not stop the zoom: the picture runs past the window and scrolls,
@@ -1469,12 +1488,19 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		window_scale_ = asked;
 		screen_->SetScale(asked);
 		ShowZoom();
+		// Where the window could take the zoom, the picture goes back to filling it -- the page's width
+		// with "aligning the widest image" on, the whole page without it. Nothing else would put it
+		// back: a window that did not change size, a maximised one above all, sends no resize to fit
+		// on. Where the window could not -- it is maximised, as large as the desktop will have it, or
+		// as small as what sits under the picture allows -- the zoom is what the picture gets, bigger
+		// than the window or smaller, rather than being pulled back to a size nobody asked for.
 		const double fit = DetachedFit();
-		fit_active_ = fit <= 0 || asked <= fit + 0.001;
-		// And where it could, the picture goes back to filling the window -- the page's width with
-		// "aligning the widest image" on, the whole page without it. Nothing else would put it back:
-		// a window that did not change size, a maximised one above all, sends no resize to fit on.
+		detached_zoom_held_ = !(fit <= 0 || std::abs(asked - fit) <= 0.02);
+		fit_active_ = !detached_zoom_held_;
 		if (fit_active_) FitDetached();
+		// What the window was left at, so that the resize the desktop sends back for this very zoom
+		// is not taken for the person reaching for the window's edge, which does fit the picture again.
+		detached_view_ = screen_->viewport()->size();
 		return int(want_w);
 	}
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
@@ -1576,6 +1602,7 @@ void MainWindow::ResetContentZoom() {
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
 	fit_overridden_ = false;
+	detached_zoom_held_ = false;
 	if (detached_) {
 		// Aegisub's reset_pan puts the picture back in the hands of the free-size display, which fills
 		// the window with it again; there is no pane here to take a size back from.
@@ -1676,10 +1703,11 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		// A maximised window cannot grow, so a zoom that wants more room than it has either way --
 		// wider or taller, since a window wider than the picture still has the picture's height to
 		// answer for -- does not move it: the picture grows past it and is panned, which is what
-		// Aegisub does once a window or a pane has reached its size. Only a zoom that wants less room
-		// both ways sizes it, which leaves it no longer maximised, and it keeps the top left corner
-		// the maximised window had.
-		if (int(std::lround(w)) >= view->width() || int(std::lround(h)) >= view->height()) return;
+		// Aegisub does once a window or a pane has reached its size. A zoom that wants less room does
+		// size it, which leaves it no longer maximised, and it keeps the top left corner the maximised
+		// window had. Room it asks for and already has counts as neither, or a zoom down could never
+		// size a maximised window at all, since the height it asks for is the height it has.
+		if (int(std::lround(w)) > view->width() + 1 || int(std::lround(h)) > view->height() + 1) return;
 		to_corner = true;
 	}
 	resizing_pane_ = true;
@@ -1691,9 +1719,15 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		// it is squeezed, and the line it takes comes out of the picture, so the window would end up
 		// shorter than the picture asked for. A window wider than the picture simply leaves room at
 		// its sides, as Aegisub's does.
+		// A window may grow wider than the display for a zoom, as Aegisub's does, but not taller: its
+		// own bottom -- the seek bar, the zoom box -- would go off the screen with nothing to bring it
+		// back, which a window that is only too wide does not do.
+		const QRect room_on = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
+		                          ->availableGeometry();
+		const int tallest = std::max(1, room_on.height() - (window->frameGeometry().height() - window->height()));
 		const QSize wanted(std::max(window->width() + int(std::lround(w)) - view->width(),
 		                            screen_block_->sizeHint().width()),
-		                   window->height() + int(std::lround(h)) - view->height());
+		                   std::min(window->height() + int(std::lround(h)) - view->height(), tallest));
 		if (wanted == window->size()) break;
 		window->resize(wanted.expandedTo(QSize(1, 1)));
 		// A row that reflows or a scroll bar that comes and goes asks for its new room by posting a
