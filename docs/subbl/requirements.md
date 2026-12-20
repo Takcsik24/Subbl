@@ -292,14 +292,18 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   than any display, and a window taller than the screen puts its own zoom box out of reach. Aegisub's
   opens at the size of its docked display, which the main window keeps within the display, so the
   question does not arise there. The picture is then letterboxed into the room there is, as the docked
-  one is. A zoom asked for afterwards does not grow it past the display either, in either direction:
-  the row under the picture carries the seek bar at its left and the zoom box at its right, so a
-  window grown too wide puts the zoom box out of reach exactly as a window grown too tall puts the
-  whole row out of reach, and nothing on screen would bring either back. A window the person has
-  already pulled past the display is left at that size -- only growing one past the display is
-  stopped. A maximised window is sized like any other and stays maximised while it is: a zoom
-  wanting less room brings it down to the picture, a zoom wanting more grows it back out to the
-  display, and past the display it does not go. That is what Aegisub's window does, because wxWidgets'
+  one is. A zoom asked for afterwards does grow it past the display:
+  Aegisub's `FitClientSizeToVideo` just asks for the video's size at the zoom, so a large zoom makes
+  the window larger than the display and the picture grows right along with it, and only the place
+  the window opens at is held to the display. The window's top left corner is kept on the display
+  through all of it (`PersistLocation`'s rule), so a window too large to fit sits in the corner with
+  its right or lower side off the screen and can still be reached. A maximised window is the one case
+  that is held to the display: its own bottom row -- the seek bar at the left, the zoom box at the
+  right -- would otherwise be pushed off the screen with nothing on screen to bring it back. It is
+  sized like any other window and stays maximised while it is: a zoom wanting less room brings it
+  down to the picture, a zoom wanting more grows it back out to the display, and whatever is past the
+  display the picture takes, running past the window and panning as the docked picture runs past its
+  pane -- which is what the docked screen does once its pane is full. That is what Aegisub's window does, because wxWidgets'
   `SetSize` asks the desktop for a size and Windows gives a maximised window one without taking it
   out of maximised. Qt's `QWidget::resize` does not do that -- on a maximised window it records the
   size as that window's normal geometry and leaves the window where it is, which would shrink the
@@ -307,26 +311,28 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   asked instead, which is the same call wx makes. Where a desktop refuses a size for a maximised
   window outright, the window leaves maximised to take one and is put back at the top left corner the
   maximised window had, the display's own.
-  Where the window cannot take the zoom at all -- it is maximised, as large as the desktop will have
-  it, or as narrow as the row under the picture allows -- the window decides the zoom instead of the
-  other way round: the box falls back to the zoom the window shows and the picture stays fitted in it,
-  never larger or smaller than the window. That is Aegisub's detached window exactly. There the
-  display is added to the box with `wxEXPAND` and fills the window, `FitClientSizeToVideo` asks the
-  top level window for `video size * zoom` and then gives the display only what the window really
-  gave (`SetClientSize(cs + top->GetSize() - oldSize)`), and `PositionVideo` works the zoom out
-  afresh from that client size -- `windowZoomValue = content_height / vidH` -- and writes it into the
-  box. So the number in a detached window's box is always the one the window gave, which is why it
-  reads 90.5% or 108.333%, and a zoom it could not take is never kept. Making the picture larger than
-  the window is the content zoom's business, Ctrl and the wheel
-  (`contentZoomValue * (1 +/- 0.125)`), which does not touch the box and is undone by Reset Screen
-  Pan (Aegisub's `reset_pan`). Running past the room there is belongs to the docked screen, whose
-  display is pinned to the zoom's size and clipped by the pane. The fit that the docked screen does
-  (Fit widest, which only ever zooms out and stops at 100%) is left out of all this.
+  And where the window cannot grow at all -- it is maximised, or as large as the
+  desktop will have it -- the zoom still counts: the picture goes to the size asked for and runs past
+  the window, scrolling and panning, as the docked picture runs past its pane. It is then a picture sized by hand,
+  so the window stops saying how big it is until Reset Screen Pan hands it back (Aegisub's
+  `reset_pan`), which also means the window's own resize event, arriving once the desktop has thought
+  about it, cannot undo the zoom. The fit that the docked screen does (Fit widest, which only ever
+  zooms out and stops at 100%) is left out of all this.
+- "Aligning the widest image to the screen automatically" governs the detached window as well as the
+  docked one: the window's size at a zoom, and the zoom it works out from its own size, both come
+  from the widest page, as `ScreenWidget::FitScale` works from `WidestPage`. So the window keeps one
+  width through all the pages and a narrower page sits inside it, rather than the window jumping
+  about as the pages go by. The height stays the page's own, so the window still comes down for a
+  short page. With the setting off it is the page on show that decides, whole, the way Aegisub
+  letterboxes its frame.
 - The steps themselves are Aegisub's: the box lists `i * 12.5%` for i in 1..24 (`video_box.cpp`), a
   zoom picked from that list is exactly `(index + 1) * 0.125`, and Zoom In and Zoom Out, like the
-  wheel over the picture with the default Scroll Action ("Resizes the video box"), add or take
-  0.125 from the zoom there is now, without rounding onto the list -- so a step from a window's own
-  90.5% lands on 103%, not 100%. The zoom is clamped to 12.5%..1000%, as `SetWindowZoom` clamps it.
+  wheel over the picture with the default Scroll Action ("Resizes the video box"), add or take 0.125
+  from the zoom there is now, without rounding onto the list -- so a step from a window's own 90.5%
+  lands on 103%, not 100%. `SetWindowZoom` clamps the result to 12.5%..1000%. The number the detached
+  window shows is worked out from the room the window gives the picture
+  (`windowZoomValue = content_height / vidH` in `PositionVideo`), which is why it reads 90.5% or
+  108.333% rather than a step off the list.
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.
