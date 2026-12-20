@@ -262,6 +262,9 @@ private:
 	void PlaceDetachedScreen(QDialog *window);
 	/// Bring the detached window onto its display, the top left corner first (Aegisub PersistLocation).
 	void KeepDetachedOnDisplay(QDialog *window);
+	/// The display's room, widened by the frame's invisible resizing border, so that placing a window
+	/// in its corner puts the window's *visible* edge there, as a maximised window's is.
+	QRect DetachedRoom(QDialog *window) const;
 	void RememberDetachedScreen(QDialog *window);
 	/// Name the detached window after what it shows, as Aegisub names it after the video.
 	void UpdateDetachedTitle();

@@ -1755,11 +1755,7 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 	resizing_pane_ = false;
 	// A window that was maximised lands where Aegisub's lands when a zoom gives it a size: at the
 	// display's own top left corner, which is where the maximised window began.
-	if (to_corner) {
-		const QPoint corner = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
-		                          ->availableGeometry().topLeft();
-		window->move(corner);
-	}
+	if (to_corner) window->move(DetachedRoom(window).topLeft());
 	KeepDetachedOnDisplay(window);   // a window we made larger ourselves still belongs on the display
 }
 
@@ -3198,9 +3194,21 @@ void MainWindow::UpdateDetachedTitle() {
 	window->setWindowTitle(T("Screen") + ": " + name);
 }
 
-void MainWindow::KeepDetachedOnDisplay(QDialog *window) {
+QRect MainWindow::DetachedRoom(QDialog *window) const {
 	const QRect area = (window->screen() ? window->screen() : QGuiApplication::primaryScreen())
 	                       ->availableGeometry();
+	// Windows draws nothing in the outermost few pixels of a window's frame -- they are there to be
+	// grabbed for resizing -- but a window is placed by that frame, so putting one at the display's
+	// corner leaves its visible edge a few pixels short of it, and the title bar and everything under
+	// it sit that much lower than they do maximised, where the desktop hides those pixels. Aegisub's
+	// window ends up flush, so the room is widened by that much to put the visible edge there too.
+	// The left border is invisible all the way, so its width is the depth of it.
+	const int unseen = std::max(0, window->geometry().left() - window->frameGeometry().left());
+	return area.adjusted(-unseen, -unseen, unseen, unseen);
+}
+
+void MainWindow::KeepDetachedOnDisplay(QDialog *window) {
+	const QRect area = DetachedRoom(window);
 	const QSize size = window->frameGeometry().size();
 	// `PersistLocation`'s rule: the top left corner is brought onto the display, and the bottom right
 	// one after it as far as that does not push the top left one off again. A window wider or taller

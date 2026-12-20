@@ -4405,8 +4405,12 @@ private Q_SLOTS:
 		                            double(w.screen()->viewport()->height()) / 850);
 		// 50%, or what the window the desktop gave could hold of it
 		QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02 || std::abs(w.screen()->Scale() - fit) < 0.01);
-		if (window->size() != was && !(window->windowState() & Qt::WindowMaximized))
-			QVERIFY(window->x() >= area.x() && window->y() >= area.y());   // and it is on the display
+		if (window->size() != was && !(window->windowState() & Qt::WindowMaximized)) {
+			// on the display, give or take the frame's invisible resizing border, which is placed off
+			// the edge on purpose so that the window's visible edge is the one at the corner
+			const int unseen = std::max(0, window->geometry().left() - window->frameGeometry().left());
+			QVERIFY(window->x() >= area.x() - unseen && window->y() >= area.y() - unseen);
+		}
 
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
