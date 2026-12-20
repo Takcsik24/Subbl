@@ -998,10 +998,17 @@ void MainWindow::WireActions() {
 			FitWidest();
 			return;
 		}
-		// The picture follows the window, whoever changed its size. One zoomed by hand with Ctrl and
-		// the wheel keeps its own size through that, as Aegisub's preserveContentSize does, until
-		// Reset Screen Pan.
+		// A window the person has resized takes the picture back into its own hands, where a zoom the
+		// window had no room for had left it at that zoom. The desktop answering our own resize does
+		// not: that one carries the size this zoom already ended at. A picture zoomed by hand with
+		// Ctrl and the wheel keeps its size through either, as Aegisub's preserveContentSize does,
+		// until Reset Screen Pan.
+		if (detached_zoom_held_ && screen_->viewport()->size() != detached_view_) {
+			detached_zoom_held_ = false;
+			fit_active_ = true;
+		}
 		FitDetached();
+		detached_view_ = screen_->viewport()->size();
 	};
 	screen_->on_scale_changed = [this](double) { ShowZoom(); };   // like Aegisub the box shows the window zoom only
 	// The fields of the line, as Aegisub's edit box sets them: on every selected line at once.
@@ -1476,21 +1483,34 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// size times the zoom (`FitClientSizeToVideo`). A page is far taller than it is wide, so that
 		// height is often more than any display has; the window is held to the display rather than
 		// asked for less, so that a zoom down still shortens the window to the page.
+		// what the window was giving the picture before it was asked for this zoom's room
+		const double fit_before = DetachedFit();
 		ResizeDetachedTo(want_w, page.height() * asked);
 		window_scale_ = asked;
 		screen_->SetScale(asked);
 		ShowZoom();
-		// The picture then goes back to filling the window, and the box says what the window actually
-		// gave rather than what was asked for: a window that could not take the size -- it is
-		// maximised, as large as the desktop will have it, or as narrow as the row under the picture
-		// allows -- leaves a zoom of its own, and that is the one shown. This is Aegisub's detached
-		// window exactly: with `freeSize` the display fills the window, and `PositionVideo` works the
-		// zoom out afresh from the client size (`windowZoomValue = content_height / vidH`) and writes
-		// it into the box, so a zoom the window could not take is never kept and the picture is never
-		// larger or smaller than the window shows. Growing the picture past the window is the content
-		// zoom's business there (Ctrl and the wheel), and it is here too.
-		fit_active_ = true;
-		FitDetached();
+		// The window takes what it can of the room the zoom asked for, and the picture then goes back
+		// to filling it with the box saying what the window gave, not what was asked for. That is
+		// Aegisub's detached window: with `freeSize` the display fills the window and `PositionVideo`
+		// works the zoom out afresh from the client size (`windowZoomValue = content_height / vidH`),
+		// which is why a step up from 87.5% in a maximised window reads the 90.5% that fills the
+		// display rather than the 100% it asked for.
+		// Where the window gave the picture nothing at all for it -- maximised and already filling the
+		// display, or as narrow as the row under the picture allows -- the zoom is not thrown away: the
+		// picture takes it and runs past the window, scrolling and panning, exactly as the docked
+		// picture runs past a pane that has taken all the room there is. So the window grows first and
+		// the picture grows after, which is the order the docked screen works in. It is then a picture
+		// sized by hand, and the window stops saying how big it is until the person sizes the window
+		// themselves or Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the
+		// window's own resize event, arriving once the desktop has thought about it, cannot undo it.
+		const double fit_now = DetachedFit();
+		detached_zoom_held_ = fit_now > 0 && std::abs(fit_now - fit_before) < 0.002 &&
+		                      std::abs(asked - fit_now) > 0.02;
+		fit_active_ = !detached_zoom_held_;
+		if (fit_active_) FitDetached();
+		// What the window was left at, so that the resize the desktop sends back for this very zoom is
+		// not taken for the person reaching for the window's edge, which does fit the picture again.
+		detached_view_ = screen_->viewport()->size();
 		return int(want_w);
 	}
 	// w x h is the size of the picture area (the viewport), like Aegisub's video display: without the frame, the
@@ -1592,6 +1612,7 @@ void MainWindow::ResetContentZoom() {
 	screen_->SetScale(window_scale_);
 	screen_->horizontalScrollBar()->setValue(0);
 	fit_overridden_ = false;
+	detached_zoom_held_ = false;
 	if (detached_) {
 		// Aegisub's reset_pan puts the picture back in the hands of the free-size display, which fills
 		// the window with it again; there is no pane here to take a size back from.
