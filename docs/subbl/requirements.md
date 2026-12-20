@@ -329,10 +329,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   display only what the window really gave (`SetClientSize(cs + top->GetSize() - oldSize)`), and
   `PositionVideo` works the zoom out afresh from that client size --
   `windowZoomValue = content_height / vidH` -- and writes it into the box. That is why a detached
-  window's box reads 90.5% or 108.333% rather than a step off the list. Past what the window can
-  give, Aegisub has nothing to fall back on because its window simply grows past the display;
-  Subbl's maximised window cannot, so the picture takes the zoom there, which is the docked
-  screen's own behaviour once its pane is full. The content zoom, Ctrl and the wheel
+  window's box reads 90.5% or 108.333% rather than a step off the list. Aegisub's maximised window
+  is capped at the display as well -- the desktop will not size a maximised window past it -- and
+  there Aegisub stops: `SetClientSize` gives the display the nothing the window gave, and the box
+  falls back to the zoom already on show. Subbl grows the picture instead, which is the one place
+  the detached screen is deliberately not Aegisub: it is the docked screen's own behaviour once
+  its pane is full, and the owner asked for the two to agree. The content zoom, Ctrl and the wheel
   (`contentZoomValue * (1 +/- 0.125)`), magnifies the picture at any size without touching the box,
   and Reset Screen Pan undoes both it and a zoom the picture is holding. The fit that the docked
   screen does (Fit widest, which only ever zooms out and stops at 100%) is left out of all this.
