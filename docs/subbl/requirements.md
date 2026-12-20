@@ -312,6 +312,13 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   asked instead, which is the same call wx makes. Where a desktop refuses a size for a maximised
   window outright, the window leaves maximised to take one and is put back at the top left corner the
   maximised window had, the display's own.
+  The window is never held at the width the row under the picture would like for itself: that row
+  wraps to a second line when it is squeezed, the way it does in the docked pane, and the sizing
+  passes give the window back the height the wrap took. Held there instead, a zoom down stopped
+  early and left the picture standing in a window wider than it needed, with a zoom of the window's
+  own working out in the middle of the steps -- 37.5%, 25%, 17.2% where the docked pane reads 37.5%,
+  25%, 12.5%. The window still cannot be made narrower than a window can be made, so the smallest
+  zooms are the picture's own rather than the window's.
   The window takes what it can of the room a zoom asks for and the picture then fills it again, so
   the box says what the window gave and not what was asked for: from a window brought down to
   87.5% a step up asks for 100%, the window goes back out to the size it can have, and the box
@@ -319,7 +326,10 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   already filling the display, or as narrow as the row under the picture allows -- does the
   picture take the zoom and run past the window, scrolling and panning, exactly as the docked
   picture runs past a pane that has taken all the room there is. So the window grows first and
-  the picture after, which is the order the docked screen works in. It is then a picture sized by
+  the picture after, which is the order the docked screen works in. Whether the window gave
+  anything is read from its size and from the fit together: a zoom brings scroll bars in and out by
+  itself, which moves the fit about without the window having given a thing, and a window that grew
+  only taller has given nothing either where the width is what the fit goes by. It is then a picture sized by
   hand, and the window stops saying how big it is until the person sizes the window themselves or
   Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the window's own
   resize event, arriving once the desktop has thought about it, cannot undo the zoom.
