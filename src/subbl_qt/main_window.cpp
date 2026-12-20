@@ -52,6 +52,7 @@
 #include <QAction>
 #include <QClipboard>
 #include <QEventLoop>
+#include <QScopeGuard>
 #include <QWindow>
 #include <QGuiApplication>
 #include <QLineEdit>
@@ -1473,6 +1474,15 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		if (page.isEmpty()) return int(w);
 		const double asked = window_scale_;
 		const double want_w = page.width() * asked;
+		// The window is sized in several passes, with the desktop's answer to each taken in between, and
+		// the picture is set to the zoom that was asked for before any of it -- a zoom it does not
+		// always end at. Painting is held off until it has all settled, so that the person sees the one
+		// change rather than the picture at the asked zoom and the window half way to its size.
+		const bool painting = detached_screen_ && detached_screen_->updatesEnabled();
+		if (painting) detached_screen_->setUpdatesEnabled(false);
+		auto paint_again = qScopeGuard([this, painting] {
+			if (painting && detached_screen_) detached_screen_->setUpdatesEnabled(true);
+		});
 		// The picture goes to the zoom first and the window is measured after, or the scroll bars that
 		// come and go with the zoom would take their room out of the window afterwards and leave the
 		// picture a little short of it.
