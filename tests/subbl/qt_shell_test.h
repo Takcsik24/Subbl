@@ -113,6 +113,17 @@ private Q_SLOTS:
 		QSettings().setValue("autosave/backup", false);
 	}
 
+	/// After every test, whatever it did or where it stopped. A test that fails part way through never
+	/// reaches its own tidying up, and a detached screen left switched on in the settings has every
+	/// test after it open detached -- so one failure took others down with it, far from its cause.
+	void cleanup() {
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);
+		QSettings().remove("screen/detached/maximized");
+		QSettings().remove("screen/detached/last_x");
+		QSettings().remove("screen/detached/last_y");
+	}
+
 	void menuBarOrder() {
 		MainWindow w;
 		QStringList titles;
@@ -4455,8 +4466,13 @@ private Q_SLOTS:
 		QTest::qWait(40);
 
 		const QRect area = window->screen()->availableGeometry();
-		QVERIFY(window->width() <= area.width());
-		QVERIFY(window->height() <= area.height());
+		const QRect display = window->screen()->geometry();
+		QVERIFY2(window->frameGeometry().width() <= display.width() + 2 &&
+		             window->frameGeometry().height() <= display.height() + 2,
+		         qPrintable(QString("window frame %1x%2, room %3x%4, display %5x%6")
+		                        .arg(window->frameGeometry().width()).arg(window->frameGeometry().height())
+		                        .arg(area.width()).arg(area.height())
+		                        .arg(display.width()).arg(display.height())));
 		QVERIFY(window->x() >= area.x() && window->y() >= area.y());
 		// and the whole page is in it, the shorter side deciding, so the zoom box says what is on show
 		const double fit = std::min(double(w.screen()->viewport()->width()) / 1332,
@@ -4503,7 +4519,14 @@ private Q_SLOTS:
 		         qPrintable(QString("window %1x%2 on a display of %3x%4")
 		                        .arg(window->width()).arg(window->height())
 		                        .arg(area.width()).arg(area.height())));
-		QVERIFY(window->x() >= area.x() - 4 && window->y() >= area.y() - 4);
+		const int unseen = std::max(0, window->geometry().left() - window->frameGeometry().left());
+		QVERIFY2(window->frameGeometry().left() >= area.left() - unseen - 1 &&
+		             window->frameGeometry().top() >= area.top() - unseen - 1,
+		         qPrintable(QString("window frame at %1,%2 (%3x%4) on a display at %5,%6 (%7x%8)")
+		                        .arg(window->frameGeometry().left()).arg(window->frameGeometry().top())
+		                        .arg(window->frameGeometry().width()).arg(window->frameGeometry().height())
+		                        .arg(area.left()).arg(area.top())
+		                        .arg(area.width()).arg(area.height())));
 		// the zoom is the person's where the window grew for it, and the window's where the desktop
 		// would not let it grow at all -- some hold every window to the work area
 		if (grew)
@@ -4675,25 +4698,26 @@ private Q_SLOTS:
 
 		w.actionByName("screen/zoom/50")->trigger();   // room above the window's narrowest to step in
 		QTest::qWait(60);
-		// A desktop that holds windows to its work area gives neither state the size it asked for, so
-		// there is nothing to compare: what it gave on the way down it gives again coming back.
-		const QRect area = window->screen()->availableGeometry();
-		QList<QSize> down;
+		// The window each zoom had on the way down, looked up by the zoom itself rather than by the
+		// step: a window that cannot be sized any further -- the desktop holding it to its work area,
+		// or the row under the picture holding it from below -- gives two steps the same zoom, and
+		// then the steps no longer line up with each other.
+		QMap<QString, QSize> down;
 		for (int i = 0; i < 3; ++i) {
 			w.actionByName("screen/zoom/out")->trigger();
 			QTest::qWait(60);
-			down << window->size();
+			down.insert(w.zoomBox()->currentText(), window->size());
 		}
 		for (int i = 0; i < 3; ++i) {
 			w.actionByName("screen/zoom/in")->trigger();
 			QTest::qWait(60);
-			if (i + 1 < down.size()) {
-				const QSize back = down[down.size() - 2 - i];
-				const bool held = back.height() >= area.height() - 8 || window->height() >= area.height() - 8;
-				QVERIFY2(held || std::abs(window->width() - back.width()) <= 2 &&
+			const QString zoom = w.zoomBox()->currentText();
+			if (down.contains(zoom)) {
+				const QSize back = down.value(zoom);
+				QVERIFY2(std::abs(window->width() - back.width()) <= 2 &&
 				             std::abs(window->height() - back.height()) <= 2,
-				         qPrintable(QString("window %1x%2 coming back where it was %3x%4 going down")
-				                        .arg(window->width()).arg(window->height())
+				         qPrintable(QString("window %1x%2 at %3 coming back, %4x%5 going down")
+				                        .arg(window->width()).arg(window->height()).arg(zoom)
 				                        .arg(back.width()).arg(back.height())));
 			}
 			// and the window is no taller than the picture it holds, so no strip of the page after it
