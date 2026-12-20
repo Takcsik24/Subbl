@@ -40,8 +40,14 @@ public:
 	double Scale() const { return scale_; }
 	/// Set the scale (clamped to 1.6%..10000%: window zoom times content zoom). `anchor` is a viewport point that stays where it is.
 	void SetScale(double scale, std::optional<QPoint> anchor = std::nullopt);
-	/// Scale at which the widest page just fits `width` pixels, never above 100% (no upscaling).
-	double FitScale(int width) const;
+	/// Scale at which the widest page just fits `width` pixels, by default never above 100% (no
+	/// upscaling). `most` raises that ceiling for the detached screen, which fills its own window
+	/// whatever size that is, as Aegisub's detached video display does.
+	double FitScale(int width, double most = 1.0) const;
+	/// How wide the widest page is, in its own pixels (0 with no pages).
+	long long WidestPage() const;
+	/// One page's own pixel size (empty when there is no such page).
+	QSize PageSize(size_t index) const;
 	void ResetPan();                   ///< like Aegisub's Reset Video Pan: fit the pages to the pane (up to 100%) and recentre
 	void SetPageSpacing(int px);       ///< gap between pages, in page pixels
 	int PageSpacing() const { return spacing_; }

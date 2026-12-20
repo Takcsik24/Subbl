@@ -719,6 +719,7 @@ if qt6_dep.found()
         'src/subbl_qt/paste_over_dialog.cpp',
     'src/subbl_qt/search_dialog.cpp',
     'src/subbl_qt/select_lines_dialog.cpp',
+        'src/subbl_qt/free_to_grow.cpp',
         'src/subbl_qt/main_window.cpp',
         'src/subbl_qt/options_dialog.cpp',
         'src/subbl_qt/paths.cpp',
