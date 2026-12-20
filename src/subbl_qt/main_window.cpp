@@ -37,6 +37,8 @@
 #endif
 #include "subbl/charset.h"
 #include "subbl/document.h"
+#include "subbl_qt/free_to_grow.h"
+
 #include "subbl/export.h"
 #include "subbl/bubble.h"
 #include "subbl/bubble_lines.h"
@@ -3231,6 +3233,10 @@ void MainWindow::DetachScreen(bool detach) {
 		detached_screen_ = window;
 		connect(window, &QDialog::finished, this, [this] { DetachScreen(false); });
 		window->show();
+		// Free to be made larger than the display, which a zoom can ask for: the window keeps no
+		// maximum size of its own, which would cost it the maximise button, and tells the desktop
+		// itself instead. Asked for once the window is up, so the handle watched is the one it keeps.
+		subbl_qt::KeepItFreeToGrow(window);
 		// Aegisub's window opens at the size the docked display had, and that display is exactly the
 		// video at its zoom, so the picture keeps the zoom it was at and fills the window with no black
 		// bars anywhere. Subbl's docked screen is a pane of its own size that pages scroll through, so
@@ -3268,6 +3274,7 @@ void MainWindow::DetachScreen(bool detach) {
 		if (window) {
 			QSignalBlocker quiet(window);
 			for (QAction *a : actions_) window->removeAction(a);
+			subbl_qt::LetItGoAgain(window);   // the desktop may hand this window's handle to another
 			window->close();
 		}
 		detached_screen_ = nullptr;
