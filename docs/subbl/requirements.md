@@ -310,6 +310,9 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - The height the screen gives up when it is detached goes to the subtitle grid, not to the edit panel,
   because in `frame_main.cpp` the grid is the only one of the three with a proportion and takes
   everything left over. Attaching it again puts the two back where they were.
+- A zoom step leaves the zoom it starts from, even where that zoom sits a hair off a step: the
+  detached screen's comes from the room the window gives the picture, so it is 37.54% rather than
+  37.5%, and rounding back onto the step below would hold the picture at that one size for ever.
 - Fit widest gives way only to a zoom the person asks for that the pane cannot take -- judged by the
   room the pane ended up giving the picture, not by the sum beforehand, which is a pixel or two out
   when what sits round the picture changes with the size and would start zooming a step early. Pages opened in a window too
@@ -321,10 +324,13 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
 - "Aligning the widest image to the screen automatically" governs the detached screen as well: with it
   on the page's width fills the window and the page scrolls below, as it does docked; with it off the
   whole page is fitted in and the side that runs out first decides, the way Aegisub letterboxes its
-  frame into a free-size display. With it on only the width is asked of the window and the window
-  keeps its height, since a page is far taller than it is wide and asking for its whole height would
-  put the window's own bottom off the display; a window is never made taller than the display for a
-  zoom either, though it may be made wider, as Aegisub's may. Either way the picture goes back to
+  frame into a free-size display. The window is asked for the page's whole size at that zoom either
+  way; a page is far taller than it is wide, so that height is often more than any display has, and
+  the window is held to the display rather than asked for less, so that a zoom down still shortens
+  the window to the page while a zoom up never puts the window's own bottom off the screen. It may
+  still be made wider than the display, as Aegisub's may. The window is never asked for a size it
+  would refuse either, since the refusal comes back as a resize of its own and would be taken for the
+  person reaching for the window's edge. Either way the picture goes back to
   filling the window whenever the window could take the zoom, a window that cannot grow included:
   nothing else would put it back, since a window that does not change size sends no resize for the
   fit to follow. Where the window could not take it -- it is maximised, as large as the desktop will

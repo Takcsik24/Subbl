@@ -4610,6 +4610,47 @@ private Q_SLOTS:
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 
+	void zoomStepsLeaveAZoomTheWindowWorkedOut() {
+		// The detached screen's zoom comes from the room the window gives the picture, so it sits a
+		// hair off a step -- 37.54%, not 37.5%. A step from it has to leave it rather than round back
+		// onto the step below it, or the wheel holds the picture at that one size for ever.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1300, 820);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1340, 1900)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		const QRect area = window->screen()->availableGeometry();
+		window->move(area.topLeft());
+		window->resize(area.size());
+		QTest::qWait(60);
+
+		QWheelEvent down(QPointF(10, 10), w.zoomBox()->mapToGlobal(QPointF(10, 10)), QPoint(),
+		                 QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+		double was = w.screen()->Scale();
+		for (int i = 0; i < 3; ++i) {
+			QApplication::sendEvent(w.zoomBox(), &down);
+			QTest::qWait(40);
+			QVERIFY2(w.screen()->Scale() < was - 0.01, "every wheel step down must make it smaller");
+			was = w.screen()->Scale();
+			// and the window follows the page down rather than keeping its height
+			QVERIFY(window->height() <= area.height());
+		}
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenFitsTheWidestPageWhenThatIsTheSetting() {
 		// "Aligning the widest image to the screen automatically" governs the detached screen as well:
 		// with it on the page's width fills the window and the page scrolls below, as it does docked.
