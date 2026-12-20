@@ -4755,7 +4755,7 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
-		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 300)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 2400, 300)));   // wider than the pane at any zoom here
 		QApplication::processEvents();
 		auto fits = [&] {
 			return std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
@@ -4765,11 +4765,11 @@ private Q_SLOTS:
 		w.actionByName("screen/zoom/100")->trigger();
 		QApplication::processEvents();
 		QVERIFY(!fits());                                     // past the pane, as Aegisub's does
-		QVERIFY(w.screen()->PageRect(0).width() == 1600);
+		QVERIFY(w.screen()->PageRect(0).width() == 2400);
 
 		w.actionByName("screen/zoom/50")->trigger();
 		QApplication::processEvents();
-		QVERIFY(w.screen()->viewport()->width() < 1600 * 0.5);   // the pane cannot take 50% either
+		QVERIFY(w.screen()->viewport()->width() < 2400 * 0.5);   // the pane cannot take 50% either
 		QVERIFY2(fits(), qPrintable(QString("picture %1 in a pane of %2")
 		                                .arg(w.screen()->PageRect(0).width())
 		                                .arg(w.screen()->viewport()->width())));
@@ -4802,6 +4802,95 @@ private Q_SLOTS:
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+
+	void theBarsShowAegisubsPictures() {
+		// Every button on the toolbars carries the picture Aegisub's own command gives it (CMD_ICON),
+		// packed into the program from src/bitmaps/button, so the two read alike. A button given none
+		// keeps its name instead, which is why the pictures are checked rather than assumed.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+
+		const char *const named[] = {
+		    // the main toolbar, in its order
+		    "subtitle/new", "subtitle/open", "subtitle/save", "screen/zoom/in", "screen/zoom/out",
+		    "tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector",
+		    "am/manager", "tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck",
+		    "app/options", "grid/tags/cycle",
+		    // the visual tools
+		    "visual/standard", "visual/drag", "visual/rotate/z", "visual/rotate/xy",
+		    "visual/perspective", "visual/scale", "visual/clip", "visual/vector_clip",
+		    // the vector clip's own bar
+		    "visual/vclip/drag", "visual/vclip/line", "visual/vclip/bicubic", "visual/vclip/convert",
+		    "visual/vclip/insert", "visual/vclip/remove", "visual/vclip/freehand",
+		    "visual/vclip/freehand_smooth",
+		    // and the perspective tool's
+		    "visual/persp/plane", "visual/persp/lock_outer", "visual/persp/grid",
+		    "visual/persp/orgmode",
+		};
+		for (const char *name : named) {
+			QAction *action = w.actionByName(name);
+			QVERIFY2(action, name);
+			QVERIFY2(!action->icon().isNull(), name);
+			// and the picture is a picture, at the size the bar asks for
+			const QPixmap drawn = action->icon().pixmap(QSize(24, 24));
+			QVERIFY2(!drawn.isNull() && drawn.width() > 0, name);
+		}
+	}
+
+	void theOrgModeButtonShowsWhichModeItIsOn() {
+		// Aegisub gives each \org mode its own picture; the one button that cycles through them wears
+		// the picture of the mode it is on.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+
+		QAction *org = w.actionByName("visual/persp/orgmode");
+		QVERIFY(org);
+		auto picture = [&] { return org->icon().pixmap(QSize(24, 24)).toImage(); };
+		const QImage first = picture();
+		org->trigger();
+		QApplication::processEvents();
+		const QImage second = picture();
+		QVERIFY(second != first);
+		org->trigger();
+		QApplication::processEvents();
+		QVERIFY(picture() != second);
+		org->trigger();   // and round again to where it started
+		QApplication::processEvents();
+		QCOMPARE(picture(), first);
+	}
+
+	void theToolbarFollowsTheIconSizeSetting() {
+		// Aegisub's "App/Toolbar Icon Size", which its toolbars take up as soon as it changes.
+		QSettings().setValue("app/toolbar_icon_size", 32);
+		auto restore = qScopeGuard([] { QSettings().remove("app/toolbar_icon_size"); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QApplication::processEvents();
+		QToolBar *bar = w.findChild<QToolBar *>("mainToolBar");
+		QVERIFY(bar);
+		QCOMPARE(bar->iconSize(), QSize(32, 32));
+
+		w.SetToolbarIconSize(48);
+		QApplication::processEvents();
+		QCOMPARE(bar->iconSize(), QSize(48, 48));
+		QCOMPARE(QSettings().value("app/toolbar_icon_size").toInt(), 48);
 	}
 
 	void detachedScreenSizesItselfFromTheWidestPage() {

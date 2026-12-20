@@ -143,6 +143,7 @@ public:
 	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
 	/// Aegisub option "App/Show Toolbar", remembered.
 	void SetShowToolbar(bool on);
+	void SetToolbarIconSize(int size);
 	/// Aegisub option "Limits/MRU": how many files a Recent menu holds (0..16).
 	static int MruLimit();
 	/// True while the linked page images of this project are read from disk (Aegisub's
@@ -285,6 +286,7 @@ private:
 	                   const QKeySequence &shortcut = QKeySequence(), bool enabled = false);
 	void BuildMenus();
 	void BuildToolBar();
+	static QSize ToolbarIconSize();   ///< Aegisub's "Toolbar Icon Size" for the main toolbar
 	void BuildCentral();
 	void WireActions();
 	void OnDocumentChanged(subbl::DocumentChange const &change);

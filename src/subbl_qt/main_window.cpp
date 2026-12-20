@@ -38,6 +38,7 @@
 #include "subbl/charset.h"
 #include "subbl/document.h"
 #include "subbl_qt/free_to_grow.h"
+#include "subbl_qt/icons.h"
 
 #include "subbl/export.h"
 #include "subbl/bubble.h"
@@ -359,30 +360,53 @@ void MainWindow::BuildMenus() {
 	AddAction(help, "app/log", T("&Log Window"));
 }
 
+namespace {
+
+/// Let a button that was given no picture show its name, so nothing goes missing from a bar: a
+/// toolbar shows pictures alone, and a button with neither picture nor text is a blank.
+void ShowTheText(QToolBar *bar) {
+	for (QAction *action : bar->actions()) {
+		if (!action->icon().isNull()) continue;
+		if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(action)))
+			button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+	}
+}
+
+}   // namespace
+
+QSize MainWindow::ToolbarIconSize() {
+	// Aegisub's "Toolbar Icon Size", which its toolbars read for the pictures they ask the commands
+	// for (toolbar.cpp), and which it offers on the General page. 16 is its default.
+	const int size = QSettings().value("app/toolbar_icon_size", 16).toInt();
+	return QSize(size, size);
+}
+
 void MainWindow::BuildToolBar() {
 	toolbar_ = addToolBar(T("Main"));
 	toolbar_->setObjectName("mainToolBar");
 	toolbar_->setMovable(false);
 
-	// Order from the requirements, section 6. Existing menu actions are reused.
-	// Short labels keep every button visible until icons arrive; the tooltip has the full name.
-	struct Entry { const char *name; const char *label; const char *full; };
+	// Order from the requirements, section 6. Existing menu actions are reused, and each button shows
+	// the picture Aegisub's own command gives it (CMD_ICON), so the two bars read alike. The short
+	// label stays on the action for a button that has no picture and for the overflow menu, and the
+	// tooltip has the full name, as Aegisub's does.
+	struct Entry { const char *name; const char *label; const char *full; const char *icon; };
 	static const Entry entries[] = {
-		{"subtitle/new", "New", nullptr},
-		{"subtitle/open", "Open", nullptr},
-		{"subtitle/save", "Save", nullptr},
-		{"screen/zoom/in", "Zoom +", "Zoom image in"},
-		{"screen/zoom/out", "Zoom -", "Zoom image out"},
-		{"tool/style/manager", "Styles", nullptr},
-		{"subtitle/properties", "Script", nullptr},
-		{"subtitle/attachment", "Attach", "Open the attachment list"},
-		{"tool/font_collector", "Fonts", nullptr},
-		{"am/manager", "Automation", nullptr},
-		{"tool/style/assistant", "Styling", nullptr},
-		{"tool/translation_assistant", "Translate", nullptr},
-		{"subtitle/spellcheck", "Spelling", nullptr},
-		{"app/options", "Config", nullptr},
-		{"grid/tags/cycle", "Tags", "Cycle through tag hiding modes"},
+		{"subtitle/new", "New", nullptr, "new_toolbutton"},
+		{"subtitle/open", "Open", nullptr, "open_toolbutton"},
+		{"subtitle/save", "Save", nullptr, "save_toolbutton"},
+		{"screen/zoom/in", "Zoom +", "Zoom image in", "zoom_in_button"},
+		{"screen/zoom/out", "Zoom -", "Zoom image out", "zoom_out_button"},
+		{"tool/style/manager", "Styles", nullptr, "style_toolbutton"},
+		{"subtitle/properties", "Script", nullptr, "properties_toolbutton"},
+		{"subtitle/attachment", "Attach", "Open the attachment list", "attach_button"},
+		{"tool/font_collector", "Fonts", nullptr, "font_collector_button"},
+		{"am/manager", "Automation", nullptr, "automation_toolbutton"},
+		{"tool/style/assistant", "Styling", nullptr, "styling_toolbutton"},
+		{"tool/translation_assistant", "Translate", nullptr, "translation_toolbutton"},
+		{"subtitle/spellcheck", "Spelling", nullptr, "spellcheck_toolbutton"},
+		{"app/options", "Config", nullptr, "options_button"},
+		{"grid/tags/cycle", "Tags", "Cycle through tag hiding modes", "toggle_tag_hiding"},
 	};
 	for (const auto &e : entries) {
 		QAction *action = actionByName(e.name);
@@ -392,8 +416,11 @@ void MainWindow::BuildToolBar() {
 		if (full.endsWith("...")) full.chop(3);
 		action->setIconText(T(e.label));
 		action->setToolTip(full);
+		action->setIcon(subbl_qt::Icon(e.icon));
 		toolbar_->addAction(action);
 	}
+	ShowTheText(toolbar_);   // a button left without a picture says its name instead
+	toolbar_->setIconSize(ToolbarIconSize());
 
 	auto *toggle = actionByName("app/toggle/toolbar");
 	toggle->setCheckable(true);
@@ -422,27 +449,40 @@ void MainWindow::BuildCentral() {
 	// Standard sets the position on a double-click; in Subbl it adds a bubble, and positioning by
 	// double-click is left to the Drag tool, which Aegisub gives it as well.
 	visual_group_ = new QActionGroup(this);
-	struct ToolEntry { const char *name; const char *label; const char *help; QKeySequence key; };
+	struct ToolEntry {
+		const char *name;
+		const char *label;
+		const char *help;
+		QKeySequence key;
+		const char *icon;
+	};
 	const ToolEntry tools[] = {
-	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", QKeySequence("A")},
-	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S")},
-	    {"visual/rotate/z", "Rotate Z", "Rotate subtitles on their Z axis", QKeySequence("D")},
-	    {"visual/rotate/xy", "Rotate XY", "Rotate subtitles on their X and Y axes", QKeySequence("F")},
+	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", QKeySequence("A"),
+	     "visual_standard"},
+	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S"), "visual_move"},
+	    {"visual/rotate/z", "Rotate Z", "Rotate subtitles on their Z axis", QKeySequence("D"),
+	     "visual_rotatez"},
+	    {"visual/rotate/xy", "Rotate XY", "Rotate subtitles on their X and Y axes", QKeySequence("F"),
+	     "visual_rotatexy"},
 	    {"visual/perspective", "Apply 3D Perspective",
-	     "Rotate and shear subtitles to make them fit a given quad's perspective", QKeySequence("G")},
-	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H")},
-	    {"visual/clip", "Clip", "Clip subtitles to a rectangle", QKeySequence("J")},
-	    {"visual/vector_clip", "Vector Clip", "Clip subtitles to a vectorial area", QKeySequence("K")},
+	     "Rotate and shear subtitles to make them fit a given quad's perspective", QKeySequence("G"),
+	     "visual_perspective"},
+	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H"), "visual_scale"},
+	    {"visual/clip", "Clip", "Clip subtitles to a rectangle", QKeySequence("J"), "visual_clip"},
+	    {"visual/vector_clip", "Vector Clip", "Clip subtitles to a vectorial area", QKeySequence("K"),
+	     "visual_vector_clip"},
 	};
 	for (auto const &tool : tools) {
 		auto *a = AddAction(nullptr, tool.name, T(tool.label), tool.key);
 		a->setCheckable(true);
 		a->setEnabled(true);   // these are switches, not commands, so no on() handler enables them
 		a->setToolTip(T(tool.help));
+		a->setIcon(subbl_qt::Icon(tool.icon));
 		visual_group_->addAction(a);
 		visual_tools_->addAction(a);
 	}
 	actionByName("visual/standard")->setChecked(true);
+	ShowTheText(visual_tools_);
 
 	// The vector clip's own bar, which Aegisub puts beside the tools while that tool is on
 	// (visual_tool_vector_clip.cpp SetToolbar): drag, line and bezier; convert, insert and remove;
@@ -452,26 +492,31 @@ void MainWindow::BuildCentral() {
 	clip_bar_->setOrientation(Qt::Vertical);
 	clip_bar_->setMovable(false);
 	clip_group_ = new QActionGroup(this);
-	struct ClipEntry { const char *name; const char *label; const char *help; };
+	struct ClipEntry { const char *name; const char *label; const char *help; const char *icon; };
 	const ClipEntry clip_tools[] = {
-	    {"visual/vclip/drag", "Drag", "Drag control points"},
-	    {"visual/vclip/line", "Line", "Appends a line"},
-	    {"visual/vclip/bicubic", "Bicubic", "Appends a bezier bicubic curve"},
-	    {"visual/vclip/convert", "Convert", "Converts a segment between line and bicubic"},
-	    {"visual/vclip/insert", "Insert", "Inserts a control point"},
-	    {"visual/vclip/remove", "Remove", "Removes a control point"},
-	    {"visual/vclip/freehand", "Freehand", "Draws a freehand shape"},
-	    {"visual/vclip/freehand_smooth", "Freehand smooth", "Draws a smoothed freehand shape"},
+	    {"visual/vclip/drag", "Drag", "Drag control points", "visual_vector_clip_drag"},
+	    {"visual/vclip/line", "Line", "Appends a line", "visual_vector_clip_line"},
+	    {"visual/vclip/bicubic", "Bicubic", "Appends a bezier bicubic curve",
+	     "visual_vector_clip_bicubic"},
+	    {"visual/vclip/convert", "Convert", "Converts a segment between line and bicubic",
+	     "visual_vector_clip_convert"},
+	    {"visual/vclip/insert", "Insert", "Inserts a control point", "visual_vector_clip_insert"},
+	    {"visual/vclip/remove", "Remove", "Removes a control point", "visual_vector_clip_remove"},
+	    {"visual/vclip/freehand", "Freehand", "Draws a freehand shape", "visual_vector_clip_freehand"},
+	    {"visual/vclip/freehand_smooth", "Freehand smooth", "Draws a smoothed freehand shape",
+	     "visual_vector_clip_freehand_smooth"},
 	};
 	for (auto const &entry : clip_tools) {
 		auto *a = AddAction(nullptr, entry.name, T(entry.label));
 		a->setCheckable(true);
 		a->setEnabled(true);
 		a->setToolTip(T(entry.help));
+		a->setIcon(subbl_qt::Icon(entry.icon));
 		clip_group_->addAction(a);
 		clip_bar_->addAction(a);
 	}
 	actionByName("visual/vclip/drag")->setChecked(true);
+	ShowTheText(clip_bar_);
 	clip_bar_->setVisible(false);
 
 	// The perspective tool's own bar (visual_tool_perspective.cpp SetToolbar): the surrounding
@@ -481,24 +526,28 @@ void MainWindow::BuildCentral() {
 	persp_bar_->setObjectName("perspectiveBar");
 	persp_bar_->setOrientation(Qt::Vertical);
 	persp_bar_->setMovable(false);
-	struct PerspEntry { const char *name; const char *label; const char *help; bool check; };
+	struct PerspEntry { const char *name; const char *label; const char *help; bool check; const char *icon; };
 	const PerspEntry persp_tools[] = {
 	    {"visual/persp/plane", "Show Surrounding Plane",
-	     "Toggles showing a second quad for the ambient 3D plane", true},
+	     "Toggles showing a second quad for the ambient 3D plane", true, "visual_perspective_plane"},
 	    {"visual/persp/lock_outer", "Lock Outer Quad",
 	     "When the surrounding plane is also visible, switches which quad is locked. If inactive, "
 	     "the inner quad can only be resized without changing the perspective plane. If active, "
-	     "this holds for the outer quad instead.", true},
-	    {"visual/persp/grid", "Show Grid", "Toggles showing a 3D grid in the visual perspective tool", true},
-	    {"visual/persp/orgmode", "\\org Mode: Center", "Cycles through the three \\org modes", false},
+	     "this holds for the outer quad instead.", true, "visual_perspective_lock_outer"},
+	    {"visual/persp/grid", "Show Grid", "Toggles showing a 3D grid in the visual perspective tool", true,
+	     "visual_perspective_grid"},
+	    {"visual/persp/orgmode", "\\org Mode: Center", "Cycles through the three \\org modes", false,
+	     "visual_perspective_orgmode_center"},
 	};
 	for (auto const &entry : persp_tools) {
 		auto *a = AddAction(nullptr, entry.name, T(entry.label));
 		a->setCheckable(entry.check);
 		a->setEnabled(true);
 		a->setToolTip(T(entry.help));
+		a->setIcon(subbl_qt::Icon(entry.icon));
 		persp_bar_->addAction(a);
 	}
+	ShowTheText(persp_bar_);
 	persp_bar_->setVisible(false);
 
 	screen_ = new ScreenWidget;
@@ -2231,9 +2280,16 @@ void MainWindow::ApplyPerspSettings() {
 	     "contains line breaks."},
 	    {"\\org Mode: Keep", "Fixes the position of \\org"},
 	};
-	const OrgLabel &org = org_labels[(persp_org_ >> 4) % 3];
+	// and the picture on the button is the one Aegisub gives the mode's own command, so the button
+	// says which mode it is on without being read
+	static const char *const org_icons[] = {"visual_perspective_orgmode_center",
+	                                        "visual_perspective_orgmode_nofax",
+	                                        "visual_perspective_orgmode_keep"};
+	const int which = (persp_org_ >> 4) % 3;
+	const OrgLabel &org = org_labels[which];
 	QAction *org_action = actionByName("visual/persp/orgmode");
 	org_action->setText(T(org.label));
+	org_action->setIcon(subbl_qt::Icon(org_icons[which]));
 	org_action->setToolTip(T(org.label) + QString(". ") + T("Click to cycle.") + "\n" + T(org.help));
 
 	QSettings settings_file;
@@ -3484,6 +3540,14 @@ void MainWindow::SetShowToolbar(bool on) {
 	if (toolbar_) toolbar_->setVisible(on);
 }
 
+void MainWindow::SetToolbarIconSize(int size) {
+	// Aegisub option "App/Toolbar Icon Size", which its toolbars follow as soon as it changes
+	// (toolbar.cpp OnIconSizeChange). Only the main toolbar reads it there, and only here: the
+	// visual tools keep the size they are drawn at, as Aegisub's do.
+	QSettings().setValue("app/toolbar_icon_size", size);
+	if (toolbar_) toolbar_->setIconSize(ToolbarIconSize());
+}
+
 void MainWindow::SetVisualToolsAutohide(bool on) {
 	visual_autohide_ = on;
 	QSettings().setValue("tool/visual_autohide", on);
@@ -3610,6 +3674,8 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetToolbarIconSize(
+		    settings.value("app/toolbar_icon_size", OptionsDialog::kDefaultToolbarIconSize).toInt());
 		dialog.SetThemeMode(theme::Current());
 		dialog.SetCallTips(EditBox::CallTipsEnabled());
 		dialog.SetColourTheme(colours::CurrentTheme());
@@ -3675,6 +3741,7 @@ void MainWindow::OpenOptions() {
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		SetShowToolbar(dialog.ShowToolbar());
+		SetToolbarIconSize(dialog.ToolbarIconSize());
 		if (dialog.ThemeMode() != theme::Current()) {
 			theme::SetCurrent(dialog.ThemeMode());
 			theme::Apply();
