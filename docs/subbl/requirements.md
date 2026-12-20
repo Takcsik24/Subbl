@@ -301,9 +301,10 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   that is held to the display: its own bottom row -- the seek bar at the left, the zoom box at the
   right -- would otherwise be pushed off the screen with nothing on screen to bring it back. It is
   sized like any other window and stays maximised while it is: a zoom wanting less room brings it
-  down to the picture, a zoom wanting more grows it back out to the display, and whatever is past the
-  display the picture takes, running past the window and panning as the docked picture runs past its
-  pane -- which is what the docked screen does once its pane is full. That is what Aegisub's window does, because wxWidgets'
+  down to the picture, a zoom wanting more grows it back out to the display and no further. A window
+  sized down out of maximised is still maximised as far as the desktop is concerned -- its title bar
+  still offers to restore it -- so it is still the one held to the display; restoring it by hand
+  gives an ordinary window, which grows past the display like any other. That is what Aegisub's window does, because wxWidgets'
   `SetSize` asks the desktop for a size and Windows gives a maximised window one without taking it
   out of maximised. Qt's `QWidget::resize` does not do that -- on a maximised window it records the
   size as that window's normal geometry and leaves the window where it is, which would shrink the
@@ -311,12 +312,22 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   asked instead, which is the same call wx makes. Where a desktop refuses a size for a maximised
   window outright, the window leaves maximised to take one and is put back at the top left corner the
   maximised window had, the display's own.
-  And where the window cannot grow at all -- it is maximised, or as large as the
-  desktop will have it -- the zoom still counts: the picture goes to the size asked for and runs past
-  the window, scrolling and panning, as the docked picture runs past its pane. It is then a picture sized by hand,
-  so the window stops saying how big it is until Reset Screen Pan hands it back (Aegisub's
-  `reset_pan`), which also means the window's own resize event, arriving once the desktop has thought
-  about it, cannot undo the zoom. The fit that the docked screen does (Fit widest, which only ever
+  And where the window cannot take the zoom at all -- it is maximised, or as narrow as the row
+  under the picture allows -- the window decides the zoom instead of the other way round: the box
+  falls back to the zoom the window shows and the picture stays fitted in it, never larger or
+  smaller than the window. That is Aegisub's detached window exactly. There the display is added
+  to the box with `wxEXPAND` and fills the window, `FitClientSizeToVideo` asks the top level
+  window for `video size * zoom` and then gives the display only what the window really gave
+  (`SetClientSize(cs + top->GetSize() - oldSize)`), and `PositionVideo` works the zoom out afresh
+  from that client size -- `windowZoomValue = content_height / vidH` -- and writes it into the
+  box. So the number in a detached window's box is always the one the window gave, which is why
+  it reads 90.5% or 108.333%, and a zoom it could not take is never kept: from 87.5% in a
+  maximised window a step up asks for 100%, the window grows back out to the display, and the
+  box reads the 90.5% that fills it rather than the picture being magnified past it. Making the
+  picture larger than the window is the content zoom's business, Ctrl and the wheel
+  (`contentZoomValue * (1 +/- 0.125)`), which does not touch the box and is undone by Reset
+  Screen Pan (Aegisub's `reset_pan`). Running past the room there is belongs to the docked
+  screen, whose display is pinned to the zoom's size and clipped by the pane. The fit that the docked screen does (Fit widest, which only ever
   zooms out and stops at 100%) is left out of all this.
 - "Aligning the widest image to the screen automatically" governs the detached window as well as the
   docked one: the window's size at a zoom, and the zoom it works out from its own size, both come
