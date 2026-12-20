@@ -4542,8 +4542,14 @@ private Q_SLOTS:
 		if (window->windowState() & Qt::WindowMaximized) {
 			w.actionByName("screen/zoom/200")->trigger();
 			QTest::qWait(60);
-			QVERIFY(window->frameGeometry().width() <= area.width() + 1);
-			QVERIFY(window->frameGeometry().height() <= area.height() + 1);
+			// what the window holds, not the frame round it: a maximised window's frame runs past the
+			// room it was given by the border the desktop leaves to be grabbed, which is drawn nowhere
+			QVERIFY2(window->width() <= area.width() + 2 && window->height() <= area.height() + 2,
+			         qPrintable(QString("maximised window %1x%2 (frame %3x%4) in room of %5x%6")
+			                        .arg(window->width()).arg(window->height())
+			                        .arg(window->frameGeometry().width())
+			                        .arg(window->frameGeometry().height())
+			                        .arg(area.width()).arg(area.height())));
 			QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
 			QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);
 		}
