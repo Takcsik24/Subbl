@@ -4354,12 +4354,12 @@ private Q_SLOTS:
 		                        .arg(w.screen()->viewport()->width())));
 	}
 
-	void detachedScreenMaximisedZoomsTheImageAndThenComesDownToIt() {
-		// A maximised window has reached its size, so a zoom asking for more room does not move it: the
-		// picture grows past it and is panned, as Aegisub does once a window or a pane has its size. A
-		// zoom asking for less sizes the window to the picture while it stays maximised, which is what
-		// the desktop does for Aegisub's window, and it keeps the top left corner it had, the
-		// display's own.
+	void detachedScreenMaximisedComesDownToThePicture() {
+		// A maximised window has reached its size, so a zoom asking for more room cannot be given it:
+		// the box falls back to the zoom the window shows, as Aegisub's detached window works it out
+		// afresh from the client size. A zoom asking for less sizes the window to the picture while it
+		// stays maximised, which is what the desktop does for Aegisub's window, and it keeps the top
+		// left corner it had, the display's own.
 		QSettings().setValue("screen/detached/enabled", false);
 		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
@@ -4385,20 +4385,23 @@ private Q_SLOTS:
 		QVERIFY(std::abs(full - std::min(double(w.screen()->viewport()->width()) / 600,
 		                                 double(w.screen()->viewport()->height()) / 850)) < 0.01);
 
-		// a zoom wanting more room than the display can give grows the picture, which then pans, as
-		// the docked picture pans past its pane; the window itself never grows past the display
+		// While it is maximised, a zoom wanting more room than the display can give leaves the picture
+		// fitted and the box at the zoom the window shows: a maximised window is not grown past the
+		// display, so there is no room to give it. (A desktop that makes a window leave maximised to
+		// take a size at all -- Qt's offscreen platform does -- has an ordinary window by now, and an
+		// ordinary one does grow past the display, which is what the test below this one is for.)
 		const QSize was = window->size();
-		const int tall = w.screen()->PageRect(0).height();
+		const double shown = w.screen()->Scale();
 		w.actionByName("screen/zoom/in")->trigger();
 		QTest::qWait(40);
-		QVERIFY(w.screen()->PageRect(0).height() > tall);
-		QVERIFY(window->width() <= was.width() && window->height() <= was.height());
-		w.actionByName("screen/zoom/200")->trigger();
-		QTest::qWait(40);
-		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
-		// 200% wants more room than the display has both ways, so the window is back at the size the
-		// display allows with nothing more to give
-		QCOMPARE(window->size(), was);
+		if (window->windowState() & Qt::WindowMaximized) {
+			QVERIFY(std::abs(w.screen()->Scale() - shown) < 0.02);
+			QVERIFY(window->width() <= was.width() && window->height() <= was.height());
+			w.actionByName("screen/zoom/200")->trigger();
+			QTest::qWait(40);
+			QVERIFY(std::abs(w.screen()->Scale() - shown) < 0.02);
+			QCOMPARE(window->size(), was);
+		}
 
 		// and one wanting less sizes it, still maximised, still in the display's corner
 		const QPoint corner = window->frameGeometry().topLeft();
@@ -4406,7 +4409,7 @@ private Q_SLOTS:
 		QTest::qWait(60);
 		const double fit = std::min(double(w.screen()->viewport()->width()) / 600,
 		                            double(w.screen()->viewport()->height()) / 850);
-		// 50%, or what the window the desktop gave could hold of it
+		// 50%, or what the window the desktop gave could show of it
 		QVERIFY(std::abs(w.screen()->Scale() - 0.5) < 0.02 || std::abs(w.screen()->Scale() - fit) < 0.01);
 		// the window came down to the picture, rather than the picture shrinking inside a window
 		// still filling the display
@@ -4472,8 +4475,9 @@ private Q_SLOTS:
 	void detachedScreenGrowsPastTheDisplayUnlessItIsMaximised() {
 		// Aegisub does not hold a detached window to the display: a zoom asking for more room than the
 		// display has makes the window larger than the display and the picture grows with it. Only a
-		// maximised window stops there -- it cannot grow at all -- and then the picture takes the zoom
-		// and runs past the window, as the docked picture runs past its pane.
+		// maximised window stops there -- it is the desktop's own window filling the screen and its
+		// bottom row would go off it -- and there the zoom stops too, the box falling back to the one
+		// the window shows.
 		QSettings().setValue("screen/detached/enabled", false);
 		QSettings().setValue("screen/fit_widest", false);
 		QTemporaryDir dir;
@@ -4515,8 +4519,11 @@ private Q_SLOTS:
 			QTest::qWait(60);
 			QVERIFY(window->frameGeometry().width() <= area.width() + 1);
 			QVERIFY(window->frameGeometry().height() <= area.height() + 1);
-			QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
-			QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);
+			// and the zoom stops with it: the box falls back to the zoom the window shows
+			const double fit = std::min(double(w.screen()->viewport()->width()) / 1332,
+			                            double(w.screen()->viewport()->height()) / 1915);
+			QVERIFY(std::abs(w.screen()->Scale() - fit) < 0.01);
+			QVERIFY(w.screen()->Scale() < 2.0);
 		}
 
 		w.actionByName("screen/detach")->trigger();
@@ -4585,11 +4592,12 @@ private Q_SLOTS:
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 
-	void detachedScreenZoomsPastAWindowThatCannotGrow() {
-		// A zoom asks the window for the room it needs, but a window that is already as large as it can
-		// be -- maximised, or as large as the desktop will have it -- cannot give it. The zoom is not
-		// thrown away for that: the picture runs past the window and scrolls, as the docked picture runs
-		// past its pane, and Reset Screen Pan hands it back to the window.
+	void detachedScreenFallsBackToWhatTheWindowCanShow() {
+		// A zoom asks the window for the room it needs, and a window that cannot give it -- maximised,
+		// or as large as the desktop will have it -- decides the zoom instead: the box falls back to
+		// what the window shows and the picture stays fitted in it, as Aegisub's `freeSize` display
+		// does, where `PositionVideo` works the zoom out from the client size every time. Making the
+		// picture larger than the window is the content zoom's business, Ctrl and the wheel.
 		QSettings().setValue("screen/detached/enabled", false);
 		QSettings().setValue("screen/fit_widest", false);   // the whole page fitted in, as Aegisub letterboxes
 		QTemporaryDir dir;
@@ -4612,14 +4620,26 @@ private Q_SLOTS:
 
 		w.actionByName("screen/zoom/200")->trigger();
 		QApplication::processEvents();
-		QCOMPARE(w.screen()->Scale(), 2.0);
-		QCOMPARE(w.zoomBox()->currentText(), QString("200%"));
-		QVERIFY(w.screen()->horizontalScrollBar()->maximum() > 0);   // and it scrolls to the rest
+		QVERIFY(std::abs(w.screen()->Scale() - fitted) < 0.01);   // the window had no room to give
+		QVERIFY(w.screen()->PageRect(0).width() <= w.screen()->viewport()->width() + 2);
+		QTest::qWait(80);                                         // and the desktop's own resize agrees
+		QVERIFY(std::abs(w.screen()->Scale() - fitted) < 0.01);
 
-		// the resize the desktop sends back for this very zoom arrives once it has thought about it,
-		// and that must not undo the zoom
-		QTest::qWait(80);
-		QCOMPARE(w.screen()->Scale(), 2.0);
+		// Ctrl and the wheel is what makes the picture larger than the window, as it is in Aegisub,
+		// and it leaves the zoom box alone
+		const int fitted_wide = w.screen()->PageRect(0).width();
+		const QString box = w.zoomBox()->currentText();
+		QWheelEvent zoom(QPointF(40, 40), w.screen()->viewport()->mapToGlobal(QPointF(40, 40)), QPoint(),
+		                 QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+		QApplication::sendEvent(w.screen()->viewport(), &zoom);
+		QTest::qWait(40);
+		QVERIFY(w.screen()->PageRect(0).width() > fitted_wide);
+		// the box still says the window's own zoom: Scale() carries the content zoom on top of it, as
+		// Aegisub's contentZoomValue multiplies windowZoomValue without touching the box
+		QCOMPARE(w.zoomBox()->currentText(), box);
+		w.actionByName("screen/reset_pan")->trigger();
+		QTest::qWait(40);
+		QCOMPARE(w.screen()->PageRect(0).width(), fitted_wide);
 
 		// but a window the person resizes takes the picture back into its own hands
 		window->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
@@ -4633,7 +4653,7 @@ private Q_SLOTS:
 		QTest::qWait(40);
 		w.actionByName("screen/zoom/200")->trigger();
 		QTest::qWait(40);
-		QCOMPARE(w.screen()->Scale(), 2.0);
+		QVERIFY(w.screen()->Scale() < 2.0);   // again, the pinned window decides
 
 		w.actionByName("screen/reset_pan")->trigger();
 		QApplication::processEvents();
@@ -4694,11 +4714,12 @@ private Q_SLOTS:
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 
-	void detachedScreenZoomsDownInAWindowThatCannotShrink() {
-		// A window as large as the display will have it, or as small as what sits under the picture
-		// allows, cannot be sized for a zoom -- and that must not leave the zoom box dead: the picture
-		// takes the zoom, smaller than the window. Nor may the window be made taller than the display
-		// for a zoom, or its own bottom -- the seek bar, the zoom box -- goes off the screen.
+	void detachedScreenZoomsDownByBringingTheWindowDown() {
+		// A window as large as the display will have it is still sized by a zoom down: it comes down to
+		// the picture, step after step, and the picture with it. Only the row under the picture stops
+		// it, and from there the zoom is the one the window can show. The window is never made taller
+		// than the display for a zoom either, or its own bottom -- the seek bar, the zoom box -- goes
+		// off the screen.
 		QSettings().setValue("screen/detached/enabled", false);
 		QSettings().setValue("screen/fit_widest", true);
 		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
@@ -4724,10 +4745,16 @@ private Q_SLOTS:
 
 		int was = w.screen()->PageRect(0).width();
 		for (int i = 0; i < 3; ++i) {
+			const int narrow = window->width();
 			w.actionByName("screen/zoom/out")->trigger();
 			QTest::qWait(40);
 			const int now = w.screen()->PageRect(0).width();
-			QVERIFY2(now < was, "a zoom out must make the picture smaller, window or no window");
+			// the window comes down and the picture with it, unless the window could not come down at
+			// all -- the row under the picture is as narrow as it goes -- and then its own zoom stands
+			if (window->width() != narrow)
+				QVERIFY2(now < was, "a zoom out must bring the window down and the picture with it");
+			else
+				QVERIFY(std::abs(now - w.screen()->viewport()->width()) <= 2);
 			was = now;
 			QVERIFY(window->height() <= area.height());   // and the window stays on the display
 			QVERIFY(window->y() + window->height() <= area.bottom() + 2);
@@ -4770,9 +4797,14 @@ private Q_SLOTS:
 		                 QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
 		double was = w.screen()->Scale();
 		for (int i = 0; i < 3; ++i) {
+			const int narrow = window->width();
 			QApplication::sendEvent(w.zoomBox(), &down);
 			QTest::qWait(40);
-			QVERIFY2(w.screen()->Scale() < was - 0.01, "every wheel step down must make it smaller");
+			// smaller, unless the window could not come down at all and its own zoom stands
+			if (window->width() != narrow)
+				QVERIFY2(w.screen()->Scale() < was - 0.01, "every wheel step down must make it smaller");
+			else
+				QVERIFY(std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2);
 			was = w.screen()->Scale();
 			// and the window follows the page down rather than keeping its height
 			QVERIFY(window->height() <= area.height());
@@ -4825,13 +4857,11 @@ private Q_SLOTS:
 		QVERIFY2(fills_width(), qPrintable(QString("picture %1 in a window of %2")
 		                                       .arg(w.screen()->PageRect(0).width())
 		                                       .arg(w.screen()->viewport()->width())));
-		// and a zoom it cannot hold runs past it, as it does docked past the pane
+		// and a zoom it cannot take falls back to the one it can show, so the width still fills
 		w.actionByName("screen/zoom/200")->trigger();
 		QTest::qWait(40);
-		QVERIFY(w.screen()->PageRect(0).width() > pinned);
-		w.actionByName("screen/reset_pan")->trigger();
-		QTest::qWait(40);
 		QVERIFY(fills_width());
+		QVERIFY(w.screen()->PageRect(0).width() <= pinned + 2);
 		window->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
 
 		// with the setting off it is the whole page that is fitted, so the shorter side decides
