@@ -1481,7 +1481,14 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		const bool painting = detached_screen_ && detached_screen_->updatesEnabled();
 		if (painting) detached_screen_->setUpdatesEnabled(false);
 		auto paint_again = qScopeGuard([this, painting] {
-			if (painting && detached_screen_) detached_screen_->setUpdatesEnabled(true);
+			if (!painting || !detached_screen_) return;
+			detached_screen_->setUpdatesEnabled(true);
+			// Everything in the window is drawn again, and the picture area asked for by itself: it
+			// scrolls, so it keeps its own account of what is dirty, and the pieces that moved while
+			// nothing was being drawn are not in it -- a strip of the page where it used to end would
+			// stay on screen under the new one.
+			detached_screen_->update();
+			screen_->viewport()->update();
 		});
 		// What the window was giving the picture before any of this: measured now, while the picture is
 		// still at the zoom it was at, because setting the new zoom brings scroll bars in and out and
