@@ -3200,12 +3200,11 @@ void MainWindow::DetachScreen(bool detach) {
 		// around in its own way (`SetMinSize(1, 1)` once the dialog is up).
 		lay->setSizeConstraint(QLayout::SetNoConstraint);
 		window->setMinimumSize(1, 1);
-		// And free to be made larger than the display, which a zoom can ask for. Windows holds a window
-		// to the desktop's work area unless the program says otherwise, and Qt only says otherwise --
-		// in the MINMAXINFO the desktop asks it for -- when the window has a maximum size of its own,
-		// so without this a zoom asking for more than the display has is quietly refused and the
-		// picture is left at what the display can take.
-		window->setMaximumSize(QWIDGETSIZE_MAX - 1, QWIDGETSIZE_MAX - 1);
+		// The window keeps no maximum size of its own. Giving it one to tell Windows that a zoom may
+		// make it larger than the display costs the maximise button -- a window with a maximum size
+		// cannot be maximised -- and the desktop held the window to its work area regardless, so it
+		// bought nothing. Telling Windows itself, through the MINMAXINFO it asks for, is the way to do
+		// that, and it is not done here.
 		right_sizes_ = right_split_->sizes();
 		top_split_->widget(0)->setParent(nullptr);
 		lay->addWidget(screen_block_);

@@ -4769,6 +4769,35 @@ private Q_SLOTS:
 		                                .arg(w.screen()->viewport()->width())));
 	}
 
+	void detachedScreenCanBeMaximised() {
+		// The window keeps the desktop's own buttons, maximise among them. A window that declares a
+		// maximum size of its own loses that button on Windows, which is what giving it one to let a
+		// zoom grow it past the display cost.
+		QSettings().setValue("screen/detached/enabled", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1000, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+
+		QVERIFY(window->windowFlags() & Qt::WindowMaximizeButtonHint);
+		QCOMPARE(window->maximumSize(), QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
+		window->setWindowState(window->windowState() | Qt::WindowMaximized);
+		QTest::qWait(60);
+		QVERIFY(window->windowState() & Qt::WindowMaximized);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+
 	void detachedScreenSizesItselfFromTheWidestPage() {
 		// "Aligning the widest image to the screen" governs the detached window as well: its size at a
 		// zoom, and the zoom it works out from its own size, both come from the widest page, as the
