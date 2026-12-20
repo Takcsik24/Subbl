@@ -1483,6 +1483,11 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		auto paint_again = qScopeGuard([this, painting] {
 			if (painting && detached_screen_) detached_screen_->setUpdatesEnabled(true);
 		});
+		// What the window was giving the picture before any of this: measured now, while the picture is
+		// still at the zoom it was at, because setting the new zoom brings scroll bars in and out and
+		// moves the room about by itself, which is not the window giving anything.
+		const double fit_before = DetachedFit();
+		const QSize had = detached_screen_ ? detached_screen_->size() : QSize();
 		// The picture goes to the zoom first and the window is measured after, or the scroll bars that
 		// come and go with the zoom would take their room out of the window afterwards and leave the
 		// picture a little short of it.
@@ -1493,8 +1498,6 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// size times the zoom (`FitClientSizeToVideo`). A page is far taller than it is wide, so that
 		// height is often more than any display has; the window is held to the display rather than
 		// asked for less, so that a zoom down still shortens the window to the page.
-		// what the window was giving the picture before it was asked for this zoom's room
-		const double fit_before = DetachedFit();
 		ResizeDetachedTo(want_w, page.height() * asked);
 		window_scale_ = asked;
 		screen_->SetScale(asked);
@@ -1513,9 +1516,14 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// sized by hand, and the window stops saying how big it is until the person sizes the window
 		// themselves or Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the
 		// window's own resize event, arriving once the desktop has thought about it, cannot undo it.
+		// The window gave the picture nothing where it did not change size at all, and where it did
+		// but the fit is what it was -- it grew taller, say, while the width is what the fit goes by.
+		// Either way the zoom is the picture's to take. Both are looked at because a zoom brings scroll
+		// bars in and out by itself, which moves the fit about without the window having given a thing.
 		const double fit_now = DetachedFit();
-		detached_zoom_held_ = fit_now > 0 && std::abs(fit_now - fit_before) < 0.002 &&
-		                      std::abs(asked - fit_now) > 0.02;
+		const bool gave_nothing = (detached_screen_ && detached_screen_->size() == had) ||
+		                          std::abs(fit_now - fit_before) < 0.002;
+		detached_zoom_held_ = fit_now > 0 && gave_nothing && std::abs(asked - fit_now) > 0.02;
 		fit_active_ = !detached_zoom_held_;
 		if (fit_active_) FitDetached();
 		// What the window was left at, so that the resize the desktop sends back for this very zoom is
@@ -1786,7 +1794,13 @@ void MainWindow::ResizeDetachedTo(double w, double h) {
 		// once the layout has caught up, and that would be taken for the person reaching for the
 		// window's edge and would fit the picture again, undoing the zoom. Asking only for what the
 		// window will take leaves the picture to keep the zoom, smaller than the window.
-		const int narrowest = std::max(screen_block_->sizeHint().width(), window->minimumSizeHint().width());
+		// As narrow as the window can be made, not as narrow as the row under the picture would like:
+		// that row wraps to a second line when it is squeezed, the way it does in the docked pane, and
+		// the passes here give the window back the height the wrap took. Holding the window at the
+		// row's unwrapped width instead would stop a zoom down early and leave the picture standing in
+		// a window wider than it needs, where the docked pane keeps coming down with the picture.
+		const int narrowest =
+		    std::max(screen_block_->minimumSizeHint().width(), window->minimumSizeHint().width());
 		const int shortest = std::max(1, window->minimumSizeHint().height());
 		const QSize wanted(std::clamp(window->width() + int(std::lround(w)) - view->width(),
 		                              narrowest, std::max(narrowest, widest)),

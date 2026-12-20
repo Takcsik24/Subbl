@@ -178,6 +178,7 @@ public:
 	void DetachScreen(bool detach);
 	bool ScreenIsDetached() const { return detached_; }
 	QDialog *detachedScreen() const { return detached_screen_.data(); }
+	QWidget *screenBlock() const { return screen_block_; }   ///< for the tests
 	/// Whether the screen is meant to be in a window of its own, which outlives the window itself:
 	/// Aegisub's `Video/Detached/Enabled`, which survives closing the video and closing the program.
 	bool ScreenDetachWanted() const { return detach_wanted_; }

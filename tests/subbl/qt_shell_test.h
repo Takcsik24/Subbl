@@ -4595,6 +4595,56 @@ private Q_SLOTS:
 		QSettings().setValue("screen/detached/enabled", false);
 	}
 
+	void detachedScreenComesDownPastTheRowUnderThePicture() {
+		// Zooming out brings the window down with the picture, as the docked pane comes down with it,
+		// and it goes on past the width the row under the picture would like for itself -- that row
+		// wraps to a second line, the way it does in the pane. Stopping at the row's own width instead
+		// left the picture standing in a window wider than it needed, and put a zoom of the window's
+		// own working out in the middle of the steps: 37.5%, 25%, then 17.2% rather than 12.5%.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", true);
+		auto restore = qScopeGuard([] { QSettings().setValue("screen/fit_widest", false); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1300, 850);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1400, 2000)));
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(50);
+
+		auto fills_width = [&] {
+			return std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
+		};
+		const int row = w.screenBlock()->sizeHint().width();   // what that row would like for itself
+		for (int i = 0; i < 6 && window->width() > row; ++i) {
+			const int was = window->width();
+			w.actionByName("screen/zoom/out")->trigger();
+			QTest::qWait(50);
+			QVERIFY2(window->width() < was, "a zoom out brings the window down with the picture");
+			QVERIFY(fills_width());   // and the picture fills it the whole way down
+		}
+		QVERIFY2(window->width() <= row,
+		         qPrintable(QString("window %1, the row under the picture asks for %2")
+		                        .arg(window->width()).arg(row)));
+		QVERIFY(fills_width());
+		// and the window is still a window: it cannot go under what it can be made, and from there the
+		// picture takes the zoom by itself
+		const int least = std::max(w.screenBlock()->minimumSizeHint().width(),
+		                           window->minimumSizeHint().width());
+		QVERIFY(window->width() >= least - 2);
+
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QSettings().setValue("screen/detached/enabled", false);
+	}
+
 	void detachedScreenSizesItselfFromTheWidestPage() {
 		// "Aligning the widest image to the screen" governs the detached window as well: its size at a
 		// zoom, and the zoom it works out from its own size, both come from the widest page, as the
