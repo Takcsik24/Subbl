@@ -292,7 +292,15 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   than any display, and a window taller than the screen puts its own zoom box out of reach. Aegisub's
   opens at the size of its docked display, which the main window keeps within the display, so the
   question does not arise there. The picture is then letterboxed into the room there is, as the docked
-  one is. A zoom asked for afterwards does grow it past the display:
+  one is. A zoom asked for afterwards does grow it past the display, and on
+  Windows the window has to say so itself: the desktop asks each window how large it may be made
+  (WM_GETMINMAXINFO) and holds it to the work area unless the window answers otherwise, and Qt
+  answers only for a window that has a maximum size of its own -- which costs that window its
+  maximise button. So the detached window answers the desktop directly
+  (`src/subbl_qt/free_to_grow.cpp`, kept apart so that windows.h stays out of the rest of the
+  program), raising only the size the window may be sized to: what a maximised window gets is
+  left to the desktop, so maximising still fills the display and no more, and the smallest size
+  stays Qt's to say.
   Aegisub's `FitClientSizeToVideo` just asks for the video's size at the zoom, so a large zoom makes
   the window larger than the display and the picture grows right along with it, and only the place
   the window opens at is held to the display. The window's top left corner is kept on the display
