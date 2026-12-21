@@ -23,6 +23,7 @@
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
 #include "../../src/subbl_qt/translation_assistant_dialog.h"
+#include "../../src/subbl_qt/icons.h"
 #include "../../src/subbl_qt/main_window.h"
 #include "../../src/subbl_qt/screen_widget.h"
 #include "../../src/subbl_qt/colours.h"
@@ -4924,6 +4925,40 @@ private Q_SLOTS:
 	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
+	/// Aegisub's menus show beside an entry the picture its command wears (CMD_ICON in src/command),
+	/// so every menu entry here wears the picture of the Aegisub command of the same name, and an
+	/// entry whose command wears none -- Paste Lines Over, Check for Updates -- shows none.
+	void theMenusWearAegisubsPictures() {
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+		int entries = 0;
+		std::function<void(QMenu *)> walk = [&](QMenu *menu) {
+			for (QAction *a : menu->actions()) {
+				if (a->isSeparator()) continue;
+				if (a->menu()) { walk(a->menu()); continue; }
+				++entries;
+				const bool wears = subbl_qt::CommandIcon(a->objectName()) != nullptr;
+				QVERIFY2(a->icon().isNull() != wears,
+				         qPrintable(QString("%1 (%2): %3").arg(a->text(), a->objectName(),
+				                    wears ? "Aegisub shows a picture and this has none"
+				                          : "Aegisub shows none and this has one")));
+			}
+		};
+		for (QAction *top : w.menuBar()->actions())
+			if (top->menu()) walk(top->menu());
+		QVERIFY(entries > 50);
+
+		// some by hand, from Aegisub's own command files
+		for (const char *name : {"edit/undo", "edit/line/copy", "subtitle/find", "grid/swap",
+		                         "help/website", "app/about", "app/log", "screen/detach"})
+			QVERIFY2(!w.actionByName(name)->icon().isNull(), name);
+		for (const char *name : {"edit/line/paste/over", "app/updates", "screen/zoom/100",
+		                         "screen/reset_pan"})
+			if (QAction *a = w.actionByName(name)) QVERIFY2(a->icon().isNull(), name);
+	}
+
 	/// The window is shown first at its own size and then maximised, as main() does, and on the way
 	/// the edit panel gets wide enough for the buttons to move up beside the margin boxes
 	/// (subs_edit_box.cpp OnSize). Qt shows a moved widget a moment after the move, so the row they

@@ -203,6 +203,8 @@ QAction *MainWindow::AddAction(QMenu *menu, const QString &name, const QString &
                                const QKeySequence &shortcut, bool enabled) {
 	auto *action = new QAction(text, this);
 	action->setObjectName(name);
+	// the picture Aegisub's menu shows beside the entry, which it takes from the command
+	if (const char *icon = subbl_qt::CommandIcon(name)) action->setIcon(subbl_qt::Icon(icon));
 	if (!shortcut.isEmpty()) action->setShortcut(shortcut);
 	action->setEnabled(enabled);
 	if (menu) menu->addAction(action);

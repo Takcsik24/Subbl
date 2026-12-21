@@ -20,6 +20,7 @@
 #pragma once
 
 #include <QIcon>
+#include <QString>
 
 namespace subbl_qt {
 
@@ -33,5 +34,9 @@ QIcon Icon(const char *name);
 
 /// Whether a picture was packed under this name at all.
 bool HaveIcon(const char *name);
+
+/// The picture Aegisub's command of this name wears (its CMD_ICON in src/command), which is what
+/// Aegisub's menus show beside the entry; null where the command wears none.
+const char *CommandIcon(QString const &command);
 
 }   // namespace subbl_qt
