@@ -95,6 +95,8 @@
 #include <QtTest>
 #include <QStyleFactory>
 
+#include "subbl_qt/icons.h"
+
 #include <optional>
 
 using subbl_qt::MainWindow;
@@ -4888,6 +4890,75 @@ private Q_SLOTS:
 	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
+	void scratchDarkProbe() {
+		QPalette night;
+		night.setColor(QPalette::Window, QColor(32, 32, 32));
+		night.setColor(QPalette::WindowText, QColor(230, 230, 230));
+		night.setColor(QPalette::Base, QColor(26, 26, 32));
+		night.setColor(QPalette::Text, QColor(230, 230, 230));
+		night.setColor(QPalette::Button, QColor(60, 60, 60));
+		night.setColor(QPalette::ButtonText, QColor(230, 230, 230));
+		const QPalette was = QApplication::palette();
+		QApplication::setPalette(night);
+		MainWindow w;
+		w.resize(1400, 820);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QApplication::processEvents();
+		QTest::qWait(80);
+		w.grab().save("/tmp/claude-0/shot_dark.png");
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		const QPoint at = bold->mapTo(&w, QPoint(0, 0));
+		qInfo("bold at %d,%d  %dx%d", at.x(), at.y(), bold->width(), bold->height());
+		QApplication::setPalette(was);
+	}
+
+	/// Aegisub draws its pictures for a light window, and never meets a dark one. Qt follows the
+	/// system's, so on a dark window the black line art would all but disappear -- the colour
+	/// buttons keeping their red A and losing their black B, which reads as a picture cut in half.
+	/// A dark picture is turned about for a dark window; one Aegisub drew in colour is left alone,
+	/// since turning that about would put a black page where New's white one was.
+	void theDarkPicturesAreTurnedAboutForADarkWindow() {
+		auto ink = [](QIcon const &picture) {
+			const QImage drawn =
+			    picture.pixmap(16, 16).toImage().convertToFormat(QImage::Format_ARGB32);
+			qint64 weight = 0, light = 0;
+			for (int y = 0; y < drawn.height(); ++y) {
+				for (int x = 0; x < drawn.width(); ++x) {
+					const QColor pixel = drawn.pixelColor(x, y);
+					light += qint64(pixel.lightness()) * pixel.alpha();
+					weight += pixel.alpha();
+				}
+			}
+			return weight == 0 ? 255 : int(light / weight);
+		};
+
+		const QPalette was = QApplication::palette();
+		QPalette day = was;
+		day.setColor(QPalette::Button, QColor(240, 240, 240));
+		QApplication::setPalette(day);
+		const int bold_by_day = ink(subbl_qt::Icon("button_bold"));
+		const int colour_by_day = ink(subbl_qt::Icon("button_color_one"));
+		const int page_by_day = ink(subbl_qt::Icon("new_toolbutton"));
+
+		QPalette night = was;
+		night.setColor(QPalette::Button, QColor(45, 45, 45));
+		QApplication::setPalette(night);
+		const int bold_by_night = ink(subbl_qt::Icon("button_bold"));
+		const int colour_by_night = ink(subbl_qt::Icon("button_color_one"));
+		const int page_by_night = ink(subbl_qt::Icon("new_toolbutton"));
+		QApplication::setPalette(was);
+
+		QVERIFY2(bold_by_day < 100, qPrintable(QString("B by day: %1").arg(bold_by_day)));
+		QVERIFY2(bold_by_night > 155, qPrintable(QString("B by night: %1").arg(bold_by_night)));
+		// the B of the colour buttons comes up with it, rather than the A being left on its own
+		QVERIFY2(colour_by_night > colour_by_day + 80,
+		         qPrintable(QString("AB by day %1, by night %2").arg(colour_by_day).arg(colour_by_night)));
+		// and the same picture answers to the window it is drawn in, without the bars being built
+		// again, so a window that turns dark while the program is open is followed
+		QCOMPARE(page_by_night, page_by_day);
+	}
+
 	void theEditButtonsLeaveRoomForTheirPictures() {
 		MainWindow w;
 		w.resize(1200, 800);

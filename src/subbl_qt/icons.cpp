@@ -21,8 +21,12 @@
 
 #include "libresrc.h"
 
+#include <QApplication>
 #include <QHash>
+#include <QIconEngine>
 #include <QImage>
+#include <QPainter>
+#include <QPalette>
 #include <QPixmap>
 
 namespace subbl_qt {
@@ -103,6 +107,93 @@ const Packed *Find(const char *name) {
 	return nullptr;
 }
 
+/// Whether the buttons these pictures sit on are dark ones.
+bool NightOutside() {
+	return QApplication::palette().color(QPalette::Button).lightness() < 128;
+}
+
+/// How light a picture's ink is, over what it actually paints and no more.
+int Ink(QImage picture) {
+	picture = picture.convertToFormat(QImage::Format_ARGB32);
+	qint64 weight = 0, light = 0;
+	for (int y = 0; y < picture.height(); ++y) {
+		auto const *const line = reinterpret_cast<const QRgb *>(picture.constScanLine(y));
+		for (int x = 0; x < picture.width(); ++x) {
+			const int alpha = qAlpha(line[x]);
+			if (alpha == 0) continue;
+			light += qint64(QColor(line[x]).lightness()) * alpha;
+			weight += alpha;
+		}
+	}
+	return weight == 0 ? 255 : int(light / weight);
+}
+
+/// Aegisub's pictures are drawn for a light window: black line art, with a colour here and there --
+/// the red A of the colour buttons, the green tick. Aegisub itself never meets a dark window, so it
+/// says nothing about this, but Qt follows the system's, and on a dark one the black all but
+/// disappears: the colour buttons keep their red A and lose their black B, which reads as a picture
+/// cut in half. Turn such a picture's lightness about, keeping its hue and how strong its colour is,
+/// and the black becomes white while the red A stays a red A and the green tick a green tick.
+///
+/// Only the pictures that are dark to begin with: the ones Aegisub draws in colour -- the white page
+/// of New, the folder of Open, the floppy of Save -- are plain enough on a dark window as they are,
+/// and turning those about would only put a black page where the white one was.
+QImage AfterDark(QImage picture) {
+	picture = picture.convertToFormat(QImage::Format_ARGB32);
+	for (int y = 0; y < picture.height(); ++y) {
+		auto *const line = reinterpret_cast<QRgb *>(picture.scanLine(y));
+		for (int x = 0; x < picture.width(); ++x) {
+			const QRgb pixel = line[x];
+			const int alpha = qAlpha(pixel);
+			if (alpha == 0) continue;
+			int hue = 0, colourfulness = 0, lightness = 0;
+			QColor(qRed(pixel), qGreen(pixel), qBlue(pixel)).getHsl(&hue, &colourfulness, &lightness);
+			const QColor turned = QColor::fromHsl(std::max(hue, 0), colourfulness, 255 - lightness);
+			line[x] = qRgba(turned.red(), turned.green(), turned.blue(), alpha);
+		}
+	}
+	return picture;
+}
+
+/// A picture that knows both ways round and picks when it is drawn, so that a window turning dark
+/// or light while the program is open is followed without the bars being built again.
+class TwoWays : public QIconEngine {
+public:
+	TwoWays(QIcon day, QIcon night) : day_(std::move(day)), night_(std::move(night)) {}
+
+	void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override {
+		Now().paint(painter, rect, Qt::AlignCenter, mode, state);
+	}
+
+	QPixmap pixmap(QSize const &size, QIcon::Mode mode, QIcon::State state) override {
+		return Now().pixmap(size, mode, state);
+	}
+
+	QPixmap scaledPixmap(QSize const &size, QIcon::Mode mode, QIcon::State state, qreal scale) override {
+		// What comes in is in the screen's own pixels; QIcon asks in the window's.
+		const QSize asked(qRound(size.width() / scale), qRound(size.height() / scale));
+		return Now().pixmap(asked, scale, mode, state);
+	}
+
+	QSize actualSize(QSize const &size, QIcon::Mode mode, QIcon::State state) override {
+		return Now().actualSize(size, mode, state);
+	}
+
+	QList<QSize> availableSizes(QIcon::Mode mode, QIcon::State state) override {
+		return Now().availableSizes(mode, state);
+	}
+
+	bool isNull() override { return day_.isNull(); }
+	QIconEngine *clone() const override { return new TwoWays(day_, night_); }
+	QString key() const override { return QStringLiteral("subbl"); }
+
+private:
+	QIcon const &Now() const { return NightOutside() ? night_ : day_; }
+
+	QIcon day_;
+	QIcon night_;
+};
+
 }   // namespace
 
 QIcon Icon(const char *name) {
@@ -111,14 +202,25 @@ QIcon Icon(const char *name) {
 	const auto found = made.constFind(key);
 	if (found != made.constEnd()) return found.value();
 
-	QIcon icon;
+	QList<QImage> images;
 	if (const Packed *one = Find(name)) {
 		for (const Picture &picture : one->pictures) {
 			QImage image;
-			if (image.loadFromData(picture.data, int(picture.size), "PNG"))
-				icon.addPixmap(QPixmap::fromImage(image));
+			if (image.loadFromData(picture.data, int(picture.size), "PNG")) images.append(image);
 		}
 	}
+	// The smallest picture says for the whole set, so that one size of a picture is not turned about
+	// while another of the same picture is not.
+	const bool too_dark = !images.isEmpty() && Ink(images.constFirst()) < 100;
+
+	QIcon day;
+	QIcon night;
+	for (QImage const &image : images) {
+		day.addPixmap(QPixmap::fromImage(image));
+		if (too_dark) night.addPixmap(QPixmap::fromImage(AfterDark(image)));
+	}
+	QIcon icon;
+	if (!day.isNull()) icon = QIcon(new TwoWays(day, too_dark ? night : day));
 	made.insert(key, icon);
 	return icon;
 }

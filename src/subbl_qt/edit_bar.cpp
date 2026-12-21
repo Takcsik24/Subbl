@@ -39,8 +39,13 @@ public:
 	/// After the contents change shape (a row moved, a row shown), size them again and tell the
 	/// panel what the row now needs.
 	void Relay() {
-		inside_->setGeometry(0, 0, std::max(width(), inside_->minimumSizeHint().width()),
-		                     std::max(height(), inside_->minimumSizeHint().height()));
+		const QSize needs = inside_->minimumSizeHint();
+		// A row is cut off at the panel's edge, as a wx sizer row is, and that is a cut across its
+		// width. Its height is another matter: a panel with less room than its rows need would
+		// otherwise squeeze this one and take the bottom off the buttons standing in it, so the row
+		// holds on to the height they need whatever the panel has to give.
+		setMinimumHeight(needs.height());
+		inside_->setGeometry(0, 0, std::max(width(), needs.width()), std::max(height(), needs.height()));
 		updateGeometry();
 	}
 
