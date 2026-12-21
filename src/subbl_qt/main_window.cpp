@@ -3294,6 +3294,12 @@ void MainWindow::DetachScreen(bool detach) {
 		right_split_->setStretchFactor(0, 0);
 		right_split_->setStretchFactor(1, 1);
 		if (QWidget *panel = top_split_->widget(0)) {
+			// The panel is about to be as wide as the window, and at that width the edit box's buttons
+			// may move up beside the margin boxes (subs_edit_box.cpp OnSize), which changes the height
+			// it asks for. That happens as the posted layout passes run -- the moved buttons are shown
+			// a moment later still -- so they are let run before the panel is measured, or the panel
+			// is given the height it had with the buttons on a row of their own.
+			for (int pass = 0; pass < 3; ++pass) QCoreApplication::sendPostedEvents();
 			if (panel->layout()) panel->layout()->activate();
 			const int all = right_split_->height();
 			const int wants = panel->sizeHint().height();

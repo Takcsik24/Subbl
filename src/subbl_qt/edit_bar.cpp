@@ -5,6 +5,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QEvent>
 #include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -51,6 +52,16 @@ protected:
 	void resizeEvent(QResizeEvent *event) override {
 		QWidget::resizeEvent(event);
 		Relay();
+	}
+
+	/// The contents lay themselves out, and when they change shape they say so with a LayoutRequest
+	/// to this row, which has no layout of its own to hand it to. It has to be heard: when the
+	/// buttons move in from the row below, they arrive hidden -- Qt shows a moved widget a moment
+	/// later -- so the row first measures itself without them, and only this tells it they are back.
+	/// Unheard, the row kept the height it had without them and cut the bottom off the buttons.
+	bool event(QEvent *event) override {
+		if (event->type() == QEvent::LayoutRequest) Relay();
+		return QWidget::event(event);
 	}
 
 private:

@@ -4893,105 +4893,43 @@ private Q_SLOTS:
 	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
-	/// Temporary, out again once the answer is in: the owner's buttons are short at the bottom on
-	/// startup and whole once a project is open, under Subbl's own Dark theme. The earlier report ran
-	/// without the theme applied. This applies it as main() does, before the window is built, and
-	/// measures at startup and again with a file open, in both themes.
-	void reportTheButtonsUnderTheTheme() {
-		const subbl_qt::theme::Mode was = subbl_qt::theme::Current();
-		for (subbl_qt::theme::Mode mode : {subbl_qt::theme::Mode::Dark, subbl_qt::theme::Mode::Light}) {
-			subbl_qt::theme::SetCurrent(mode);
-			subbl_qt::theme::Apply();
-			QApplication::processEvents();
-
-			MainWindow w;
-			w.resize(1500, 820);
-			w.show();
-			QVERIFY(QTest::qWaitForWindowExposed(&w));
-			QApplication::processEvents();
-			QTest::qWait(400);
-
-			auto *bold = w.findChild<QPushButton *>("boldButton");
-			QVERIFY(bold);
-			QWidget *panel = w.editBar()->parentWidget();
-			auto report = [&](const char *when) {
-				auto face = [](QImage const &drawn, QPoint at, QSize how_big, QRgb behind) {
-					QRect painted;
-					for (int y = 0; y < how_big.height(); ++y)
-						for (int x = 0; x < how_big.width(); ++x) {
-							const QPoint pixel = at + QPoint(x, y);
-							if (pixel.x() >= drawn.width() || pixel.y() >= drawn.height()) continue;
-							if (drawn.pixel(pixel) != behind) painted |= QRect(x, y, 1, 1);
-						}
-					return painted;
-				};
-				const QImage alone = bold->grab().toImage().convertToFormat(QImage::Format_ARGB32);
-				const QImage through = panel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
-				const QPoint at = bold->mapTo(panel, QPoint(0, 0));
-				const QRgb behind = through.pixel(at - QPoint(2, 0));
-				const QRect a = face(alone, QPoint(0, 0), bold->size(), behind);
-				const QRect b = face(through, at, bold->size(), behind);
-				// what Windows actually put on the screen, rather than a fresh render: a strip round
-				// the button, from 4px above it to 4px below
-				QRect c;
-				int rows_on_screen = 0;
-				if (QScreen *screen = w.windowHandle() ? w.windowHandle()->screen() : QGuiApplication::primaryScreen()) {
-					const QPoint top_left = bold->mapToGlobal(QPoint(-4, -4));
-					const QPoint in_window = w.mapFromGlobal(top_left);
-					const QPixmap shot = screen->grabWindow(w.winId(), in_window.x(), in_window.y(),
-					                                        bold->width() + 8, bold->height() + 8);
-					const QImage seen = shot.toImage().convertToFormat(QImage::Format_ARGB32);
-					rows_on_screen = seen.height();
-					if (!seen.isNull()) c = face(seen, QPoint(4, 4), bold->size(), seen.pixel(1, seen.height() / 2));
-					QString column;
-					for (int y = 0; y < seen.height(); ++y)
-						column += QString::number(qGray(seen.pixel(4 + bold->width() / 2 - 6, y))) + ' ';
-					qInfo("THEME %s %s screen column: %s", mode == subbl_qt::theme::Mode::Dark ? "dark" : "light",
-					      when, qPrintable(column));
-				}
-				{
-					QString rows;
-					if (QLayout *bar = w.editBar()->layout())
-						for (int i = 0; i < bar->count(); ++i)
-							if (QWidget *row = bar->itemAt(i)->widget())
-								rows += QString("%1:%2/%3 ").arg(i).arg(row->height()).arg(row->sizeHint().height());
-					QWidget *clipped = bold->parentWidget()->parentWidget()->parentWidget();
-					const QScreen *on = w.windowHandle() ? w.windowHandle()->screen() : nullptr;
-					qInfo("THEME %s %s | font %s %.1fpt %dpx | dpr %.2f dpi %.0f | clipped row %d (least %d) | bar rows %s",
-					      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when,
-					      qPrintable(QApplication::font().family()), QApplication::font().pointSizeF(),
-					      QFontMetrics(QApplication::font()).height(), w.devicePixelRatioF(),
-					      on ? on->logicalDotsPerInch() : 0.0, clipped->height(),
-					      clipped->minimumHeight(), qPrintable(rows));
-				}
-				qInfo("THEME %s %s on screen (%d rows grabbed) %d,%d %dx%d",
-				      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when, rows_on_screen,
-				      c.x(), c.y(), c.width(), c.height());
-				QWidget *inside = bold->parentWidget();
-				QWidget *strip = inside->parentWidget();
-				qInfo("THEME %s %s | style %s scheme %d | enabled %d | button %dx%d at y %d in inside %d, row %d (hint %d) | panel %d | alone %d,%d %dx%d | through %d,%d %dx%d",
-				      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when,
-				      qPrintable(QApplication::style()->objectName()),
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-				      int(QGuiApplication::styleHints()->colorScheme()),
-#else
-				      -1,
-#endif
-				      int(bold->isEnabled()),
-				      bold->width(), bold->height(), bold->y(), inside->height(), strip->height(),
-				      strip->sizeHint().height(), panel->height(), a.x(), a.y(), a.width(), a.height(),
-				      b.x(), b.y(), b.width(), b.height());
-			};
-			report("startup");
-			QTemporaryDir dir;
-			QVERIFY(w.OpenFile(WriteAss(dir)));
-			QApplication::processEvents();
-			QTest::qWait(400);
-			report("file-open");
-		}
-		subbl_qt::theme::SetCurrent(was);
-		subbl_qt::theme::Apply();
+	/// The window is shown first at its own size and then maximised, as main() does, and on the way
+	/// the edit panel gets wide enough for the buttons to move up beside the margin boxes
+	/// (subs_edit_box.cpp OnSize). Qt shows a moved widget a moment after the move, so the row they
+	/// move into first measures itself without them; it has to hear when they are back, or it keeps
+	/// the height it had without them and cuts the bottom off the buttons -- which is what the owner
+	/// saw at every startup, until opening a project laid the panel out again.
+	void theButtonsKeepTheirHeightWhenTheyMoveRows() {
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QApplication::processEvents();
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		QVERIFY(bold);
+		auto check = [&](const char *when) {
+			QWidget *row = bold->parentWidget()->parentWidget()->parentWidget();
+			QLayout *bar = w.editBar()->layout();
+			int in_bar = -1;
+			for (int i = 0; i < bar->count(); ++i)
+				if (bar->itemAt(i)->widget() == row) in_bar = i;
+			QVERIFY2(in_bar >= 0, when);
+			QVERIFY2(row->height() >= bold->height(),
+			         qPrintable(QString("%1: the row is %2 tall for buttons of %3")
+			                        .arg(when).arg(row->height()).arg(bold->height())));
+			QCOMPARE(bar->itemAt(in_bar)->sizeHint().height(), row->sizeHint().height());
+		};
+		check("at its own size");
+
+		w.resize(2400, 1300);   // wide enough that the buttons join the margin boxes
+		QApplication::processEvents();
+		QTest::qWait(100);
+		check("grown");
+
+		w.resize(900, 700);     // and narrow enough that they drop to a row of their own again
+		QApplication::processEvents();
+		QTest::qWait(100);
+		check("shrunk again");
 	}
 
 	/// The buttons are drawn whole, and in particular their bottom edge is there. A style draws the
