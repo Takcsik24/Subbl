@@ -3923,8 +3923,20 @@ private Q_SLOTS:
 		// clipboard: copy writes the style lines, paste adds them under unique names
 		m.currentList()->clearSelection();
 		m.currentList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
-		m.ClipboardCopy(false);
-		QVERIFY(QGuiApplication::clipboard()->text().startsWith("Style: Shout,"));
+		// The clipboard is the desktop's, shared with every other program, and on a desktop in use
+		// another one -- Windows' clipboard history, a clipboard manager -- can hold it open for a
+		// moment. Qt's write is then refused with no more than a warning and the old text stays, as
+		// wxTheClipboard->Open() fails quietly for Aegisub. So the copy is tried again for a while
+		// before it counts as failed, and a failure says what the clipboard held instead.
+		bool copied = false;
+		for (int tries = 0; tries < 20 && !copied; ++tries) {
+			m.ClipboardCopy(false);
+			copied = QGuiApplication::clipboard()->text().startsWith("Style: Shout,");
+			if (!copied) QTest::qWait(50);
+		}
+		QVERIFY2(copied, qPrintable(QString("after a second of tries the clipboard holds \"%1\" -- is "
+		                                    "another program holding it?")
+		                                .arg(QGuiApplication::clipboard()->text().left(60))));
 		m.ClipboardPaste(false);
 		QVERIFY(names().contains("Shout - Copy"));
 		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style paste"));
