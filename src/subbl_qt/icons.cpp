@@ -45,6 +45,13 @@ struct Packed {
 /// one that fits rather than stretching another, and the sizes the pictures from the perspective
 /// tool's own set were drawn at are the ones listed for them.
 const Packed packed[] = {
+    // the edit box's own buttons
+    {"button_bold", {BLOB(button_bold_16), BLOB(button_bold_20), BLOB(button_bold_24), BLOB(button_bold_32), BLOB(button_bold_48), BLOB(button_bold_64)}},
+    {"button_italics", {BLOB(button_italics_16), BLOB(button_italics_20), BLOB(button_italics_24), BLOB(button_italics_32), BLOB(button_italics_48), BLOB(button_italics_64)}},
+    {"button_underline", {BLOB(button_underline_16), BLOB(button_underline_20), BLOB(button_underline_24), BLOB(button_underline_32), BLOB(button_underline_48), BLOB(button_underline_64)}},
+    {"button_strikeout", {BLOB(button_strikeout_16), BLOB(button_strikeout_20), BLOB(button_strikeout_24), BLOB(button_strikeout_32), BLOB(button_strikeout_48), BLOB(button_strikeout_64)}},
+    {"button_fontname", {BLOB(button_fontname_16), BLOB(button_fontname_20), BLOB(button_fontname_24), BLOB(button_fontname_32), BLOB(button_fontname_48), BLOB(button_fontname_64)}},
+    {"button_audio_commit", {BLOB(button_audio_commit_16), BLOB(button_audio_commit_20), BLOB(button_audio_commit_24), BLOB(button_audio_commit_32), BLOB(button_audio_commit_48), BLOB(button_audio_commit_64)}},
     {"new_toolbutton", {BLOB(new_toolbutton_16), BLOB(new_toolbutton_20), BLOB(new_toolbutton_24), BLOB(new_toolbutton_32), BLOB(new_toolbutton_48), BLOB(new_toolbutton_64)}},
     {"open_toolbutton", {BLOB(open_toolbutton_16), BLOB(open_toolbutton_20), BLOB(open_toolbutton_24), BLOB(open_toolbutton_32), BLOB(open_toolbutton_48), BLOB(open_toolbutton_64)}},
     {"save_toolbutton", {BLOB(save_toolbutton_16), BLOB(save_toolbutton_20), BLOB(save_toolbutton_24), BLOB(save_toolbutton_32), BLOB(save_toolbutton_48), BLOB(save_toolbutton_64)}},

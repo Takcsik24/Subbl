@@ -1,6 +1,7 @@
 #include "edit_bar.h"
 
 #include "i18n.h"
+#include "subbl_qt/icons.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -73,6 +74,24 @@ QIcon Swatch(agi::Color colour) {
 }
 
 }
+
+namespace {
+
+/// Put the picture on a button of the edit box. Aegisub's edit box asks each command for its icon
+/// and draws it at 16 (subs_edit_box.cpp MakeButton), the toolbar's own size setting being the main
+/// toolbar's business. A button whose picture was not packed keeps the letter it had, so the row
+/// still reads either way.
+void WearPicture(QPushButton *button, const char *icon, const char *letter) {
+	const QIcon picture = subbl_qt::Icon(icon);
+	if (picture.isNull()) {
+		button->setText(QString::fromUtf8(letter));
+		return;
+	}
+	button->setIcon(picture);
+	button->setIconSize(QSize(16, 16));
+}
+
+}   // namespace
 
 EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	setObjectName("editBar");
@@ -175,32 +194,32 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 
 	static const char *const kStyleNames[4] = {"boldButton", "italicButton", "underlineButton",
 	                                           "strikeoutButton"};
-	static const char *const kStyleLabels[4] = {"B", "I", "U", "S"};
+	// The pictures Aegisub's own edit box buttons wear (subs_edit_box.cpp MakeButton, which asks each
+	// command for its icon at the size it draws them, 16).
+	static const char *const kStyleIcons[4] = {"button_bold", "button_italics", "button_underline",
+	                                           "button_strikeout"};
+	static const char *const kStyleLabels[4] = {"B", "I", "U", "S"};   // if a picture is not packed
 	static const char *const kStyleTips[4] = {
 	    "Toggle bold (\\b) for the current selection or at the current cursor position",
 	    "Toggle italics (\\i) for the current selection or at the current cursor position",
 	    "Toggle underline (\\u) for the current selection or at the current cursor position",
 	    "Toggle strikeout (\\s) for the current selection or at the current cursor position"};
 	for (int i = 0; i < 4; ++i) {
-		style_buttons_[i] = new QPushButton(QLatin1String(kStyleLabels[i]));
+		style_buttons_[i] = new QPushButton;
 		style_buttons_[i]->setObjectName(QLatin1String(kStyleNames[i]));
 		style_buttons_[i]->setAutoDefault(false);
 		style_buttons_[i]->setToolTip(T(kStyleTips[i]));
 		style_buttons_[i]->setFixedWidth(28);
-		QFont face = style_buttons_[i]->font();
-		if (i == 0) face.setBold(true);
-		if (i == 1) face.setItalic(true);
-		if (i == 2) face.setUnderline(true);
-		if (i == 3) face.setStrikeOut(true);
-		style_buttons_[i]->setFont(face);
+		WearPicture(style_buttons_[i], kStyleIcons[i], kStyleLabels[i]);
 		buttons->addWidget(style_buttons_[i]);
 	}
 
-	font_ = new QPushButton(QString::fromUtf8("Aa"));
+	font_ = new QPushButton;
 	font_->setObjectName("fontButton");
 	font_->setAutoDefault(false);
 	font_->setFixedWidth(32);
 	font_->setToolTip(T("Select a font face and size"));
+	WearPicture(font_, "button_fontname", "Aa");
 	buttons->addWidget(font_);
 	buttons->addSpacing(5);
 
@@ -220,11 +239,13 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	}
 	buttons->addSpacing(5);
 
-	next_line_ = new QPushButton(QString::fromUtf8("\xE2\x9C\x93"));   // a tick, as Aegisub's button is
+	next_line_ = new QPushButton;
 	next_line_->setObjectName("nextLineButton");
 	next_line_->setAutoDefault(false);
 	next_line_->setFixedWidth(32);
 	next_line_->setToolTip(T("Move to the next line, creating a new one if needed"));
+	// Aegisub's own tick: grid/line/next/create wears button_audio_commit there
+	WearPicture(next_line_, "button_audio_commit", "\xE2\x9C\x93");
 	buttons->addWidget(next_line_);
 	buttons->addSpacing(10);   // Aegisub's spacer before what follows the tick
 

@@ -4844,6 +4844,34 @@ private Q_SLOTS:
 		}
 	}
 
+	void theEditBoxButtonsWearAegisubsPictures() {
+		// Aegisub's edit box asks each command for its icon and draws it at 16 (MakeButton), so the
+		// tag buttons and the tick carry pictures rather than letters. The four colour buttons are
+		// Subbl's own: they show the colours of the line in hand, which a fixed picture cannot.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QApplication::processEvents();
+
+		for (const char *name : {"boldButton", "italicButton", "underlineButton", "strikeoutButton",
+		                         "fontButton", "nextLineButton"}) {
+			auto *button = w.findChild<QPushButton *>(QLatin1String(name));
+			QVERIFY2(button, name);
+			QVERIFY2(!button->icon().isNull(), name);
+			QVERIFY2(button->text().isEmpty(), name);   // the picture speaks for it
+			QVERIFY2(!button->icon().pixmap(QSize(16, 16)).isNull(), name);
+		}
+		// and the colour buttons still show the line's own colours
+		for (const char *name : {"primaryColourButton", "secondaryColourButton", "outlineColourButton",
+		                         "shadowColourButton"}) {
+			auto *button = w.findChild<QPushButton *>(QLatin1String(name));
+			QVERIFY2(button && !button->icon().isNull(), name);
+		}
+	}
+
 	void theOrgModeButtonShowsWhichModeItIsOn() {
 		// Aegisub gives each \org mode its own picture; the one button that cycles through them wears
 		// the picture of the mode it is on.
