@@ -4416,8 +4416,27 @@ private Q_SLOTS:
 		w.actionByName("screen/zoom/200")->trigger();
 		QTest::qWait(40);
 		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
-		if (window->windowState() & Qt::WindowMaximized)
-			QCOMPARE(window->size(), was);   // nothing more to give, so the picture took it all
+		if (window->windowState() & Qt::WindowMaximized) {
+			// Aegisub sizes the detached window to the picture in both directions at once
+			// (video_display.cpp FitClientSizeToVideo: SetSize(size + video - client)), so each
+			// direction goes its own way. Where the picture wants more than a maximised window has,
+			// the window has nothing more to give and keeps its size, and the picture pans. Where it
+			// wants less -- the width of a tall page on a wide display -- the window comes down to it.
+			const QSize view = w.screen()->viewport()->size();
+			const QRect page = w.screen()->PageRect(0);
+			QVERIFY(window->width() <= was.width() && window->height() <= was.height());
+			if (page.height() > view.height()) QCOMPARE(window->height(), was.height());
+			if (page.width() > view.width()) {
+				QCOMPARE(window->width(), was.width());
+			} else {
+				QVERIFY2(window->width() < was.width(),
+				         qPrintable(QString("window %1 wide, was %2, for a picture %3 wide")
+				                        .arg(window->width()).arg(was.width()).arg(page.width())));
+				QVERIFY2(view.width() >= page.width() - 2,   // and the picture is not cut by it
+				         qPrintable(QString("view %1 wide for a picture %2 wide")
+				                        .arg(view.width()).arg(page.width())));
+			}
+		}
 
 		// and one wanting less sizes it, still maximised, still in the display's corner
 		const QPoint corner = window->frameGeometry().topLeft();
