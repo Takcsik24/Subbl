@@ -153,12 +153,14 @@ private Q_SLOTS:
 	void toolbarOrder() {
 		MainWindow w;
 		QStringList names;
-		for (QAction *a : w.mainToolBar()->actions()) names << a->objectName();
+		// default_toolbar.json's order, a "|" where it has a separator ("") between groups Subbl keeps
+		for (QAction *a : w.mainToolBar()->actions()) names << (a->isSeparator() ? "|" : a->objectName());
 		QCOMPARE(names, (QStringList{
-			"subtitle/new", "subtitle/open", "subtitle/save", "screen/zoom/in", "screen/zoom/out",
-			"tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector",
-			"am/manager",
-			"tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck",
+			"subtitle/new", "subtitle/open", "subtitle/save", "|",
+			"screen/zoom/in", "screen/zoom/out", "|",
+			"tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector", "|",
+			"am/manager", "|",
+			"tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck", "|",
 			"app/options", "grid/tags/cycle"}));
 	}
 

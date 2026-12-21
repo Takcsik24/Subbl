@@ -393,24 +393,36 @@ void MainWindow::BuildToolBar() {
 	// label stays on the action for a button that has no picture and for the overflow menu, and the
 	// tooltip has the full name, as Aegisub's does.
 	struct Entry { const char *name; const char *label; const char *full; const char *icon; };
+	// In default_toolbar.json's order, with its separators (the "" entries) between the groups that
+	// are left: the timing group goes entirely, and the others keep the buttons Subbl has.
+	static const Entry kSeparator = {nullptr, nullptr, nullptr, nullptr};
 	static const Entry entries[] = {
 		{"subtitle/new", "New", nullptr, "new_toolbutton"},
 		{"subtitle/open", "Open", nullptr, "open_toolbutton"},
 		{"subtitle/save", "Save", nullptr, "save_toolbutton"},
+		kSeparator,
 		{"screen/zoom/in", "Zoom +", "Zoom image in", "zoom_in_button"},
 		{"screen/zoom/out", "Zoom -", "Zoom image out", "zoom_out_button"},
+		kSeparator,
 		{"tool/style/manager", "Styles", nullptr, "style_toolbutton"},
 		{"subtitle/properties", "Script", nullptr, "properties_toolbutton"},
 		{"subtitle/attachment", "Attach", "Open the attachment list", "attach_button"},
 		{"tool/font_collector", "Fonts", nullptr, "font_collector_button"},
+		kSeparator,
 		{"am/manager", "Automation", nullptr, "automation_toolbutton"},
+		kSeparator,
 		{"tool/style/assistant", "Styling", nullptr, "styling_toolbutton"},
 		{"tool/translation_assistant", "Translate", nullptr, "translation_toolbutton"},
 		{"subtitle/spellcheck", "Spelling", nullptr, "spellcheck_toolbutton"},
+		kSeparator,
 		{"app/options", "Config", nullptr, "options_button"},
 		{"grid/tags/cycle", "Tags", "Cycle through tag hiding modes", "toggle_tag_hiding"},
 	};
 	for (const auto &e : entries) {
+		if (!e.name) {
+			toolbar_->addSeparator();
+			continue;
+		}
 		QAction *action = actionByName(e.name);
 		if (!action) action = AddAction(nullptr, e.name, T(e.full));
 		QString full = e.full ? T(e.full) : action->text();
