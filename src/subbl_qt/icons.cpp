@@ -46,6 +46,10 @@ struct Packed {
 /// tool's own set were drawn at are the ones listed for them.
 const Packed packed[] = {
     // the edit box's own buttons
+    {"button_color_one", {BLOB(button_color_one_16), BLOB(button_color_one_20), BLOB(button_color_one_24), BLOB(button_color_one_32), BLOB(button_color_one_48), BLOB(button_color_one_64)}},
+    {"button_color_two", {BLOB(button_color_two_16), BLOB(button_color_two_20), BLOB(button_color_two_24), BLOB(button_color_two_32), BLOB(button_color_two_48), BLOB(button_color_two_64)}},
+    {"button_color_three", {BLOB(button_color_three_16), BLOB(button_color_three_20), BLOB(button_color_three_24), BLOB(button_color_three_32), BLOB(button_color_three_48), BLOB(button_color_three_64)}},
+    {"button_color_four", {BLOB(button_color_four_16), BLOB(button_color_four_20), BLOB(button_color_four_24), BLOB(button_color_four_32), BLOB(button_color_four_48), BLOB(button_color_four_64)}},
     {"button_bold", {BLOB(button_bold_16), BLOB(button_bold_20), BLOB(button_bold_24), BLOB(button_bold_32), BLOB(button_bold_48), BLOB(button_bold_64)}},
     {"button_italics", {BLOB(button_italics_16), BLOB(button_italics_20), BLOB(button_italics_24), BLOB(button_italics_32), BLOB(button_italics_48), BLOB(button_italics_64)}},
     {"button_underline", {BLOB(button_underline_16), BLOB(button_underline_20), BLOB(button_underline_24), BLOB(button_underline_32), BLOB(button_underline_48), BLOB(button_underline_64)}},

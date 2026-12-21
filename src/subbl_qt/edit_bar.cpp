@@ -63,19 +63,14 @@ int Digits(QWidget const *box, int count) {
 }
 
 /// A square in the colour the button sets, in place of Aegisub's fixed button_color_* icons.
-QIcon Swatch(agi::Color colour) {
-	QPixmap pixmap(16, 16);
-	pixmap.fill(Qt::transparent);
-	QPainter painter(&pixmap);
-	painter.setPen(QPen(QColor(0, 0, 0, 160)));
-	painter.setBrush(QColor(colour.r, colour.g, colour.b, 255 - colour.a));
-	painter.drawRect(1, 1, 13, 13);
-	return QIcon(pixmap);
-}
-
 }
 
 namespace {
+
+const char *const kColourTips[4] = {"Set the primary fill color (\\c) at the cursor position",
+                                    "Set the secondary (karaoke) fill color (\\2c) at the cursor position",
+                                    "Set the outline color (\\3c) at the cursor position",
+                                    "Set the shadow color (\\4c) at the cursor position"};
 
 /// Put the picture on a button of the edit box. Aegisub's edit box asks each command for its icon
 /// and draws it at 16 (subs_edit_box.cpp MakeButton), the toolbar's own size setting being the main
@@ -225,16 +220,18 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 
 	static const char *const kColourNames[4] = {"primaryColourButton", "secondaryColourButton",
 	                                            "outlineColourButton", "shadowColourButton"};
-	static const char *const kColourTips[4] = {"Set the primary fill color (\\c) at the cursor position",
-	                                           "Set the secondary (karaoke) fill color (\\2c) at the cursor position",
-	                                           "Set the outline color (\\3c) at the cursor position",
-	                                           "Set the shadow color (\\4c) at the cursor position"};
+	// The pictures Aegisub's four colour commands give: an AB with the part each colour paints shown
+	// in it, rather than the colour in hand.
+	static const char *const kColourIcons[4] = {"button_color_one", "button_color_two",
+	                                            "button_color_three", "button_color_four"};
+
 	for (int i = 0; i < 4; ++i) {
 		colour_[i] = new QPushButton;
 		colour_[i]->setObjectName(QLatin1String(kColourNames[i]));
 		colour_[i]->setAutoDefault(false);
 		colour_[i]->setFixedWidth(28);
 		colour_[i]->setToolTip(T(kColourTips[i]));
+		WearPicture(colour_[i], kColourIcons[i], "");
 		buttons->addWidget(colour_[i]);
 	}
 	buttons->addSpacing(5);
@@ -371,7 +368,14 @@ void EditBar::SetChoices(QStringList const &styles, QStringList const &actors, Q
 }
 
 void EditBar::SetColours(agi::Color const colours[4]) {
-	for (int i = 0; i < 4; ++i) colour_[i]->setIcon(Swatch(colours[i]));
+	// The buttons wear Aegisub's own pictures, which say which colour each one sets rather than what
+	// that colour is now, so the line's colours only reach the tooltip, where they take nothing away.
+	for (int i = 0; i < 4; ++i) {
+		const agi::Color &colour = colours[i];
+		QString name = QString::asprintf("#%02X%02X%02X", colour.r, colour.g, colour.b);
+		if (colour.a) name += QString(" (%1% transparent)").arg(colour.a * 100 / 255);
+		colour_[i]->setToolTip(T(kColourTips[i]) + "\n" + name);
+	}
 }
 
 void EditBar::ShowOriginalRow(bool shown) {

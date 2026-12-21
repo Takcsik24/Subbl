@@ -4864,12 +4864,24 @@ private Q_SLOTS:
 			QVERIFY2(button->text().isEmpty(), name);   // the picture speaks for it
 			QVERIFY2(!button->icon().pixmap(QSize(16, 16)).isNull(), name);
 		}
-		// and the colour buttons still show the line's own colours
+		// the colour buttons wear Aegisub's AB pictures, which say which part each one paints, and
+		// each one is its own picture
+		QList<QImage> colours;
 		for (const char *name : {"primaryColourButton", "secondaryColourButton", "outlineColourButton",
 		                         "shadowColourButton"}) {
 			auto *button = w.findChild<QPushButton *>(QLatin1String(name));
-			QVERIFY2(button && !button->icon().isNull(), name);
+			QVERIFY2(button, name);
+			QVERIFY2(!button->icon().isNull() && button->text().isEmpty(), name);
+			const QImage drawn = button->icon().pixmap(QSize(16, 16)).toImage();
+			QVERIFY2(!drawn.isNull(), name);
+			for (const QImage &other : colours) QVERIFY2(drawn != other, name);
+			colours << drawn;
 		}
+		// and the colours of the line in hand are in the tooltip, where the picture cannot say them
+		agi::Color line_colours[4] = {agi::Color(0x10, 0x20, 0x30), agi::Color(0x40, 0x50, 0x60),
+		                              agi::Color(0x70, 0x80, 0x90), agi::Color(0xA0, 0xB0, 0xC0)};
+		w.editBar()->SetColours(line_colours);
+		QVERIFY(w.findChild<QPushButton *>("primaryColourButton")->toolTip().contains("#102030"));
 	}
 
 	void theOrgModeButtonShowsWhichModeItIsOn() {
