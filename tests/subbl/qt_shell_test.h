@@ -4888,6 +4888,56 @@ private Q_SLOTS:
 	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
+	/// Temporary, to be taken out once the buttons are understood: the owner's Windows shows the
+	/// edit box buttons with their bottom edge missing at startup and whole once a project is open,
+	/// and no style here draws them that way. This reports the numbers from the runner's own Windows
+	/// style. The button is painted twice: by itself, where no parent can cut it, and through its
+	/// parents. A face short in both is the style drawing it short; one short only through the
+	/// parents is something cutting it off.
+	void reportTheButtonRowForDiagnosis() {
+		MainWindow w;
+		w.resize(1500, 820);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QApplication::processEvents();
+		QTest::qWait(80);
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		QVERIFY(bold);
+		QWidget *inside = bold->parentWidget();
+		QWidget *strip = inside->parentWidget();
+		QWidget *panel = w.editBar()->parentWidget();
+
+		auto face = [](QImage const &drawn, QPoint at, QSize how_big, QRgb behind) {
+			QRect painted;
+			for (int y = 0; y < how_big.height(); ++y) {
+				for (int x = 0; x < how_big.width(); ++x) {
+					const QPoint pixel = at + QPoint(x, y);
+					if (pixel.x() >= drawn.width() || pixel.y() >= drawn.height()) continue;
+					if (drawn.pixel(pixel) != behind) painted |= QRect(x, y, 1, 1);
+				}
+			}
+			return painted;
+		};
+
+		const QImage alone = bold->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+		const QImage through = panel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+		const QPoint at = bold->mapTo(panel, QPoint(0, 0));
+		const QRect by_itself = face(alone, QPoint(0, 0), bold->size(), through.pixel(at - QPoint(2, 0)));
+		const QRect by_parents = face(through, at, bold->size(), through.pixel(at - QPoint(2, 0)));
+
+		qInfo("REPORT style %s dpr %.2f", qPrintable(QApplication::style()->objectName()),
+		      double(bold->devicePixelRatioF()));
+		qInfo("REPORT button %dx%d picture %dx%d | inside %d | row %d (hint %d, least %d) | panel %d (asks %d) | top row %d",
+		      bold->width(), bold->height(), bold->iconSize().width(), bold->iconSize().height(),
+		      inside->height(), strip->height(), strip->sizeHint().height(),
+		      strip->minimumSizeHint().height(), panel->height(), panel->minimumSizeHint().height(),
+		      w.topSplitter()->height());
+		qInfo("REPORT painted by itself %d,%d %dx%d | through its parents %d,%d %dx%d",
+		      by_itself.x(), by_itself.y(), by_itself.width(), by_itself.height(), by_parents.x(),
+		      by_parents.y(), by_parents.width(), by_parents.height());
+	}
+
 	void theEditButtonsLeaveRoomForTheirPictures() {
 		MainWindow w;
 		w.resize(1200, 800);
