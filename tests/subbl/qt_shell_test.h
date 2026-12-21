@@ -93,6 +93,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QtTest>
+#include <QStyleFactory>
 
 #include <optional>
 
@@ -4882,6 +4883,43 @@ private Q_SLOTS:
 		                              agi::Color(0x70, 0x80, 0x90), agi::Color(0xA0, 0xB0, 0xC0)};
 		w.editBar()->SetColours(line_colours);
 		QVERIFY(w.findChild<QPushButton *>("primaryColourButton")->toolTip().contains("#102030"));
+	}
+
+	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
+	/// style that wants more than the usual have it, or the picture is drawn into what is left over
+	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
+	void theEditButtonsLeaveRoomForTheirPictures() {
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		QVERIFY(bold);
+		QVERIFY(!bold->icon().isNull());
+		for (const QString &name : QStyleFactory::keys()) {
+			QStyle *style = QStyleFactory::create(name);
+			if (!style) continue;
+			style->setParent(&w);
+			bold->setStyle(style);
+			for (int size : {16, 32}) {
+				w.editBar()->SetIconSize(size);
+				QApplication::processEvents();
+				QStyleOptionButton how;
+				how.initFrom(bold);
+				how.rect = QRect(0, 0, bold->width(), bold->height());
+				how.icon = bold->icon();
+				how.iconSize = QSize(size, size);
+				const QRect room = style->subElementRect(QStyle::SE_PushButtonContents, &how, bold);
+				QVERIFY2(room.width() >= size && room.height() >= size,
+				         qPrintable(QString("%1 at %2: a button of %3x%4 leaves %5x%6 inside")
+				                        .arg(name).arg(size).arg(bold->width()).arg(bold->height())
+				                        .arg(room.width()).arg(room.height())));
+				QCOMPARE(bold->width(), bold->height());
+			}
+		}
+		bold->setStyle(nullptr);
+		w.editBar()->SetIconSize(16);
 	}
 
 	void theEditBarFollowsItsOwnIconSize() {

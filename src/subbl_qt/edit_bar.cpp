@@ -17,6 +17,8 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStringList>
+#include <QStyle>
+#include <QStyleOptionButton>
 #include <QVBoxLayout>
 
 namespace subbl_qt {
@@ -370,16 +372,39 @@ void EditBar::SetIconSize(int size) {
 	// the room a button leaves round one -- at 16, Aegisub's own size, that is the 28 and 32 the
 	// buttons were before any of this was asked for.
 	const QSize wanted(size, size);
-	const int side = size + 12;   // the picture, and the room a button leaves round one: 28 at 16
 	QPushButton *const wearing[] = {style_buttons_[0], style_buttons_[1], style_buttons_[2],
 	                                style_buttons_[3], font_,             colour_[0],
 	                                colour_[1],        colour_[2],        colour_[3],
 	                                next_line_};
+	int side = size + 12;   // the picture, and the room a plain button leaves round one: 28 at 16
 	for (QPushButton *button : wearing) {
 		if (button->icon().isNull()) continue;
 		button->setIconSize(wanted);
-		// Square, and all of a size, as Aegisub's are: its edit box buttons are the bitmap with the
-		// button's own border round it, so they come out square whatever the bitmap is.
+		// What a button keeps for itself round the picture is the style's business, and some styles
+		// (Windows's) keep a good deal more than the 12 above. A button too small for its picture
+		// does not shrink the picture, it cuts it off, so ask the button what it wants to be.
+		button->setMinimumSize(0, 0);
+		button->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+		const QSize asks = button->sizeHint();
+		side = std::max({side, asks.width(), asks.height()});
+		// And make sure of it: measure the room that is left inside a button of that size, and grow
+		// it by whatever the picture is still short of.
+		for (int tries = 0; tries < 4; ++tries) {
+			QStyleOptionButton how;
+			how.initFrom(button);
+			how.rect = QRect(0, 0, side, side);
+			how.icon = button->icon();
+			how.iconSize = wanted;
+			const QRect room = button->style()->subElementRect(QStyle::SE_PushButtonContents, &how, button);
+			const int short_by = std::max(size - room.width(), size - room.height());
+			if (short_by <= 0) break;
+			side += short_by;
+		}
+	}
+	// Square, and all of a size, as Aegisub's are: its edit box buttons are the bitmap with the
+	// button's own border round it, so they come out square whatever the bitmap is.
+	for (QPushButton *button : wearing) {
+		if (button->icon().isNull()) continue;
 		button->setFixedSize(side, side);
 	}
 	// The row the buttons stand in keeps the size its contents had when it was last laid out, since
