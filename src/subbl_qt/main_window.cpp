@@ -2840,6 +2840,10 @@ void MainWindow::UpdateUi() {
 	QString r = QString::fromStdString(doc_.RedoDescription());
 	set("edit/undo", doc_.CanUndo(), u.isEmpty() ? T("&Undo") : T("&Undo") + " " + u);
 	set("edit/redo", doc_.CanRedo(), r.isEmpty() ? T("&Redo") : T("&Redo") + " " + r);
+	// Aegisub's subtitle/save is validated by IsModified(), so it is there to be used only while there
+	// is something to save: its toolbar button greys out after a save (toolbar.cpp OnIdle EnableTool),
+	// its menu entry with it, and its hotkey does nothing (cmd::call asks Validate first).
+	actionByName("subtitle/save")->setEnabled(doc_.IsModified());
 	const bool has_selection = !doc_.Selection().empty();
 	actionByName("edit/line/delete")->setEnabled(has_selection);
 	// Aegisub validators: copy/cut/duplicate need a selection, join two or more, swap exactly two, paste text on the clipboard

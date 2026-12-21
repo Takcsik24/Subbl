@@ -1543,6 +1543,28 @@ private Q_SLOTS:
 		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Lines Primary"), QColor(187, 0, 0));
 	}
 
+	/// Aegisub's subtitle/save is validated by IsModified(): its toolbar button is greyed out until
+	/// there is something to save and again once it is saved, its menu entry with it, and Ctrl+S
+	/// does nothing meanwhile.
+	void saveIsThereOnlyWhileThereIsSomethingToSave() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QAction *save = w.actionByName("subtitle/save");
+		QVERIFY(!save->isEnabled());                       // a new file has nothing to save
+
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(!save->isEnabled());                       // nor does one just opened
+		w.actionByName("subtitle/insert/after")->trigger();
+		QVERIFY(w.document().IsModified());
+		QVERIFY(save->isEnabled());                        // a change, and there is
+
+		const QString path = dir.filePath("saved.subbl");
+		QVERIFY(w.SaveFile(path));
+		QVERIFY(!save->isEnabled());                       // saved, and there is not again
+	}
+
 	void warningsMarkTheLinesAndStopASave() {
 		QTemporaryDir dir;
 		QString path = dir.filePath("warn.ass");
@@ -1593,7 +1615,10 @@ private Q_SLOTS:
 			listed = list.size();
 			return false;
 		};
-		w.actionByName("subtitle/save")->trigger();
+		// (Save as, since nothing has changed yet: Aegisub's Save is there only while there is
+		// something to save, and the warnings come before either of them)
+		QVERIFY(!w.actionByName("subtitle/save")->isEnabled());
+		w.actionByName("subtitle/save/as")->trigger();
 		QCOMPARE(asked, 1);
 		QCOMPARE(moment, subbl_qt::WarningsDialog::Moment::Save);
 		QCOMPARE(listed, size_t(1));
