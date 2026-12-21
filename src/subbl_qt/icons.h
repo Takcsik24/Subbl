@@ -35,8 +35,9 @@ QIcon Icon(const char *name);
 /// Whether a picture was packed under this name at all.
 bool HaveIcon(const char *name);
 
-/// The picture Aegisub's command of this name wears (its CMD_ICON in src/command), which is what
-/// Aegisub's menus show beside the entry; null where the command wears none.
-const char *CommandIcon(QString const &command);
+/// The picture Aegisub's menu shows beside the entry for the command of this name: its CMD_ICON,
+/// for a plain command; null for one that wears none, and for a toggle or radio entry, which
+/// Aegisub's menus show without one.
+const char *MenuIcon(QString const &command);
 
 }   // namespace subbl_qt

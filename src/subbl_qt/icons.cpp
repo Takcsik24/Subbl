@@ -120,7 +120,6 @@ const Packed packed[] = {
     {"copy_button", {BLOB(copy_button_16), BLOB(copy_button_20), BLOB(copy_button_24), BLOB(copy_button_32), BLOB(copy_button_48), BLOB(copy_button_64)}},
     {"cut_button", {BLOB(cut_button_16), BLOB(cut_button_20), BLOB(cut_button_24), BLOB(cut_button_32), BLOB(cut_button_48), BLOB(cut_button_64)}},
     {"delete_button", {BLOB(delete_button_16), BLOB(delete_button_20), BLOB(delete_button_24), BLOB(delete_button_32), BLOB(delete_button_48), BLOB(delete_button_64)}},
-    {"detach_video_menu", {BLOB(detach_video_menu_16), BLOB(detach_video_menu_20), BLOB(detach_video_menu_24), BLOB(detach_video_menu_32), BLOB(detach_video_menu_48), BLOB(detach_video_menu_64)}},
     {"export_menu", {BLOB(export_menu_16), BLOB(export_menu_20), BLOB(export_menu_24), BLOB(export_menu_32), BLOB(export_menu_48), BLOB(export_menu_64)}},
     {"find_button", {BLOB(find_button_16), BLOB(find_button_20), BLOB(find_button_24), BLOB(find_button_32), BLOB(find_button_48), BLOB(find_button_64)}},
     {"find_next_menu", {BLOB(find_next_menu_16), BLOB(find_next_menu_20), BLOB(find_next_menu_24), BLOB(find_next_menu_32), BLOB(find_next_menu_48), BLOB(find_next_menu_64)}},
@@ -197,11 +196,12 @@ QIcon Icon(const char *name) {
 
 bool HaveIcon(const char *name) { return Find(name) != nullptr; }
 
-const char *CommandIcon(QString const &command) {
-	// Aegisub's commands and the pictures they wear, as their CMD_ICON gives them in src/command,
-	// every one whose picture is packed. Aegisub's menus take an entry's picture from its command,
-	// so a menu entry here takes it from the command of the same name.
-	static const QHash<QString, const char *> wears = {
+const char *MenuIcon(QString const &command) {
+	// The pictures Aegisub's menus show, from its own command files: the CMD_ICON of every command
+	// whose picture is packed, but only of the plain ones. A toggle or a radio entry shows none in
+	// Aegisub's menus whatever picture its command wears (menu.cpp AddCommand sets the bitmap only
+	// for wxITEM_NORMAL), so Detach Video, a toggle, shows none there and none here.
+	static const QHash<QString, const char *> shows = {
 		{"am/manager", "automation_toolbutton"},
 		{"am/meta", "automation_toolbutton"},
 		{"app/about", "about_menu"},
@@ -209,18 +209,11 @@ const char *CommandIcon(QString const &command) {
 		{"app/log", "about_menu"},
 		{"app/new_window", "new_window_menu"},
 		{"app/options", "options_button"},
-		{"app/toggle/global_hotkeys", "toggle_audio_medusa"},
 		{"audio/close", "close_audio_menu"},
 		{"audio/commit", "button_audio_commit"},
 		{"audio/go_to", "button_audio_goto"},
-		{"audio/karaoke", "kara_mode"},
 		{"audio/open", "open_audio_menu"},
 		{"audio/open/video", "open_audio_from_video_menu"},
-		{"audio/opt/autocommit", "toggle_audio_autocommit"},
-		{"audio/opt/autonext", "toggle_audio_nextcommit"},
-		{"audio/opt/autoscroll", "toggle_audio_autoscroll"},
-		{"audio/opt/spectrum", "toggle_audio_spectrum"},
-		{"audio/opt/vertical_link", "toggle_audio_link"},
 		{"audio/play/line", "button_playline"},
 		{"audio/play/selection", "button_playsel"},
 		{"audio/play/selection/after", "button_playfivehafter"},
@@ -290,14 +283,12 @@ const char *CommandIcon(QString const &command) {
 		{"tool/time/postprocess", "timing_processor_toolbutton"},
 		{"tool/translation_assistant", "translation_toolbutton"},
 		{"video/close", "close_video_menu"},
-		{"video/detach", "detach_video_menu"},
 		{"video/details", "show_video_details_menu"},
 		{"video/jump", "jumpto_button"},
 		{"video/jump/end", "video_to_subend"},
 		{"video/jump/start", "video_to_substart"},
 		{"video/open", "open_video_menu"},
 		{"video/open/dummy", "use_dummy_video_menu"},
-		{"video/opt/autoscroll", "toggle_video_autoscroll"},
 		{"video/play", "button_play"},
 		{"video/play/line", "button_playline"},
 		{"video/stop", "button_pause"},
@@ -318,12 +309,11 @@ const char *CommandIcon(QString const &command) {
 		{"video/tool/vector_clip", "visual_vector_clip"},
 		{"video/zoom/in", "zoom_in_button"},
 		{"video/zoom/out", "zoom_out_button"},
-		// Subbl's names for Aegisub's video commands, which wear what those do
+		// Subbl's names for Aegisub's video commands, which show what those do
 		{"screen/open", "open_video_menu"},
 		{"screen/close", "close_video_menu"},
-		{"screen/detach", "detach_video_menu"},
 	};
-	return wears.value(command, nullptr);
+	return shows.value(command, nullptr);
 }
 
 }   // namespace subbl_qt

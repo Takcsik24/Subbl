@@ -4926,8 +4926,10 @@ private Q_SLOTS:
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
 	/// Aegisub's menus show beside an entry the picture its command wears (CMD_ICON in src/command),
-	/// so every menu entry here wears the picture of the Aegisub command of the same name, and an
-	/// entry whose command wears none -- Paste Lines Over, Check for Updates -- shows none.
+	/// for a plain command only -- a toggle shows none whatever its command wears (menu.cpp
+	/// AddCommand) -- so every menu entry here shows the picture Aegisub's menu shows for the
+	/// command of the same name, and none where Aegisub's shows none: Paste Lines Over, Check for
+	/// Updates, and Detach Screen, which is Aegisub's Detach Video, a toggle.
 	void theMenusWearAegisubsPictures() {
 		MainWindow w;
 		w.show();
@@ -4939,7 +4941,7 @@ private Q_SLOTS:
 				if (a->isSeparator()) continue;
 				if (a->menu()) { walk(a->menu()); continue; }
 				++entries;
-				const bool wears = subbl_qt::CommandIcon(a->objectName()) != nullptr;
+				const bool wears = subbl_qt::MenuIcon(a->objectName()) != nullptr;
 				QVERIFY2(a->icon().isNull() != wears,
 				         qPrintable(QString("%1 (%2): %3").arg(a->text(), a->objectName(),
 				                    wears ? "Aegisub shows a picture and this has none"
@@ -4952,10 +4954,10 @@ private Q_SLOTS:
 
 		// some by hand, from Aegisub's own command files
 		for (const char *name : {"edit/undo", "edit/line/copy", "subtitle/find", "grid/swap",
-		                         "help/website", "app/about", "app/log", "screen/detach"})
+		                         "help/website", "app/about", "app/log", "screen/open"})
 			QVERIFY2(!w.actionByName(name)->icon().isNull(), name);
 		for (const char *name : {"edit/line/paste/over", "app/updates", "screen/zoom/100",
-		                         "screen/reset_pan"})
+		                         "screen/reset_pan", "screen/detach"})
 			if (QAction *a = w.actionByName(name)) QVERIFY2(a->icon().isNull(), name);
 	}
 
