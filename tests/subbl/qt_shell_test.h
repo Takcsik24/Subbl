@@ -95,6 +95,8 @@
 #include <QtTest>
 #include <QStyleFactory>
 #include <QStyleHints>
+#include <QScreen>
+#include <QWindow>
 
 #include <optional>
 
@@ -4905,7 +4907,7 @@ private Q_SLOTS:
 			w.show();
 			QVERIFY(QTest::qWaitForWindowExposed(&w));
 			QApplication::processEvents();
-			QTest::qWait(80);
+			QTest::qWait(400);
 
 			auto *bold = w.findChild<QPushButton *>("boldButton");
 			QVERIFY(bold);
@@ -4927,6 +4929,27 @@ private Q_SLOTS:
 				const QRgb behind = through.pixel(at - QPoint(2, 0));
 				const QRect a = face(alone, QPoint(0, 0), bold->size(), behind);
 				const QRect b = face(through, at, bold->size(), behind);
+				// what Windows actually put on the screen, rather than a fresh render: a strip round
+				// the button, from 4px above it to 4px below
+				QRect c;
+				int rows_on_screen = 0;
+				if (QScreen *screen = w.windowHandle() ? w.windowHandle()->screen() : QGuiApplication::primaryScreen()) {
+					const QPoint top_left = bold->mapToGlobal(QPoint(-4, -4));
+					const QPoint in_window = w.mapFromGlobal(top_left);
+					const QPixmap shot = screen->grabWindow(w.winId(), in_window.x(), in_window.y(),
+					                                        bold->width() + 8, bold->height() + 8);
+					const QImage seen = shot.toImage().convertToFormat(QImage::Format_ARGB32);
+					rows_on_screen = seen.height();
+					if (!seen.isNull()) c = face(seen, QPoint(4, 4), bold->size(), seen.pixel(1, seen.height() / 2));
+					QString column;
+					for (int y = 0; y < seen.height(); ++y)
+						column += QString::number(qGray(seen.pixel(4 + bold->width() / 2 - 6, y))) + ' ';
+					qInfo("THEME %s %s screen column: %s", mode == subbl_qt::theme::Mode::Dark ? "dark" : "light",
+					      when, qPrintable(column));
+				}
+				qInfo("THEME %s %s on screen (%d rows grabbed) %d,%d %dx%d",
+				      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when, rows_on_screen,
+				      c.x(), c.y(), c.width(), c.height());
 				QWidget *inside = bold->parentWidget();
 				QWidget *strip = inside->parentWidget();
 				qInfo("THEME %s %s | style %s scheme %d | enabled %d | button %dx%d at y %d in inside %d, row %d (hint %d) | panel %d | alone %d,%d %dx%d | through %d,%d %dx%d",
@@ -4946,7 +4969,7 @@ private Q_SLOTS:
 			QTemporaryDir dir;
 			QVERIFY(w.OpenFile(WriteAss(dir)));
 			QApplication::processEvents();
-			QTest::qWait(80);
+			QTest::qWait(400);
 			report("file-open");
 		}
 		subbl_qt::theme::SetCurrent(was);
