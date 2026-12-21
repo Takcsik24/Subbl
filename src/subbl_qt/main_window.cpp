@@ -1648,6 +1648,10 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	}
 	int left = std::min(most_left, int(std::lround(w)) + room.width());
 	int top = std::min(most_top, int(std::lround(h)) + room.height());
+	// The edit panel stands beside the picture, so the top row has to be tall enough for it too: its
+	// own boxes and buttons have a size, and a row of them cut off is worse than a picture with room
+	// to spare above and below it, which is what the screen gets when the panel asks for more.
+	top = std::min(most_top, std::max(top, top_split_->widget(1)->minimumSizeHint().height()));
 
 	for (int pass = 0; pass < 6; ++pass) {
 		top_split_->setSizes({left, total - left});
@@ -3561,7 +3565,22 @@ void MainWindow::SetEditBarIconSize(int size) {
 	// Subbl's own, beside Aegisub's for the toolbar: the edit box's buttons wear their pictures at
 	// this size, where Aegisub draws them at 16 and says no more about it.
 	QSettings().setValue("app/edit_bar_icon_size", size);
-	if (edit_bar_) edit_bar_->SetIconSize(size);
+	if (!edit_bar_) return;
+	edit_bar_->SetIconSize(size);
+	// The panel asks for different room now, so the panes are worked out again -- and the panel is
+	// left the room it asks for, the way opening pages or a zoom step leaves it, rather than being
+	// squeezed to what the picture has over. Squeezing is for the person's own pane size coming back
+	// after a window resize; buttons that grew are not that, and the panel would be cut to nothing.
+	// The layout is settled first, or the panel's new size is not there to be read.
+	if (edit_bar_->layout()) edit_bar_->layout()->activate();
+	QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+	if (!shown_before_ || detached_) return;
+	if (screen_->PageCount() == 0) {
+		if (pin_pane_) ApplyPaneSize(window_scale_, false);
+	} else if (!pane_target_.isEmpty()) {
+		ApplyPaneSizePx(pane_target_.width(), pane_target_.height(), false);
+		FitWidest();
+	}
 }
 
 void MainWindow::SetToolbarIconSize(int size) {

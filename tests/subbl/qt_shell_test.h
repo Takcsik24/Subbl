@@ -4896,7 +4896,9 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
 		QApplication::processEvents();
+		QTest::qWait(60);
 
 		auto *bold = w.findChild<QPushButton *>("boldButton");
 		auto *tick = w.findChild<QPushButton *>("nextLineButton");
@@ -4908,9 +4910,23 @@ private Q_SLOTS:
 		QCOMPARE(tick->size(), bold->size());
 		const int was = bold->width();
 
+		QWidget *panel = w.editBar()->parentWidget();
+		const int panel_was = panel->width();
+		const QSize row_was = bold->parentWidget()->size();
+
 		w.SetEditBarIconSize(40);
 		QApplication::processEvents();
+		QTest::qWait(60);
 		QCOMPARE(bold->iconSize(), QSize(40, 40));
+		// the row the buttons stand in grows with them rather than cutting them off
+		QVERIFY2(bold->parentWidget()->height() >= bold->height(),
+		         qPrintable(QString("row %1 tall for a button of %2, was %3")
+		                        .arg(bold->parentWidget()->height()).arg(bold->height())
+		                        .arg(row_was.height())));
+		// and the panel keeps the room it had: the picture gives way, rather than the panel being
+		// squeezed to nothing for the sake of the pane the picture was last given
+		QVERIFY2(panel->width() >= panel_was - 2,
+		         qPrintable(QString("panel %1 wide, was %2").arg(panel->width()).arg(panel_was)));
 		QCOMPARE(w.findChild<QPushButton *>("primaryColourButton")->iconSize(), QSize(40, 40));
 		QVERIFY2(bold->minimumWidth() > was, "a button is as wide as the picture it holds");
 		QCOMPARE(bold->minimumWidth(), bold->minimumHeight());

@@ -382,6 +382,12 @@ void EditBar::SetIconSize(int size) {
 		// button's own border round it, so they come out square whatever the bitmap is.
 		button->setFixedSize(side, side);
 	}
+	// The row the buttons stand in keeps the size its contents had when it was last laid out, since
+	// it lays them out itself to be clipped at the panel's edge rather than squeezed. Tell it they
+	// have changed shape, or taller buttons are cut off by a row that stayed the height it was.
+	if (buttons_) buttons_->adjustSize();
+	if (button_strip_) button_strip_->Relay();
+	updateGeometry();
 }
 
 void EditBar::SetColours(agi::Color const colours[4]) {
