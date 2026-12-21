@@ -370,19 +370,17 @@ void EditBar::SetIconSize(int size) {
 	// the room a button leaves round one -- at 16, Aegisub's own size, that is the 28 and 32 the
 	// buttons were before any of this was asked for.
 	const QSize wanted(size, size);
-	QPushButton *const wide[] = {font_, next_line_};
-	QPushButton *const narrow[] = {style_buttons_[0], style_buttons_[1], style_buttons_[2],
-	                               style_buttons_[3], colour_[0],        colour_[1],
-	                               colour_[2],        colour_[3]};
-	for (QPushButton *button : narrow) {
+	const int side = size + 12;   // the picture, and the room a button leaves round one: 28 at 16
+	QPushButton *const wearing[] = {style_buttons_[0], style_buttons_[1], style_buttons_[2],
+	                                style_buttons_[3], font_,             colour_[0],
+	                                colour_[1],        colour_[2],        colour_[3],
+	                                next_line_};
+	for (QPushButton *button : wearing) {
 		if (button->icon().isNull()) continue;
 		button->setIconSize(wanted);
-		button->setFixedWidth(size + 12);
-	}
-	for (QPushButton *button : wide) {
-		if (button->icon().isNull()) continue;
-		button->setIconSize(wanted);
-		button->setFixedWidth(size + 16);
+		// Square, and all of a size, as Aegisub's are: its edit box buttons are the bitmap with the
+		// button's own border round it, so they come out square whatever the bitmap is.
+		button->setFixedSize(side, side);
 	}
 }
 

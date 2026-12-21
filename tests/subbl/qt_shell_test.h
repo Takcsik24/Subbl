@@ -4903,6 +4903,9 @@ private Q_SLOTS:
 		QVERIFY(bold && tick);
 		QCOMPARE(bold->iconSize(), QSize(24, 24));
 		QCOMPARE(tick->iconSize(), QSize(24, 24));
+		// square, and all of a size, as Aegisub's buttons are
+		QCOMPARE(bold->width(), bold->height());
+		QCOMPARE(tick->size(), bold->size());
 		const int was = bold->width();
 
 		w.SetEditBarIconSize(40);
@@ -4910,6 +4913,7 @@ private Q_SLOTS:
 		QCOMPARE(bold->iconSize(), QSize(40, 40));
 		QCOMPARE(w.findChild<QPushButton *>("primaryColourButton")->iconSize(), QSize(40, 40));
 		QVERIFY2(bold->minimumWidth() > was, "a button is as wide as the picture it holds");
+		QCOMPARE(bold->minimumWidth(), bold->minimumHeight());
 		QCOMPARE(QSettings().value("app/edit_bar_icon_size").toInt(), 40);
 		// and the main toolbar keeps its own size, which is Aegisub's setting and not this one
 		QToolBar *bar = w.findChild<QToolBar *>("mainToolBar");
