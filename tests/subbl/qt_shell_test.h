@@ -94,6 +94,7 @@
 #include <QToolButton>
 #include <QtTest>
 #include <QStyleFactory>
+#include <QStyleHints>
 
 #include <optional>
 
@@ -4888,6 +4889,71 @@ private Q_SLOTS:
 	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
+	/// Temporary, out again once the answer is in: the owner's buttons are short at the bottom on
+	/// startup and whole once a project is open, under Subbl's own Dark theme. The earlier report ran
+	/// without the theme applied. This applies it as main() does, before the window is built, and
+	/// measures at startup and again with a file open, in both themes.
+	void reportTheButtonsUnderTheTheme() {
+		const subbl_qt::theme::Mode was = subbl_qt::theme::Current();
+		for (subbl_qt::theme::Mode mode : {subbl_qt::theme::Mode::Dark, subbl_qt::theme::Mode::Light}) {
+			subbl_qt::theme::SetCurrent(mode);
+			subbl_qt::theme::Apply();
+			QApplication::processEvents();
+
+			MainWindow w;
+			w.resize(1500, 820);
+			w.show();
+			QVERIFY(QTest::qWaitForWindowExposed(&w));
+			QApplication::processEvents();
+			QTest::qWait(80);
+
+			auto *bold = w.findChild<QPushButton *>("boldButton");
+			QVERIFY(bold);
+			QWidget *panel = w.editBar()->parentWidget();
+			auto report = [&](const char *when) {
+				auto face = [](QImage const &drawn, QPoint at, QSize how_big, QRgb behind) {
+					QRect painted;
+					for (int y = 0; y < how_big.height(); ++y)
+						for (int x = 0; x < how_big.width(); ++x) {
+							const QPoint pixel = at + QPoint(x, y);
+							if (pixel.x() >= drawn.width() || pixel.y() >= drawn.height()) continue;
+							if (drawn.pixel(pixel) != behind) painted |= QRect(x, y, 1, 1);
+						}
+					return painted;
+				};
+				const QImage alone = bold->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+				const QImage through = panel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+				const QPoint at = bold->mapTo(panel, QPoint(0, 0));
+				const QRgb behind = through.pixel(at - QPoint(2, 0));
+				const QRect a = face(alone, QPoint(0, 0), bold->size(), behind);
+				const QRect b = face(through, at, bold->size(), behind);
+				QWidget *inside = bold->parentWidget();
+				QWidget *strip = inside->parentWidget();
+				qInfo("THEME %s %s | style %s scheme %d | enabled %d | button %dx%d at y %d in inside %d, row %d (hint %d) | panel %d | alone %d,%d %dx%d | through %d,%d %dx%d",
+				      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when,
+				      qPrintable(QApplication::style()->objectName()),
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+				      int(QGuiApplication::styleHints()->colorScheme()),
+#else
+				      -1,
+#endif
+				      int(bold->isEnabled()),
+				      bold->width(), bold->height(), bold->y(), inside->height(), strip->height(),
+				      strip->sizeHint().height(), panel->height(), a.x(), a.y(), a.width(), a.height(),
+				      b.x(), b.y(), b.width(), b.height());
+			};
+			report("startup");
+			QTemporaryDir dir;
+			QVERIFY(w.OpenFile(WriteAss(dir)));
+			QApplication::processEvents();
+			QTest::qWait(80);
+			report("file-open");
+		}
+		subbl_qt::theme::SetCurrent(was);
+		subbl_qt::theme::Apply();
+		QApplication::processEvents();
+	}
+
 	/// The buttons are drawn whole, and in particular their bottom edge is there. A style draws the
 	/// button inside its own square (Windows's keeps 2px all round), so what is painted is smaller
 	/// than the button; what must not happen is a parent cutting a piece off, which is what the
