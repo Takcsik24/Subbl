@@ -97,6 +97,8 @@
 #include <QStyleHints>
 #include <QScreen>
 #include <QWindow>
+#include <QLayout>
+#include <QFontMetrics>
 
 #include <optional>
 
@@ -4946,6 +4948,21 @@ private Q_SLOTS:
 						column += QString::number(qGray(seen.pixel(4 + bold->width() / 2 - 6, y))) + ' ';
 					qInfo("THEME %s %s screen column: %s", mode == subbl_qt::theme::Mode::Dark ? "dark" : "light",
 					      when, qPrintable(column));
+				}
+				{
+					QString rows;
+					if (QLayout *bar = w.editBar()->layout())
+						for (int i = 0; i < bar->count(); ++i)
+							if (QWidget *row = bar->itemAt(i)->widget())
+								rows += QString("%1:%2/%3 ").arg(i).arg(row->height()).arg(row->sizeHint().height());
+					QWidget *clipped = bold->parentWidget()->parentWidget()->parentWidget();
+					const QScreen *on = w.windowHandle() ? w.windowHandle()->screen() : nullptr;
+					qInfo("THEME %s %s | font %s %.1fpt %dpx | dpr %.2f dpi %.0f | clipped row %d (least %d) | bar rows %s",
+					      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when,
+					      qPrintable(QApplication::font().family()), QApplication::font().pointSizeF(),
+					      QFontMetrics(QApplication::font()).height(), w.devicePixelRatioF(),
+					      on ? on->logicalDotsPerInch() : 0.0, clipped->height(),
+					      clipped->minimumHeight(), qPrintable(rows));
 				}
 				qInfo("THEME %s %s on screen (%d rows grabbed) %d,%d %dx%d",
 				      mode == subbl_qt::theme::Mode::Dark ? "dark" : "light", when, rows_on_screen,
