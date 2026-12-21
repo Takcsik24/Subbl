@@ -4888,24 +4888,21 @@ private Q_SLOTS:
 	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
 	/// style that wants more than the usual have it, or the picture is drawn into what is left over
 	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
-	/// Temporary, to be taken out once the buttons are understood: the owner's Windows shows the
-	/// edit box buttons with their bottom edge missing at startup and whole once a project is open,
-	/// and no style here draws them that way. This reports the numbers from the runner's own Windows
-	/// style. The button is painted twice: by itself, where no parent can cut it, and through its
-	/// parents. A face short in both is the style drawing it short; one short only through the
-	/// parents is something cutting it off.
-	void reportTheButtonRowForDiagnosis() {
+	/// The buttons are drawn whole, and in particular their bottom edge is there. A style draws the
+	/// button inside its own square (Windows's keeps 2px all round), so what is painted is smaller
+	/// than the button; what must not happen is a parent cutting a piece off, which is what the
+	/// owner saw as a flat bottom edge with no border under it. So the button is painted twice: by
+	/// itself, where no parent can reach it, and through the panel it stands in. The two must agree.
+	void theButtonsAreDrawnWholeAtStartup() {
 		MainWindow w;
 		w.resize(1500, 820);
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QApplication::processEvents();
-		QTest::qWait(80);
+		QTest::qWait(60);
 
 		auto *bold = w.findChild<QPushButton *>("boldButton");
 		QVERIFY(bold);
-		QWidget *inside = bold->parentWidget();
-		QWidget *strip = inside->parentWidget();
 		QWidget *panel = w.editBar()->parentWidget();
 
 		auto face = [](QImage const &drawn, QPoint at, QSize how_big, QRgb behind) {
@@ -4923,19 +4920,23 @@ private Q_SLOTS:
 		const QImage alone = bold->grab().toImage().convertToFormat(QImage::Format_ARGB32);
 		const QImage through = panel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
 		const QPoint at = bold->mapTo(panel, QPoint(0, 0));
-		const QRect by_itself = face(alone, QPoint(0, 0), bold->size(), through.pixel(at - QPoint(2, 0)));
-		const QRect by_parents = face(through, at, bold->size(), through.pixel(at - QPoint(2, 0)));
+		const QRgb behind = through.pixel(at - QPoint(2, 0));
+		const QRect by_itself = face(alone, QPoint(0, 0), bold->size(), behind);
+		const QRect by_parents = face(through, at, bold->size(), behind);
 
-		qInfo("REPORT style %s dpr %.2f", qPrintable(QApplication::style()->objectName()),
-		      double(bold->devicePixelRatioF()));
-		qInfo("REPORT button %dx%d picture %dx%d | inside %d | row %d (hint %d, least %d) | panel %d (asks %d) | top row %d",
-		      bold->width(), bold->height(), bold->iconSize().width(), bold->iconSize().height(),
-		      inside->height(), strip->height(), strip->sizeHint().height(),
-		      strip->minimumSizeHint().height(), panel->height(), panel->minimumSizeHint().height(),
-		      w.topSplitter()->height());
-		qInfo("REPORT painted by itself %d,%d %dx%d | through its parents %d,%d %dx%d",
-		      by_itself.x(), by_itself.y(), by_itself.width(), by_itself.height(), by_parents.x(),
-		      by_parents.y(), by_parents.width(), by_parents.height());
+		QVERIFY2(by_parents == by_itself,
+		         qPrintable(QString("%1: by itself %2,%3 %4x%5, through the panel %6,%7 %8x%9")
+		                        .arg(QApplication::style()->objectName())
+		                        .arg(by_itself.x()).arg(by_itself.y())
+		                        .arg(by_itself.width()).arg(by_itself.height())
+		                        .arg(by_parents.x()).arg(by_parents.y())
+		                        .arg(by_parents.width()).arg(by_parents.height())));
+		// square in, square out: the style keeps the same border all round a square button
+		QCOMPARE(by_parents.height(), by_parents.width());
+		// and the row it stands in is tall enough to hold it
+		QVERIFY2(bold->parentWidget()->height() >= bold->height(),
+		         qPrintable(QString("row %1 tall for a button of %2")
+		                        .arg(bold->parentWidget()->height()).arg(bold->height())));
 	}
 
 	void theEditButtonsLeaveRoomForTheirPictures() {
