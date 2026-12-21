@@ -1550,11 +1550,15 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 			detached_screen_->update();
 			screen_->viewport()->update();
 		});
-		// What the window was giving the picture before any of this: measured now, while the picture is
-		// still at the zoom it was at, because setting the new zoom brings scroll bars in and out and
-		// moves the room about by itself, which is not the window giving anything.
-		const double fit_before = DetachedFit();
-		const QSize had = detached_screen_ ? detached_screen_->size() : QSize();
+		// The window's own measure in the direction the fit hangs on, taken before any of this: the
+		// width where the widest page is being fitted across, and otherwise whichever of the two the
+		// page runs out of room in first. That is what says afterwards whether the window gave the
+		// picture anything, and the window is asked rather than the room inside it because a zoom
+		// brings scroll bars in and out, which moves the room about on its own.
+		const bool by_width = FitBindsWidth();
+		const int had = !detached_screen_ ? 0
+		                : by_width        ? detached_screen_->width()
+		                                  : detached_screen_->height();
 		// The picture goes to the zoom first and the window is measured after, or the scroll bars that
 		// come and go with the zoom would take their room out of the window afterwards and leave the
 		// picture a little short of it.
@@ -1583,13 +1587,15 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// sized by hand, and the window stops saying how big it is until the person sizes the window
 		// themselves or Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the
 		// window's own resize event, arriving once the desktop has thought about it, cannot undo it.
-		// The window gave the picture nothing where it did not change size at all, and where it did
-		// but the fit is what it was -- it grew taller, say, while the width is what the fit goes by.
-		// Either way the zoom is the picture's to take. Both are looked at because a zoom brings scroll
-		// bars in and out by itself, which moves the fit about without the window having given a thing.
+		// Where the window did not move in that direction, it had nothing to give -- it is maximised
+		// and already filling the display, or as narrow as the row under the picture allows -- and the
+		// zoom is the picture's to take. Moving the other way counts for nothing: a window that only
+		// narrowed while the picture is short of height is no nearer to showing the zoom.
 		const double fit_now = DetachedFit();
-		const bool gave_nothing = (detached_screen_ && detached_screen_->size() == had) ||
-		                          std::abs(fit_now - fit_before) < 0.002;
+		const int now = !detached_screen_ ? 0
+		                : by_width        ? detached_screen_->width()
+		                                  : detached_screen_->height();
+		const bool gave_nothing = std::abs(now - had) <= 2;
 		detached_zoom_held_ = fit_now > 0 && gave_nothing && std::abs(asked - fit_now) > 0.02;
 		fit_active_ = !detached_zoom_held_;
 		if (fit_active_) FitDetached();
@@ -1777,6 +1783,17 @@ QSize MainWindow::DetachedPageSize() const {
 		if (widest > 0) page.setWidth(int(widest));
 	}
 	return page;
+}
+
+bool MainWindow::FitBindsWidth() const {
+	// Which way round the fit is reckoned: across, when the widest page is being fitted to the window
+	// -- that setting is about the width and nothing else -- and otherwise whichever of the two the
+	// page runs out of room in first, as Aegisub's letterboxing does.
+	const QSize page = DetachedPageSize();
+	if (page.isEmpty()) return true;
+	if (FitWidestOn()) return true;
+	const QSize room = screen_->viewport()->size();
+	return double(room.width()) / page.width() <= double(room.height()) / page.height();
 }
 
 double MainWindow::DetachedFit() const {

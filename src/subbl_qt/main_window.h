@@ -279,6 +279,7 @@ private:
 	/// The page the detached window is showing, which stands for Aegisub's one video frame.
 	QSize DetachedPageSize() const;
 	/// The scale at which that whole page fits the detached window, the shorter side deciding.
+	bool FitBindsWidth() const;   ///< which way round the detached window's fit is reckoned
 	double DetachedFit() const;
 	QTimer *autosave_timer_ = nullptr;
 	QMenu *AddMenu(const QString &title);

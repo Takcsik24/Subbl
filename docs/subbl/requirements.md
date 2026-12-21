@@ -337,9 +337,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   picture take the zoom and run past the window, scrolling and panning, exactly as the docked
   picture runs past a pane that has taken all the room there is. So the window grows first and
   the picture after, which is the order the docked screen works in. Whether the window gave
-  anything is read from its size and from the fit together: a zoom brings scroll bars in and out by
-  itself, which moves the fit about without the window having given a thing, and a window that grew
-  only taller has given nothing either where the width is what the fit goes by. It is then a picture sized by
+  anything is read from its own measure in the direction the fit hangs on -- the width where the
+  widest page is being fitted across, otherwise whichever way the page runs out of room in first.
+  The window is asked rather than the room inside it, because a zoom brings scroll bars in and out
+  by itself and that moves the room about without the window having given a thing; and only that one
+  direction counts, because a window that narrowed to a picture short of height is no nearer to
+  showing the zoom than it was. It is then a picture sized by
   hand, and the window stops saying how big it is until the person sizes the window themselves or
   Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the window's own
   resize event, arriving once the desktop has thought about it, cannot undo the zoom.

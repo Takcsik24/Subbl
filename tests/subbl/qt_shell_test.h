@@ -4933,6 +4933,47 @@ private Q_SLOTS:
 		QCOMPARE(QSettings().value("app/toolbar_icon_size").toInt(), 48);
 	}
 
+	void detachedScreenAtItsLargestGivesTheZoomToThePicture() {
+		// A window that has all the height the desktop will give it cannot show a taller picture, so
+		// the picture takes the zoom and pans. The window narrowing to the picture's new width at the
+		// same time is not the window giving anything -- what the picture is short of is height -- and
+		// neither is the scroll bar that comes and goes with the zoom, which moves the room about by
+		// itself. Both of those had the picture put back to a fit it had never left.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1000, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));   // taller than it is wide, as a page is
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+
+		// as a desktop leaves a maximised window: filling what it has, and unable to grow
+		const QRect area = window->screen()->availableGeometry();
+		const QSize most(std::min(1028, area.width()), std::min(749, area.height()));
+		window->move(area.topLeft());
+		window->resize(most);
+		window->setMaximumSize(most);
+		QTest::qWait(80);
+		const int tall = w.screen()->PageRect(0).height();
+		const int high = window->height();
+
+		w.actionByName("screen/zoom/in")->trigger();
+		QTest::qWait(60);
+		QVERIFY2(w.screen()->PageRect(0).height() > tall,
+		         qPrintable(QString("picture %1 tall, was %2, in a window %3 tall of %4")
+		                        .arg(w.screen()->PageRect(0).height()).arg(tall)
+		                        .arg(window->height()).arg(high)));
+		QCOMPARE(window->height(), high);   // the window had no height to give
+		QVERIFY(w.screen()->verticalScrollBar()->maximum() > 0);   // so the picture pans
+	}
+
 	void detachedScreenSizesItselfFromTheWidestPage() {
 		// "Aligning the widest image to the screen" governs the detached window as well: its size at a
 		// zoom, and the zoom it works out from its own size, both come from the widest page, as the
