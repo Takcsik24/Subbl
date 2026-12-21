@@ -154,7 +154,8 @@ private Q_SLOTS:
 		MainWindow w;
 		QStringList names;
 		// default_toolbar.json's order, a "|" where it has a separator ("") between groups Subbl keeps
-		for (QAction *a : w.mainToolBar()->actions()) names << (a->isSeparator() ? "|" : a->objectName());
+		for (QAction *a : w.mainToolBar()->actions())
+			names << (a->objectName() == "toolbar/separator" ? "|" : a->objectName());
 		QCOMPARE(names, (QStringList{
 			"subtitle/new", "subtitle/open", "subtitle/save", "|",
 			"screen/zoom/in", "screen/zoom/out", "|",

@@ -108,6 +108,7 @@
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QTableView>
+#include <QPainter>
 #include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -364,6 +365,48 @@ void MainWindow::BuildMenus() {
 
 namespace {
 
+/// A toolbar separator that can be seen. Aegisub's are the native toolbar's, plain on a light window
+/// and a dark one alike. Qt's Windows 11 style draws its own in the window's colour made 14% darker
+/// (PE_IndicatorToolBarSeparator), which on a light window is barely there and on a dark one is not
+/// there at all. So the line is drawn here, a third of the way from the window's colour to its
+/// text's, which reads on either; it is worked out as it is painted, so it follows a change of theme.
+class ToolbarSeparator final : public QWidget {
+public:
+	explicit ToolbarSeparator(QToolBar *bar) : QWidget(bar), bar_(bar) {
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+	}
+
+	QSize sizeHint() const override {
+		// as wide as the style's own separator, so the buttons stand as far apart as they would
+		const int extent = style()->pixelMetric(QStyle::PM_ToolBarSeparatorExtent, nullptr, bar_);
+		const QSize icon = bar_->iconSize();
+		return bar_->orientation() == Qt::Horizontal ? QSize(extent, icon.height())
+		                                             : QSize(icon.width(), extent);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		const QColor window = palette().color(QPalette::Window);
+		const QColor text = palette().color(QPalette::WindowText);
+		auto third = [](int from, int to) { return (from * 2 + to) / 3; };
+		QPainter painter(this);
+		painter.setPen(QColor(third(window.red(), text.red()), third(window.green(), text.green()),
+		                      third(window.blue(), text.blue())));
+		const int margin = 3;   // the style's own
+		if (bar_->orientation() == Qt::Horizontal) {
+			const int x = width() / 2;
+			painter.drawLine(x, margin, x, height() - 1 - margin);
+		} else {
+			const int y = height() / 2;
+			painter.drawLine(margin, y, width() - 1 - margin, y);
+		}
+	}
+
+private:
+	QToolBar *bar_;
+};
+
 /// Let a button that was given no picture show its name, so nothing goes missing from a bar: a
 /// toolbar shows pictures alone, and a button with neither picture nor text is a blank.
 void ShowTheText(QToolBar *bar) {
@@ -420,7 +463,7 @@ void MainWindow::BuildToolBar() {
 	};
 	for (const auto &e : entries) {
 		if (!e.name) {
-			toolbar_->addSeparator();
+			toolbar_->addWidget(new ToolbarSeparator(toolbar_))->setObjectName("toolbar/separator");
 			continue;
 		}
 		QAction *action = actionByName(e.name);
