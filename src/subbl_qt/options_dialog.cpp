@@ -109,6 +109,14 @@ QWidget *OptionsDialog::BuildGeneralPage() {
 	toolbar_icon_size_->setValue(kDefaultToolbarIconSize);
 	form->addRow(T("Toolbar Icon Size"), toolbar_icon_size_);
 
+	// Subbl's own, asked for by the owner and sitting under the toolbar's: the edit box's buttons
+	// wear their pictures at this size. Aegisub draws those at 16 and offers no say over it.
+	edit_bar_icon_size_ = new QSpinBox;
+	edit_bar_icon_size_->setObjectName("editBarIconSize");
+	edit_bar_icon_size_->setRange(8, 64);
+	edit_bar_icon_size_->setValue(kDefaultEditBarIconSize);
+	form->addRow(T("Edit Bar Icon Size"), edit_bar_icon_size_);
+
 	// Aegisub option "App/Auto/Load Linked Files". Aegisub asks by default; Subbl loads, because the
 	// linked files are the pages themselves, not something beside the subtitles.
 	load_linked_ = new QComboBox;
@@ -696,12 +704,16 @@ void OptionsDialog::SetLoadLinkedFiles(int mode) {
 int OptionsDialog::LoadLinkedFiles() const { return load_linked_->currentIndex(); }
 void OptionsDialog::SetToolbarIconSize(int size) { toolbar_icon_size_->setValue(size); }
 
+void OptionsDialog::SetEditBarIconSize(int size) { edit_bar_icon_size_->setValue(size); }
+
 void OptionsDialog::SetUndoLevels(int levels) { undo_levels_->setValue(levels); }
 void OptionsDialog::SetShadedAreaAlpha(double alpha) { shaded_alpha_->setValue(alpha); }
 double OptionsDialog::ShadedAreaAlpha() const { return shaded_alpha_->value(); }
 void OptionsDialog::SetFitMinSize(int size) { fit_min_size_->setValue(size); }
 int OptionsDialog::FitMinSize() const { return fit_min_size_->value(); }
 int OptionsDialog::ToolbarIconSize() const { return toolbar_icon_size_->value(); }
+
+int OptionsDialog::EditBarIconSize() const { return edit_bar_icon_size_->value(); }
 
 int OptionsDialog::UndoLevels() const { return undo_levels_->value(); }
 void OptionsDialog::SetMruFiles(int count) { mru_files_->setValue(count); }

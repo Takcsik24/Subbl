@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStringList>
@@ -83,7 +84,6 @@ void WearPicture(QPushButton *button, const char *icon, const char *letter) {
 		return;
 	}
 	button->setIcon(picture);
-	button->setIconSize(QSize(16, 16));
 }
 
 }   // namespace
@@ -204,7 +204,6 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 		style_buttons_[i]->setObjectName(QLatin1String(kStyleNames[i]));
 		style_buttons_[i]->setAutoDefault(false);
 		style_buttons_[i]->setToolTip(T(kStyleTips[i]));
-		style_buttons_[i]->setFixedWidth(28);
 		WearPicture(style_buttons_[i], kStyleIcons[i], kStyleLabels[i]);
 		buttons->addWidget(style_buttons_[i]);
 	}
@@ -212,7 +211,6 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	font_ = new QPushButton;
 	font_->setObjectName("fontButton");
 	font_->setAutoDefault(false);
-	font_->setFixedWidth(32);
 	font_->setToolTip(T("Select a font face and size"));
 	WearPicture(font_, "button_fontname", "Aa");
 	buttons->addWidget(font_);
@@ -229,7 +227,6 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 		colour_[i] = new QPushButton;
 		colour_[i]->setObjectName(QLatin1String(kColourNames[i]));
 		colour_[i]->setAutoDefault(false);
-		colour_[i]->setFixedWidth(28);
 		colour_[i]->setToolTip(T(kColourTips[i]));
 		WearPicture(colour_[i], kColourIcons[i], "");
 		buttons->addWidget(colour_[i]);
@@ -239,7 +236,6 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	next_line_ = new QPushButton;
 	next_line_->setObjectName("nextLineButton");
 	next_line_->setAutoDefault(false);
-	next_line_->setFixedWidth(32);
 	next_line_->setToolTip(T("Move to the next line, creating a new one if needed"));
 	// Aegisub's own tick: grid/line/next/create wears button_audio_commit there
 	WearPicture(next_line_, "button_audio_commit", "\xE2\x9C\x93");
@@ -253,6 +249,8 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	                             "the edit box. This is sometimes useful when editing subtitles or "
 	                             "translating subtitles into another language."));
 	buttons->addWidget(show_original_);
+	SetIconSize(QSettings().value("app/edit_bar_icon_size", 16).toInt());
+
 	buttons->addStretch(1);
 
 	button_strip_ = add_row(&button_row_);
@@ -365,6 +363,27 @@ void EditBar::SetChoices(QStringList const &styles, QStringList const &actors, Q
 	fill(actor_, actors);
 	fill(effect_, effects);
 	loading_ = false;
+}
+
+void EditBar::SetIconSize(int size) {
+	// The buttons that wear pictures are sized to them, and the button is as wide as the picture plus
+	// the room a button leaves round one -- at 16, Aegisub's own size, that is the 28 and 32 the
+	// buttons were before any of this was asked for.
+	const QSize wanted(size, size);
+	QPushButton *const wide[] = {font_, next_line_};
+	QPushButton *const narrow[] = {style_buttons_[0], style_buttons_[1], style_buttons_[2],
+	                               style_buttons_[3], colour_[0],        colour_[1],
+	                               colour_[2],        colour_[3]};
+	for (QPushButton *button : narrow) {
+		if (button->icon().isNull()) continue;
+		button->setIconSize(wanted);
+		button->setFixedWidth(size + 12);
+	}
+	for (QPushButton *button : wide) {
+		if (button->icon().isNull()) continue;
+		button->setIconSize(wanted);
+		button->setFixedWidth(size + 16);
+	}
 }
 
 void EditBar::SetColours(agi::Color const colours[4]) {

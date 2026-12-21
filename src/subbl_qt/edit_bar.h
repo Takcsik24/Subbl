@@ -39,6 +39,7 @@ public:
 	/// The styles to choose from, and the actors and effects already used in the script.
 	void SetChoices(QStringList const &styles, QStringList const &actors, QStringList const &effects);
 	/// Aegisub's colour buttons are fixed icons; with no icon set yet, Subbl's show the style's colours.
+	void SetIconSize(int size);   ///< how large the buttons wear their pictures
 	void SetColours(agi::Color const colours[4]);
 	/// Show or hide the row of buttons that comes with Show Original (Aegisub's bottom_sizer).
 	void ShowOriginalRow(bool shown);

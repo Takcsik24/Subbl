@@ -144,6 +144,7 @@ public:
 	/// Aegisub option "App/Show Toolbar", remembered.
 	void SetShowToolbar(bool on);
 	void SetToolbarIconSize(int size);
+	void SetEditBarIconSize(int size);
 	/// Aegisub option "Limits/MRU": how many files a Recent menu holds (0..16).
 	static int MruLimit();
 	/// True while the linked page images of this project are read from disk (Aegisub's

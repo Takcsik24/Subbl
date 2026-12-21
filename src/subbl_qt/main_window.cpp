@@ -3557,6 +3557,13 @@ void MainWindow::SetShowToolbar(bool on) {
 	if (toolbar_) toolbar_->setVisible(on);
 }
 
+void MainWindow::SetEditBarIconSize(int size) {
+	// Subbl's own, beside Aegisub's for the toolbar: the edit box's buttons wear their pictures at
+	// this size, where Aegisub draws them at 16 and says no more about it.
+	QSettings().setValue("app/edit_bar_icon_size", size);
+	if (edit_bar_) edit_bar_->SetIconSize(size);
+}
+
 void MainWindow::SetToolbarIconSize(int size) {
 	// Aegisub option "App/Toolbar Icon Size", which its toolbars follow as soon as it changes
 	// (toolbar.cpp OnIconSizeChange). Only the main toolbar reads it there, and only here: the
@@ -3693,6 +3700,8 @@ void MainWindow::OpenOptions() {
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
 		dialog.SetToolbarIconSize(
 		    settings.value("app/toolbar_icon_size", OptionsDialog::kDefaultToolbarIconSize).toInt());
+		dialog.SetEditBarIconSize(
+		    settings.value("app/edit_bar_icon_size", OptionsDialog::kDefaultEditBarIconSize).toInt());
 		dialog.SetThemeMode(theme::Current());
 		dialog.SetCallTips(EditBox::CallTipsEnabled());
 		dialog.SetColourTheme(colours::CurrentTheme());
@@ -3759,6 +3768,7 @@ void MainWindow::OpenOptions() {
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		SetShowToolbar(dialog.ShowToolbar());
 		SetToolbarIconSize(dialog.ToolbarIconSize());
+		SetEditBarIconSize(dialog.EditBarIconSize());
 		if (dialog.ThemeMode() != theme::Current()) {
 			theme::SetCurrent(dialog.ThemeMode());
 			theme::Apply();

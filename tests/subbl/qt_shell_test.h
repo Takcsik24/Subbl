@@ -4884,6 +4884,38 @@ private Q_SLOTS:
 		QVERIFY(w.findChild<QPushButton *>("primaryColourButton")->toolTip().contains("#102030"));
 	}
 
+	void theEditBarFollowsItsOwnIconSize() {
+		// Subbl's own setting, under Aegisub's one for the toolbar: the edit box's buttons wear their
+		// pictures at this size, and the buttons are as wide as the pictures they hold. Aegisub draws
+		// those at 16 and offers no say over it, which is where this starts.
+		QSettings().setValue("app/edit_bar_icon_size", 24);
+		auto restore = qScopeGuard([] { QSettings().remove("app/edit_bar_icon_size"); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QApplication::processEvents();
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		auto *tick = w.findChild<QPushButton *>("nextLineButton");
+		QVERIFY(bold && tick);
+		QCOMPARE(bold->iconSize(), QSize(24, 24));
+		QCOMPARE(tick->iconSize(), QSize(24, 24));
+		const int was = bold->width();
+
+		w.SetEditBarIconSize(40);
+		QApplication::processEvents();
+		QCOMPARE(bold->iconSize(), QSize(40, 40));
+		QCOMPARE(w.findChild<QPushButton *>("primaryColourButton")->iconSize(), QSize(40, 40));
+		QVERIFY2(bold->minimumWidth() > was, "a button is as wide as the picture it holds");
+		QCOMPARE(QSettings().value("app/edit_bar_icon_size").toInt(), 40);
+		// and the main toolbar keeps its own size, which is Aegisub's setting and not this one
+		QToolBar *bar = w.findChild<QToolBar *>("mainToolBar");
+		QVERIFY(bar && bar->iconSize() == QSize(16, 16));
+	}
+
 	void theOrgModeButtonShowsWhichModeItIsOn() {
 		// Aegisub gives each \org mode its own picture; the one button that cycles through them wears
 		// the picture of the mode it is on.
