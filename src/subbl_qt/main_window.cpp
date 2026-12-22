@@ -3883,6 +3883,32 @@ void MainWindow::OpenOptions() {
 	}
 }
 
+void MainWindow::OpenFiles(QStringList const &paths) {
+	// Aegisub keeps these lists sorted and takes the first file of a kind; its subtitle list is .ass, .srt,
+	// .ssa, .sub, .ttxt, and Subbl opens its projects and ASS scripts, as File > Open offers them.
+	static const QStringList subtitles = {"subbl", "ass", "ssa"};
+	static const QStringList images = {"png", "jpg", "jpeg", "webp", "bmp", "gif"};
+	QString subs;
+	QStringList pages;
+	for (QString const &given : paths) {
+		const QFileInfo file(given);
+		if (!file.exists() || !file.isFile()) continue;
+		const QString ext = file.suffix().toLower();
+		if (subs.isEmpty() && subtitles.contains(ext)) subs = file.absoluteFilePath();
+		else if (images.contains(ext)) pages << file.absoluteFilePath();
+	}
+	if (!subs.isEmpty()) {
+		QString err;
+		if (!OpenFile(subs, &err))
+			QMessageBox::warning(this, T("Subbl"), T("Could not open the file:") + "\n" + err);
+	}
+	if (!pages.isEmpty()) {
+		QString err;
+		if (!AddImagesAsking(pages, &err) && !err.isEmpty())
+			QMessageBox::warning(this, T("Subbl"), T("Could not open the image:") + "\n" + err);
+	}
+}
+
 void MainWindow::OpenImagesDialog() {
 	QStringList paths = QFileDialog::getOpenFileNames(this, T("Open Image(s)"), QString(),
 		T("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*)"));

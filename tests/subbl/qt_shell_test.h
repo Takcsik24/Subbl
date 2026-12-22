@@ -1549,6 +1549,31 @@ private Q_SLOTS:
 	/// Aegisub's subtitle/save is validated by IsModified(): its toolbar button is greyed out until
 	/// there is something to save and again once it is saved, its menu entry with it, and Ctrl+S
 	/// does nothing meanwhile.
+	/// The files Subbl is started with are opened as Aegisub's Project::LoadList opens its command line:
+	/// the first subtitle file, and the images as pages (where Aegisub takes a video). This is what opens
+	/// a .subbl the shell hands the program on a double-click.
+	void theFilesItIsStartedWithAreOpened() {
+		QTemporaryDir dir;
+		const QString script = WriteAss(dir);
+		const QStringList pages = WriteImages(dir, 2, 300, 400);
+		QVERIFY(QFile::copy(script, dir.filePath("second.ass")));   // a second script, which is passed over
+		MainWindow w;
+		w.ask_image_mode = [] { return std::optional<bool>(true); };   // link, as asked for any first pages
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+		w.OpenFiles({dir.filePath("not-there.ass"), dir.filePath("notes.txt"), script, pages[0], pages[1],
+		             dir.filePath("second.ass")});
+		// the script, and only the first subtitle file: an ASS script opens as a new project, so it shows
+		// as the newest recent file rather than as the file being edited
+		const QStringList recent = MainWindow::RecentFiles("Subtitle");
+		QVERIFY(!recent.isEmpty());
+		QCOMPARE(QFileInfo(recent.front()).canonicalFilePath(), QFileInfo(script).canonicalFilePath());
+		QVERIFY(!recent.contains(dir.filePath("second.ass")));
+		// and the images, as pages
+		QCOMPARE(w.screen()->PageCount(), size_t(2));
+	}
+
 	void saveIsThereOnlyWhileThereIsSomethingToSave() {
 		QTemporaryDir dir;
 		MainWindow w;

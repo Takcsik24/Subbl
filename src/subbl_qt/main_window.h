@@ -227,6 +227,11 @@ public:
 	bool NewDocument();
 	/// Add image files as pages (embedded in the project), in natural file name order.
 	bool OpenImages(QStringList const &paths, QString *error = nullptr);
+	/// The files the program was started with, as Aegisub's Project::LoadList takes its command line: the
+	/// first subtitle file (a project or an ASS script) is opened, and the images are added as pages, where
+	/// Aegisub opens its video. Files that do not exist are passed over; a file that cannot be opened is
+	/// reported as File > Open reports it. This is what opens a .subbl the shell hands the program.
+	void OpenFiles(QStringList const &paths);
 	/// True when it is fine to discard the document (unmodified, or the user chose to).
 	bool ConfirmDiscard();
 	/// Recent files (File > Recent: subtitles/projects, Screen > Recent: images), newest first, at most 16.
