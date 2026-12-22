@@ -277,7 +277,9 @@ jobs:
       - name: Run the tests, offscreen
         run: |
           build/subbl-core-test
-          QT_QPA_PLATFORM=offscreen build/subbl-qt-test -v1
+          # meson gives no rpath for Qt frameworks; the bundle gets its own
+          # copy from macdeployqt, the unbundled test needs pointing at Qt.
+          DYLD_FRAMEWORK_PATH="$QT_ROOT_DIR/lib" QT_QPA_PLATFORM=offscreen build/subbl-qt-test -v1
 
       - name: Put Subbl.app and its disk image together and check it starts
         run: |
