@@ -38,6 +38,7 @@
 #include "subbl/charset.h"
 #include "subbl/document.h"
 #include "subbl_qt/free_to_grow.h"
+#include "subbl_qt/icons.h"
 
 #include "subbl/export.h"
 #include "subbl/bubble.h"
@@ -107,6 +108,7 @@
 #include <QMessageBox>
 #include <QSaveFile>
 #include <QTableView>
+#include <QPainter>
 #include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -202,6 +204,8 @@ QAction *MainWindow::AddAction(QMenu *menu, const QString &name, const QString &
                                const QKeySequence &shortcut, bool enabled) {
 	auto *action = new QAction(text, this);
 	action->setObjectName(name);
+	// the picture Aegisub's menu shows beside the entry, which it takes from the command
+	if (const char *icon = subbl_qt::MenuIcon(name)) action->setIcon(subbl_qt::Icon(icon));
 	if (!shortcut.isEmpty()) action->setShortcut(shortcut);
 	action->setEnabled(enabled);
 	if (menu) menu->addAction(action);
@@ -359,32 +363,109 @@ void MainWindow::BuildMenus() {
 	AddAction(help, "app/log", T("&Log Window"));
 }
 
+namespace {
+
+/// A toolbar separator that can be seen. Aegisub's are the native toolbar's, plain on a light window
+/// and a dark one alike. Qt's Windows 11 style draws its own in the window's colour made 14% darker
+/// (PE_IndicatorToolBarSeparator), which on a light window is barely there and on a dark one is not
+/// there at all. So the line is drawn here, a third of the way from the window's colour to its
+/// text's, which reads on either; it is worked out as it is painted, so it follows a change of theme.
+class ToolbarSeparator final : public QWidget {
+public:
+	explicit ToolbarSeparator(QToolBar *bar) : QWidget(bar), bar_(bar) {
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+	}
+
+	QSize sizeHint() const override {
+		// as wide as the style's own separator, so the buttons stand as far apart as they would
+		const int extent = style()->pixelMetric(QStyle::PM_ToolBarSeparatorExtent, nullptr, bar_);
+		const QSize icon = bar_->iconSize();
+		return bar_->orientation() == Qt::Horizontal ? QSize(extent, icon.height())
+		                                             : QSize(icon.width(), extent);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		const QColor window = palette().color(QPalette::Window);
+		const QColor text = palette().color(QPalette::WindowText);
+		auto third = [](int from, int to) { return (from * 2 + to) / 3; };
+		QPainter painter(this);
+		painter.setPen(QColor(third(window.red(), text.red()), third(window.green(), text.green()),
+		                      third(window.blue(), text.blue())));
+		const int margin = 3;   // the style's own
+		if (bar_->orientation() == Qt::Horizontal) {
+			const int x = width() / 2;
+			painter.drawLine(x, margin, x, height() - 1 - margin);
+		} else {
+			const int y = height() / 2;
+			painter.drawLine(margin, y, width() - 1 - margin, y);
+		}
+	}
+
+private:
+	QToolBar *bar_;
+};
+
+/// Let a button that was given no picture show its name, so nothing goes missing from a bar: a
+/// toolbar shows pictures alone, and a button with neither picture nor text is a blank.
+void ShowTheText(QToolBar *bar) {
+	for (QAction *action : bar->actions()) {
+		if (!action->icon().isNull()) continue;
+		if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(action)))
+			button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+	}
+}
+
+}   // namespace
+
+QSize MainWindow::ToolbarIconSize() {
+	// Aegisub's "Toolbar Icon Size", which its toolbars read for the pictures they ask the commands
+	// for (toolbar.cpp), and which it offers on the General page. 16 is its default.
+	const int size = QSettings().value("app/toolbar_icon_size", 16).toInt();
+	return QSize(size, size);
+}
+
 void MainWindow::BuildToolBar() {
 	toolbar_ = addToolBar(T("Main"));
 	toolbar_->setObjectName("mainToolBar");
 	toolbar_->setMovable(false);
 
-	// Order from the requirements, section 6. Existing menu actions are reused.
-	// Short labels keep every button visible until icons arrive; the tooltip has the full name.
-	struct Entry { const char *name; const char *label; const char *full; };
+	// Order from the requirements, section 6. Existing menu actions are reused, and each button shows
+	// the picture Aegisub's own command gives it (CMD_ICON), so the two bars read alike. The short
+	// label stays on the action for a button that has no picture and for the overflow menu, and the
+	// tooltip has the full name, as Aegisub's does.
+	struct Entry { const char *name; const char *label; const char *full; const char *icon; };
+	// In default_toolbar.json's order, with its separators (the "" entries) between the groups that
+	// are left: the timing group goes entirely, and the others keep the buttons Subbl has.
+	static const Entry kSeparator = {nullptr, nullptr, nullptr, nullptr};
 	static const Entry entries[] = {
-		{"subtitle/new", "New", nullptr},
-		{"subtitle/open", "Open", nullptr},
-		{"subtitle/save", "Save", nullptr},
-		{"screen/zoom/in", "Zoom +", "Zoom image in"},
-		{"screen/zoom/out", "Zoom -", "Zoom image out"},
-		{"tool/style/manager", "Styles", nullptr},
-		{"subtitle/properties", "Script", nullptr},
-		{"subtitle/attachment", "Attach", "Open the attachment list"},
-		{"tool/font_collector", "Fonts", nullptr},
-		{"am/manager", "Automation", nullptr},
-		{"tool/style/assistant", "Styling", nullptr},
-		{"tool/translation_assistant", "Translate", nullptr},
-		{"subtitle/spellcheck", "Spelling", nullptr},
-		{"app/options", "Config", nullptr},
-		{"grid/tags/cycle", "Tags", "Cycle through tag hiding modes"},
+		{"subtitle/new", "New", nullptr, "new_toolbutton"},
+		{"subtitle/open", "Open", nullptr, "open_toolbutton"},
+		{"subtitle/save", "Save", nullptr, "save_toolbutton"},
+		kSeparator,
+		{"screen/zoom/in", "Zoom +", "Zoom image in", "zoom_in_button"},
+		{"screen/zoom/out", "Zoom -", "Zoom image out", "zoom_out_button"},
+		kSeparator,
+		{"tool/style/manager", "Styles", nullptr, "style_toolbutton"},
+		{"subtitle/properties", "Script", nullptr, "properties_toolbutton"},
+		{"subtitle/attachment", "Attach", "Open the attachment list", "attach_button"},
+		{"tool/font_collector", "Fonts", nullptr, "font_collector_button"},
+		kSeparator,
+		{"am/manager", "Automation", nullptr, "automation_toolbutton"},
+		kSeparator,
+		{"tool/style/assistant", "Styling", nullptr, "styling_toolbutton"},
+		{"tool/translation_assistant", "Translate", nullptr, "translation_toolbutton"},
+		{"subtitle/spellcheck", "Spelling", nullptr, "spellcheck_toolbutton"},
+		kSeparator,
+		{"app/options", "Config", nullptr, "options_button"},
+		{"grid/tags/cycle", "Tags", "Cycle through tag hiding modes", "toggle_tag_hiding"},
 	};
 	for (const auto &e : entries) {
+		if (!e.name) {
+			toolbar_->addWidget(new ToolbarSeparator(toolbar_))->setObjectName("toolbar/separator");
+			continue;
+		}
 		QAction *action = actionByName(e.name);
 		if (!action) action = AddAction(nullptr, e.name, T(e.full));
 		QString full = e.full ? T(e.full) : action->text();
@@ -392,8 +473,11 @@ void MainWindow::BuildToolBar() {
 		if (full.endsWith("...")) full.chop(3);
 		action->setIconText(T(e.label));
 		action->setToolTip(full);
+		action->setIcon(subbl_qt::Icon(e.icon));
 		toolbar_->addAction(action);
 	}
+	ShowTheText(toolbar_);   // a button left without a picture says its name instead
+	toolbar_->setIconSize(ToolbarIconSize());
 
 	auto *toggle = actionByName("app/toggle/toolbar");
 	toggle->setCheckable(true);
@@ -422,27 +506,40 @@ void MainWindow::BuildCentral() {
 	// Standard sets the position on a double-click; in Subbl it adds a bubble, and positioning by
 	// double-click is left to the Drag tool, which Aegisub gives it as well.
 	visual_group_ = new QActionGroup(this);
-	struct ToolEntry { const char *name; const char *label; const char *help; QKeySequence key; };
+	struct ToolEntry {
+		const char *name;
+		const char *label;
+		const char *help;
+		QKeySequence key;
+		const char *icon;
+	};
 	const ToolEntry tools[] = {
-	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", QKeySequence("A")},
-	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S")},
-	    {"visual/rotate/z", "Rotate Z", "Rotate subtitles on their Z axis", QKeySequence("D")},
-	    {"visual/rotate/xy", "Rotate XY", "Rotate subtitles on their X and Y axes", QKeySequence("F")},
+	    {"visual/standard", "Standard", "Standard mode, double click adds a bubble", QKeySequence("A"),
+	     "visual_standard"},
+	    {"visual/drag", "Drag", "Drag subtitles", QKeySequence("S"), "visual_move"},
+	    {"visual/rotate/z", "Rotate Z", "Rotate subtitles on their Z axis", QKeySequence("D"),
+	     "visual_rotatez"},
+	    {"visual/rotate/xy", "Rotate XY", "Rotate subtitles on their X and Y axes", QKeySequence("F"),
+	     "visual_rotatexy"},
 	    {"visual/perspective", "Apply 3D Perspective",
-	     "Rotate and shear subtitles to make them fit a given quad's perspective", QKeySequence("G")},
-	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H")},
-	    {"visual/clip", "Clip", "Clip subtitles to a rectangle", QKeySequence("J")},
-	    {"visual/vector_clip", "Vector Clip", "Clip subtitles to a vectorial area", QKeySequence("K")},
+	     "Rotate and shear subtitles to make them fit a given quad's perspective", QKeySequence("G"),
+	     "visual_perspective"},
+	    {"visual/scale", "Scale", "Scale subtitles on X and Y axes", QKeySequence("H"), "visual_scale"},
+	    {"visual/clip", "Clip", "Clip subtitles to a rectangle", QKeySequence("J"), "visual_clip"},
+	    {"visual/vector_clip", "Vector Clip", "Clip subtitles to a vectorial area", QKeySequence("K"),
+	     "visual_vector_clip"},
 	};
 	for (auto const &tool : tools) {
 		auto *a = AddAction(nullptr, tool.name, T(tool.label), tool.key);
 		a->setCheckable(true);
 		a->setEnabled(true);   // these are switches, not commands, so no on() handler enables them
 		a->setToolTip(T(tool.help));
+		a->setIcon(subbl_qt::Icon(tool.icon));
 		visual_group_->addAction(a);
 		visual_tools_->addAction(a);
 	}
 	actionByName("visual/standard")->setChecked(true);
+	ShowTheText(visual_tools_);
 
 	// The vector clip's own bar, which Aegisub puts beside the tools while that tool is on
 	// (visual_tool_vector_clip.cpp SetToolbar): drag, line and bezier; convert, insert and remove;
@@ -452,26 +549,31 @@ void MainWindow::BuildCentral() {
 	clip_bar_->setOrientation(Qt::Vertical);
 	clip_bar_->setMovable(false);
 	clip_group_ = new QActionGroup(this);
-	struct ClipEntry { const char *name; const char *label; const char *help; };
+	struct ClipEntry { const char *name; const char *label; const char *help; const char *icon; };
 	const ClipEntry clip_tools[] = {
-	    {"visual/vclip/drag", "Drag", "Drag control points"},
-	    {"visual/vclip/line", "Line", "Appends a line"},
-	    {"visual/vclip/bicubic", "Bicubic", "Appends a bezier bicubic curve"},
-	    {"visual/vclip/convert", "Convert", "Converts a segment between line and bicubic"},
-	    {"visual/vclip/insert", "Insert", "Inserts a control point"},
-	    {"visual/vclip/remove", "Remove", "Removes a control point"},
-	    {"visual/vclip/freehand", "Freehand", "Draws a freehand shape"},
-	    {"visual/vclip/freehand_smooth", "Freehand smooth", "Draws a smoothed freehand shape"},
+	    {"visual/vclip/drag", "Drag", "Drag control points", "visual_vector_clip_drag"},
+	    {"visual/vclip/line", "Line", "Appends a line", "visual_vector_clip_line"},
+	    {"visual/vclip/bicubic", "Bicubic", "Appends a bezier bicubic curve",
+	     "visual_vector_clip_bicubic"},
+	    {"visual/vclip/convert", "Convert", "Converts a segment between line and bicubic",
+	     "visual_vector_clip_convert"},
+	    {"visual/vclip/insert", "Insert", "Inserts a control point", "visual_vector_clip_insert"},
+	    {"visual/vclip/remove", "Remove", "Removes a control point", "visual_vector_clip_remove"},
+	    {"visual/vclip/freehand", "Freehand", "Draws a freehand shape", "visual_vector_clip_freehand"},
+	    {"visual/vclip/freehand_smooth", "Freehand smooth", "Draws a smoothed freehand shape",
+	     "visual_vector_clip_freehand_smooth"},
 	};
 	for (auto const &entry : clip_tools) {
 		auto *a = AddAction(nullptr, entry.name, T(entry.label));
 		a->setCheckable(true);
 		a->setEnabled(true);
 		a->setToolTip(T(entry.help));
+		a->setIcon(subbl_qt::Icon(entry.icon));
 		clip_group_->addAction(a);
 		clip_bar_->addAction(a);
 	}
 	actionByName("visual/vclip/drag")->setChecked(true);
+	ShowTheText(clip_bar_);
 	clip_bar_->setVisible(false);
 
 	// The perspective tool's own bar (visual_tool_perspective.cpp SetToolbar): the surrounding
@@ -481,24 +583,28 @@ void MainWindow::BuildCentral() {
 	persp_bar_->setObjectName("perspectiveBar");
 	persp_bar_->setOrientation(Qt::Vertical);
 	persp_bar_->setMovable(false);
-	struct PerspEntry { const char *name; const char *label; const char *help; bool check; };
+	struct PerspEntry { const char *name; const char *label; const char *help; bool check; const char *icon; };
 	const PerspEntry persp_tools[] = {
 	    {"visual/persp/plane", "Show Surrounding Plane",
-	     "Toggles showing a second quad for the ambient 3D plane", true},
+	     "Toggles showing a second quad for the ambient 3D plane", true, "visual_perspective_plane"},
 	    {"visual/persp/lock_outer", "Lock Outer Quad",
 	     "When the surrounding plane is also visible, switches which quad is locked. If inactive, "
 	     "the inner quad can only be resized without changing the perspective plane. If active, "
-	     "this holds for the outer quad instead.", true},
-	    {"visual/persp/grid", "Show Grid", "Toggles showing a 3D grid in the visual perspective tool", true},
-	    {"visual/persp/orgmode", "\\org Mode: Center", "Cycles through the three \\org modes", false},
+	     "this holds for the outer quad instead.", true, "visual_perspective_lock_outer"},
+	    {"visual/persp/grid", "Show Grid", "Toggles showing a 3D grid in the visual perspective tool", true,
+	     "visual_perspective_grid"},
+	    {"visual/persp/orgmode", "\\org Mode: Center", "Cycles through the three \\org modes", false,
+	     "visual_perspective_orgmode_center"},
 	};
 	for (auto const &entry : persp_tools) {
 		auto *a = AddAction(nullptr, entry.name, T(entry.label));
 		a->setCheckable(entry.check);
 		a->setEnabled(true);
 		a->setToolTip(T(entry.help));
+		a->setIcon(subbl_qt::Icon(entry.icon));
 		persp_bar_->addAction(a);
 	}
+	ShowTheText(persp_bar_);
 	persp_bar_->setVisible(false);
 
 	screen_ = new ScreenWidget;
@@ -1501,11 +1607,15 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 			detached_screen_->update();
 			screen_->viewport()->update();
 		});
-		// What the window was giving the picture before any of this: measured now, while the picture is
-		// still at the zoom it was at, because setting the new zoom brings scroll bars in and out and
-		// moves the room about by itself, which is not the window giving anything.
-		const double fit_before = DetachedFit();
-		const QSize had = detached_screen_ ? detached_screen_->size() : QSize();
+		// The window's own measure in the direction the fit hangs on, taken before any of this: the
+		// width where the widest page is being fitted across, and otherwise whichever of the two the
+		// page runs out of room in first. That is what says afterwards whether the window gave the
+		// picture anything, and the window is asked rather than the room inside it because a zoom
+		// brings scroll bars in and out, which moves the room about on its own.
+		const bool by_width = FitBindsWidth();
+		const int had = !detached_screen_ ? 0
+		                : by_width        ? detached_screen_->width()
+		                                  : detached_screen_->height();
 		// The picture goes to the zoom first and the window is measured after, or the scroll bars that
 		// come and go with the zoom would take their room out of the window afterwards and leave the
 		// picture a little short of it.
@@ -1534,13 +1644,15 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 		// sized by hand, and the window stops saying how big it is until the person sizes the window
 		// themselves or Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the
 		// window's own resize event, arriving once the desktop has thought about it, cannot undo it.
-		// The window gave the picture nothing where it did not change size at all, and where it did
-		// but the fit is what it was -- it grew taller, say, while the width is what the fit goes by.
-		// Either way the zoom is the picture's to take. Both are looked at because a zoom brings scroll
-		// bars in and out by itself, which moves the fit about without the window having given a thing.
+		// Where the window did not move in that direction, it had nothing to give -- it is maximised
+		// and already filling the display, or as narrow as the row under the picture allows -- and the
+		// zoom is the picture's to take. Moving the other way counts for nothing: a window that only
+		// narrowed while the picture is short of height is no nearer to showing the zoom.
 		const double fit_now = DetachedFit();
-		const bool gave_nothing = (detached_screen_ && detached_screen_->size() == had) ||
-		                          std::abs(fit_now - fit_before) < 0.002;
+		const int now = !detached_screen_ ? 0
+		                : by_width        ? detached_screen_->width()
+		                                  : detached_screen_->height();
+		const bool gave_nothing = std::abs(now - had) <= 2;
 		detached_zoom_held_ = fit_now > 0 && gave_nothing && std::abs(asked - fit_now) > 0.02;
 		fit_active_ = !detached_zoom_held_;
 		if (fit_active_) FitDetached();
@@ -1593,6 +1705,10 @@ int MainWindow::ApplyPaneSizePx(double w, double h, bool squeeze) {
 	}
 	int left = std::min(most_left, int(std::lround(w)) + room.width());
 	int top = std::min(most_top, int(std::lround(h)) + room.height());
+	// The edit panel stands beside the picture, so the top row has to be tall enough for it too: its
+	// own boxes and buttons have a size, and a row of them cut off is worse than a picture with room
+	// to spare above and below it, which is what the screen gets when the panel asks for more.
+	top = std::min(most_top, std::max(top, top_split_->widget(1)->minimumSizeHint().height()));
 
 	for (int pass = 0; pass < 6; ++pass) {
 		top_split_->setSizes({left, total - left});
@@ -1728,6 +1844,17 @@ QSize MainWindow::DetachedPageSize() const {
 		if (widest > 0) page.setWidth(int(widest));
 	}
 	return page;
+}
+
+bool MainWindow::FitBindsWidth() const {
+	// Which way round the fit is reckoned: across, when the widest page is being fitted to the window
+	// -- that setting is about the width and nothing else -- and otherwise whichever of the two the
+	// page runs out of room in first, as Aegisub's letterboxing does.
+	const QSize page = DetachedPageSize();
+	if (page.isEmpty()) return true;
+	if (FitWidestOn()) return true;
+	const QSize room = screen_->viewport()->size();
+	return double(room.width()) / page.width() <= double(room.height()) / page.height();
 }
 
 double MainWindow::DetachedFit() const {
@@ -2231,9 +2358,16 @@ void MainWindow::ApplyPerspSettings() {
 	     "contains line breaks."},
 	    {"\\org Mode: Keep", "Fixes the position of \\org"},
 	};
-	const OrgLabel &org = org_labels[(persp_org_ >> 4) % 3];
+	// and the picture on the button is the one Aegisub gives the mode's own command, so the button
+	// says which mode it is on without being read
+	static const char *const org_icons[] = {"visual_perspective_orgmode_center",
+	                                        "visual_perspective_orgmode_nofax",
+	                                        "visual_perspective_orgmode_keep"};
+	const int which = (persp_org_ >> 4) % 3;
+	const OrgLabel &org = org_labels[which];
 	QAction *org_action = actionByName("visual/persp/orgmode");
 	org_action->setText(T(org.label));
+	org_action->setIcon(subbl_qt::Icon(org_icons[which]));
 	org_action->setToolTip(T(org.label) + QString(". ") + T("Click to cycle.") + "\n" + T(org.help));
 
 	QSettings settings_file;
@@ -2761,6 +2895,10 @@ void MainWindow::UpdateUi() {
 	QString r = QString::fromStdString(doc_.RedoDescription());
 	set("edit/undo", doc_.CanUndo(), u.isEmpty() ? T("&Undo") : T("&Undo") + " " + u);
 	set("edit/redo", doc_.CanRedo(), r.isEmpty() ? T("&Redo") : T("&Redo") + " " + r);
+	// Aegisub's subtitle/save is validated by IsModified(), so it is there to be used only while there
+	// is something to save: its toolbar button greys out after a save (toolbar.cpp OnIdle EnableTool),
+	// its menu entry with it, and its hotkey does nothing (cmd::call asks Validate first).
+	actionByName("subtitle/save")->setEnabled(doc_.IsModified());
 	const bool has_selection = !doc_.Selection().empty();
 	actionByName("edit/line/delete")->setEnabled(has_selection);
 	// Aegisub validators: copy/cut/duplicate need a selection, join two or more, swap exactly two, paste text on the clipboard
@@ -3217,6 +3355,12 @@ void MainWindow::DetachScreen(bool detach) {
 		right_split_->setStretchFactor(0, 0);
 		right_split_->setStretchFactor(1, 1);
 		if (QWidget *panel = top_split_->widget(0)) {
+			// The panel is about to be as wide as the window, and at that width the edit box's buttons
+			// may move up beside the margin boxes (subs_edit_box.cpp OnSize), which changes the height
+			// it asks for. That happens as the posted layout passes run -- the moved buttons are shown
+			// a moment later still -- so they are let run before the panel is measured, or the panel
+			// is given the height it had with the buttons on a row of their own.
+			for (int pass = 0; pass < 3; ++pass) QCoreApplication::sendPostedEvents();
 			if (panel->layout()) panel->layout()->activate();
 			const int all = right_split_->height();
 			const int wants = panel->sizeHint().height();
@@ -3484,6 +3628,36 @@ void MainWindow::SetShowToolbar(bool on) {
 	if (toolbar_) toolbar_->setVisible(on);
 }
 
+void MainWindow::SetEditBarIconSize(int size) {
+	// Subbl's own, beside Aegisub's for the toolbar: the edit box's buttons wear their pictures at
+	// this size, where Aegisub draws them at 16 and says no more about it.
+	QSettings().setValue("app/edit_bar_icon_size", size);
+	if (!edit_bar_) return;
+	edit_bar_->SetIconSize(size);
+	// The panel asks for different room now, so the panes are worked out again -- and the panel is
+	// left the room it asks for, the way opening pages or a zoom step leaves it, rather than being
+	// squeezed to what the picture has over. Squeezing is for the person's own pane size coming back
+	// after a window resize; buttons that grew are not that, and the panel would be cut to nothing.
+	// The layout is settled first, or the panel's new size is not there to be read.
+	if (edit_bar_->layout()) edit_bar_->layout()->activate();
+	QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+	if (!shown_before_ || detached_) return;
+	if (screen_->PageCount() == 0) {
+		if (pin_pane_) ApplyPaneSize(window_scale_, false);
+	} else if (!pane_target_.isEmpty()) {
+		ApplyPaneSizePx(pane_target_.width(), pane_target_.height(), false);
+		FitWidest();
+	}
+}
+
+void MainWindow::SetToolbarIconSize(int size) {
+	// Aegisub option "App/Toolbar Icon Size", which its toolbars follow as soon as it changes
+	// (toolbar.cpp OnIconSizeChange). Only the main toolbar reads it there, and only here: the
+	// visual tools keep the size they are drawn at, as Aegisub's do.
+	QSettings().setValue("app/toolbar_icon_size", size);
+	if (toolbar_) toolbar_->setIconSize(ToolbarIconSize());
+}
+
 void MainWindow::SetVisualToolsAutohide(bool on) {
 	visual_autohide_ = on;
 	QSettings().setValue("tool/visual_autohide", on);
@@ -3610,6 +3784,10 @@ void MainWindow::OpenOptions() {
 		dialog.SetScreenshotPath(settings.value("path/screenshot",
 		                                        QString::fromLatin1(OptionsDialog::kDefaultScreenshotPath)).toString());
 		dialog.SetShowToolbar(settings.value("app/show_toolbar", OptionsDialog::kDefaultShowToolbar).toBool());
+		dialog.SetToolbarIconSize(
+		    settings.value("app/toolbar_icon_size", OptionsDialog::kDefaultToolbarIconSize).toInt());
+		dialog.SetEditBarIconSize(
+		    settings.value("app/edit_bar_icon_size", OptionsDialog::kDefaultEditBarIconSize).toInt());
 		dialog.SetThemeMode(theme::Current());
 		dialog.SetCallTips(EditBox::CallTipsEnabled());
 		dialog.SetColourTheme(colours::CurrentTheme());
@@ -3675,6 +3853,8 @@ void MainWindow::OpenOptions() {
 		SetShowPagesInSlider(dialog.ShowPagesInSlider());
 		SetVisualToolsAutohide(dialog.VisualToolsAutohide());
 		SetShowToolbar(dialog.ShowToolbar());
+		SetToolbarIconSize(dialog.ToolbarIconSize());
+		SetEditBarIconSize(dialog.EditBarIconSize());
 		if (dialog.ThemeMode() != theme::Current()) {
 			theme::SetCurrent(dialog.ThemeMode());
 			theme::Apply();

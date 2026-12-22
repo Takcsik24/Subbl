@@ -142,6 +142,9 @@ Write-Host "`nPutting the portable copy together..." -ForegroundColor Cyan
 if (Test-Path subbl-win) { Remove-Item -Recurse -Force subbl-win }
 New-Item -ItemType Directory -Force subbl-win | Out-Null
 Copy-Item build\subbl.exe subbl-win\
+# the licence texts of Subbl and of what it is built with, in the main folder as Aegisub's
+# installer puts its license.txt beside aegisub.exe
+Copy-Item packages\subbl\NOTICES.txt subbl-win\
 Copy-Item -Recurse dictionaries subbl-win\dictionaries
 Copy-Item -Recurse themes subbl-win\themes
 New-Item -ItemType Directory -Path subbl-win\locale | Out-Null

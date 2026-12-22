@@ -23,6 +23,7 @@
 #include "../../src/subbl_qt/log_window.h"
 #include "../../src/subbl_qt/styling_assistant_dialog.h"
 #include "../../src/subbl_qt/translation_assistant_dialog.h"
+#include "../../src/subbl_qt/icons.h"
 #include "../../src/subbl_qt/main_window.h"
 #include "../../src/subbl_qt/screen_widget.h"
 #include "../../src/subbl_qt/colours.h"
@@ -93,6 +94,12 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QtTest>
+#include <QStyleFactory>
+#include <QStyleHints>
+#include <QScreen>
+#include <QWindow>
+#include <QLayout>
+#include <QFontMetrics>
 
 #include <optional>
 
@@ -146,12 +153,15 @@ private Q_SLOTS:
 	void toolbarOrder() {
 		MainWindow w;
 		QStringList names;
-		for (QAction *a : w.mainToolBar()->actions()) names << a->objectName();
+		// default_toolbar.json's order, a "|" where it has a separator ("") between groups Subbl keeps
+		for (QAction *a : w.mainToolBar()->actions())
+			names << (a->objectName() == "toolbar/separator" ? "|" : a->objectName());
 		QCOMPARE(names, (QStringList{
-			"subtitle/new", "subtitle/open", "subtitle/save", "screen/zoom/in", "screen/zoom/out",
-			"tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector",
-			"am/manager",
-			"tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck",
+			"subtitle/new", "subtitle/open", "subtitle/save", "|",
+			"screen/zoom/in", "screen/zoom/out", "|",
+			"tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector", "|",
+			"am/manager", "|",
+			"tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck", "|",
 			"app/options", "grid/tags/cycle"}));
 	}
 
@@ -1536,6 +1546,28 @@ private Q_SLOTS:
 		QCOMPARE(subbl_qt::colours::Get("Visual Tools/Lines Primary"), QColor(187, 0, 0));
 	}
 
+	/// Aegisub's subtitle/save is validated by IsModified(): its toolbar button is greyed out until
+	/// there is something to save and again once it is saved, its menu entry with it, and Ctrl+S
+	/// does nothing meanwhile.
+	void saveIsThereOnlyWhileThereIsSomethingToSave() {
+		QTemporaryDir dir;
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QAction *save = w.actionByName("subtitle/save");
+		QVERIFY(!save->isEnabled());                       // a new file has nothing to save
+
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(!save->isEnabled());                       // nor does one just opened
+		w.actionByName("subtitle/insert/after")->trigger();
+		QVERIFY(w.document().IsModified());
+		QVERIFY(save->isEnabled());                        // a change, and there is
+
+		const QString path = dir.filePath("saved.subbl");
+		QVERIFY(w.SaveFile(path));
+		QVERIFY(!save->isEnabled());                       // saved, and there is not again
+	}
+
 	void warningsMarkTheLinesAndStopASave() {
 		QTemporaryDir dir;
 		QString path = dir.filePath("warn.ass");
@@ -1586,7 +1618,10 @@ private Q_SLOTS:
 			listed = list.size();
 			return false;
 		};
-		w.actionByName("subtitle/save")->trigger();
+		// (Save as, since nothing has changed yet: Aegisub's Save is there only while there is
+		// something to save, and the warnings come before either of them)
+		QVERIFY(!w.actionByName("subtitle/save")->isEnabled());
+		w.actionByName("subtitle/save/as")->trigger();
 		QCOMPARE(asked, 1);
 		QCOMPARE(moment, subbl_qt::WarningsDialog::Moment::Save);
 		QCOMPARE(listed, size_t(1));
@@ -3917,8 +3952,20 @@ private Q_SLOTS:
 		// clipboard: copy writes the style lines, paste adds them under unique names
 		m.currentList()->clearSelection();
 		m.currentList()->findItems("Shout", Qt::MatchExactly).first()->setSelected(true);
-		m.ClipboardCopy(false);
-		QVERIFY(QGuiApplication::clipboard()->text().startsWith("Style: Shout,"));
+		// The clipboard is the desktop's, shared with every other program, and on a desktop in use
+		// another one -- Windows' clipboard history, a clipboard manager -- can hold it open for a
+		// moment. Qt's write is then refused with no more than a warning and the old text stays, as
+		// wxTheClipboard->Open() fails quietly for Aegisub. So the copy is tried again for a while
+		// before it counts as failed, and a failure says what the clipboard held instead.
+		bool copied = false;
+		for (int tries = 0; tries < 20 && !copied; ++tries) {
+			m.ClipboardCopy(false);
+			copied = QGuiApplication::clipboard()->text().startsWith("Style: Shout,");
+			if (!copied) QTest::qWait(50);
+		}
+		QVERIFY2(copied, qPrintable(QString("after a second of tries the clipboard holds \"%1\" -- is "
+		                                    "another program holding it?")
+		                                .arg(QGuiApplication::clipboard()->text().left(60))));
 		m.ClipboardPaste(false);
 		QVERIFY(names().contains("Shout - Copy"));
 		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("style paste"));
@@ -4269,6 +4316,11 @@ private Q_SLOTS:
 		QVERIFY(about.contains("libass"));
 		QVERIFY(about.contains("Qt"));
 		QVERIFY(!about.contains("(c)"));   // replaced by the copyright symbol
+		// where the source is, which the LGPL libraries linked in statically need said
+		QVERIFY(about.contains("https://github.com/Takcsik24/Subbl"));
+#ifdef SUBBL_HUNSPELL
+		QVERIFY(about.contains("Hunspell"));   // as Aegisub's About, when the spell checker is built in
+#endif
 		subbl_qt::AboutDialog dialog;
 		QCOMPARE(dialog.windowTitle(), QString("About Subbl"));
 		QCOMPARE(dialog.text()->toPlainText(), about);
@@ -4410,8 +4462,27 @@ private Q_SLOTS:
 		w.actionByName("screen/zoom/200")->trigger();
 		QTest::qWait(40);
 		QVERIFY(std::abs(w.screen()->Scale() - 2.0) < 0.02);
-		if (window->windowState() & Qt::WindowMaximized)
-			QCOMPARE(window->size(), was);   // nothing more to give, so the picture took it all
+		if (window->windowState() & Qt::WindowMaximized) {
+			// Aegisub sizes the detached window to the picture in both directions at once
+			// (video_display.cpp FitClientSizeToVideo: SetSize(size + video - client)), so each
+			// direction goes its own way. Where the picture wants more than a maximised window has,
+			// the window has nothing more to give and keeps its size, and the picture pans. Where it
+			// wants less -- the width of a tall page on a wide display -- the window comes down to it.
+			const QSize view = w.screen()->viewport()->size();
+			const QRect page = w.screen()->PageRect(0);
+			QVERIFY(window->width() <= was.width() && window->height() <= was.height());
+			if (page.height() > view.height()) QCOMPARE(window->height(), was.height());
+			if (page.width() > view.width()) {
+				QCOMPARE(window->width(), was.width());
+			} else {
+				QVERIFY2(window->width() < was.width(),
+				         qPrintable(QString("window %1 wide, was %2, for a picture %3 wide")
+				                        .arg(window->width()).arg(was.width()).arg(page.width())));
+				QVERIFY2(view.width() >= page.width() - 2,   // and the picture is not cut by it
+				         qPrintable(QString("view %1 wide for a picture %2 wide")
+				                        .arg(view.width()).arg(page.width())));
+			}
+		}
 
 		// and one wanting less sizes it, still maximised, still in the display's corner
 		const QPoint corner = window->frameGeometry().topLeft();
@@ -4755,7 +4826,7 @@ private Q_SLOTS:
 		w.show();
 		QVERIFY(QTest::qWaitForWindowExposed(&w));
 		QVERIFY(w.OpenFile(WriteAss(dir)));
-		QVERIFY(w.OpenImages(WriteImages(dir, 2, 1600, 300)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 2400, 300)));   // wider than the pane at any zoom here
 		QApplication::processEvents();
 		auto fits = [&] {
 			return std::abs(w.screen()->PageRect(0).width() - w.screen()->viewport()->width()) <= 2;
@@ -4765,11 +4836,11 @@ private Q_SLOTS:
 		w.actionByName("screen/zoom/100")->trigger();
 		QApplication::processEvents();
 		QVERIFY(!fits());                                     // past the pane, as Aegisub's does
-		QVERIFY(w.screen()->PageRect(0).width() == 1600);
+		QVERIFY(w.screen()->PageRect(0).width() == 2400);
 
 		w.actionByName("screen/zoom/50")->trigger();
 		QApplication::processEvents();
-		QVERIFY(w.screen()->viewport()->width() < 1600 * 0.5);   // the pane cannot take 50% either
+		QVERIFY(w.screen()->viewport()->width() < 2400 * 0.5);   // the pane cannot take 50% either
 		QVERIFY2(fits(), qPrintable(QString("picture %1 in a pane of %2")
 		                                .arg(w.screen()->PageRect(0).width())
 		                                .arg(w.screen()->viewport()->width())));
@@ -4802,6 +4873,391 @@ private Q_SLOTS:
 		w.actionByName("screen/detach")->trigger();
 		QApplication::processEvents();
 		QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	}
+
+	void theBarsShowAegisubsPictures() {
+		// Every button on the toolbars carries the picture Aegisub's own command gives it (CMD_ICON),
+		// packed into the program from src/bitmaps/button, so the two read alike. A button given none
+		// keeps its name instead, which is why the pictures are checked rather than assumed.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+
+		const char *const named[] = {
+		    // the main toolbar, in its order
+		    "subtitle/new", "subtitle/open", "subtitle/save", "screen/zoom/in", "screen/zoom/out",
+		    "tool/style/manager", "subtitle/properties", "subtitle/attachment", "tool/font_collector",
+		    "am/manager", "tool/style/assistant", "tool/translation_assistant", "subtitle/spellcheck",
+		    "app/options", "grid/tags/cycle",
+		    // the visual tools
+		    "visual/standard", "visual/drag", "visual/rotate/z", "visual/rotate/xy",
+		    "visual/perspective", "visual/scale", "visual/clip", "visual/vector_clip",
+		    // the vector clip's own bar
+		    "visual/vclip/drag", "visual/vclip/line", "visual/vclip/bicubic", "visual/vclip/convert",
+		    "visual/vclip/insert", "visual/vclip/remove", "visual/vclip/freehand",
+		    "visual/vclip/freehand_smooth",
+		    // and the perspective tool's
+		    "visual/persp/plane", "visual/persp/lock_outer", "visual/persp/grid",
+		    "visual/persp/orgmode",
+		};
+		for (const char *name : named) {
+			QAction *action = w.actionByName(name);
+			QVERIFY2(action, name);
+			QVERIFY2(!action->icon().isNull(), name);
+			// and the picture is a picture, at the size the bar asks for
+			const QPixmap drawn = action->icon().pixmap(QSize(24, 24));
+			QVERIFY2(!drawn.isNull() && drawn.width() > 0, name);
+		}
+	}
+
+	void theEditBoxButtonsWearAegisubsPictures() {
+		// Aegisub's edit box asks each command for its icon and draws it at 16 (MakeButton), so the
+		// tag buttons and the tick carry pictures rather than letters. The four colour buttons are
+		// Subbl's own: they show the colours of the line in hand, which a fixed picture cannot.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QApplication::processEvents();
+
+		for (const char *name : {"boldButton", "italicButton", "underlineButton", "strikeoutButton",
+		                         "fontButton", "nextLineButton"}) {
+			auto *button = w.findChild<QPushButton *>(QLatin1String(name));
+			QVERIFY2(button, name);
+			QVERIFY2(!button->icon().isNull(), name);
+			QVERIFY2(button->text().isEmpty(), name);   // the picture speaks for it
+			QVERIFY2(!button->icon().pixmap(QSize(16, 16)).isNull(), name);
+		}
+		// the colour buttons wear Aegisub's AB pictures, which say which part each one paints, and
+		// each one is its own picture
+		QList<QImage> colours;
+		for (const char *name : {"primaryColourButton", "secondaryColourButton", "outlineColourButton",
+		                         "shadowColourButton"}) {
+			auto *button = w.findChild<QPushButton *>(QLatin1String(name));
+			QVERIFY2(button, name);
+			QVERIFY2(!button->icon().isNull() && button->text().isEmpty(), name);
+			const QImage drawn = button->icon().pixmap(QSize(16, 16)).toImage();
+			QVERIFY2(!drawn.isNull(), name);
+			for (const QImage &other : colours) QVERIFY2(drawn != other, name);
+			colours << drawn;
+		}
+		// and the colours of the line in hand are in the tooltip, where the picture cannot say them
+		agi::Color line_colours[4] = {agi::Color(0x10, 0x20, 0x30), agi::Color(0x40, 0x50, 0x60),
+		                              agi::Color(0x70, 0x80, 0x90), agi::Color(0xA0, 0xB0, 0xC0)};
+		w.editBar()->SetColours(line_colours);
+		QVERIFY(w.findChild<QPushButton *>("primaryColourButton")->toolTip().contains("#102030"));
+	}
+
+	/// A button keeps room for itself round the picture, and how much is the style's business. Let a
+	/// style that wants more than the usual have it, or the picture is drawn into what is left over
+	/// and comes out squashed or cut off -- which is what Windows's own style did to them.
+	/// Aegisub's menus show beside an entry the picture its command wears (CMD_ICON in src/command),
+	/// for a plain command only -- a toggle shows none whatever its command wears (menu.cpp
+	/// AddCommand) -- so every menu entry here shows the picture Aegisub's menu shows for the
+	/// command of the same name, and none where Aegisub's shows none: Paste Lines Over, Check for
+	/// Updates, and Detach Screen, which is Aegisub's Detach Video, a toggle.
+	void theMenusWearAegisubsPictures() {
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+		int entries = 0;
+		std::function<void(QMenu *)> walk = [&](QMenu *menu) {
+			for (QAction *a : menu->actions()) {
+				if (a->isSeparator()) continue;
+				if (a->menu()) { walk(a->menu()); continue; }
+				++entries;
+				const bool wears = subbl_qt::MenuIcon(a->objectName()) != nullptr;
+				QVERIFY2(a->icon().isNull() != wears,
+				         qPrintable(QString("%1 (%2): %3").arg(a->text(), a->objectName(),
+				                    wears ? "Aegisub shows a picture and this has none"
+				                          : "Aegisub shows none and this has one")));
+			}
+		};
+		for (QAction *top : w.menuBar()->actions())
+			if (top->menu()) walk(top->menu());
+		QVERIFY(entries > 50);
+
+		// some by hand, from Aegisub's own command files
+		for (const char *name : {"edit/undo", "edit/line/copy", "subtitle/find", "grid/swap",
+		                         "help/website", "app/about", "app/log", "screen/open"})
+			QVERIFY2(!w.actionByName(name)->icon().isNull(), name);
+		for (const char *name : {"edit/line/paste/over", "app/updates", "screen/zoom/100",
+		                         "screen/reset_pan", "screen/detach"})
+			if (QAction *a = w.actionByName(name)) QVERIFY2(a->icon().isNull(), name);
+	}
+
+	/// The window is shown first at its own size and then maximised, as main() does, and on the way
+	/// the edit panel gets wide enough for the buttons to move up beside the margin boxes
+	/// (subs_edit_box.cpp OnSize). Qt shows a moved widget a moment after the move, so the row they
+	/// move into first measures itself without them; it has to hear when they are back, or it keeps
+	/// the height it had without them and cuts the bottom off the buttons -- which is what the owner
+	/// saw at every startup, until opening a project laid the panel out again.
+	void theButtonsKeepTheirHeightWhenTheyMoveRows() {
+		MainWindow w;
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QApplication::processEvents();
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		QVERIFY(bold);
+		auto check = [&](const char *when) {
+			QWidget *row = bold->parentWidget()->parentWidget()->parentWidget();
+			QLayout *bar = w.editBar()->layout();
+			int in_bar = -1;
+			for (int i = 0; i < bar->count(); ++i)
+				if (bar->itemAt(i)->widget() == row) in_bar = i;
+			QVERIFY2(in_bar >= 0, when);
+			QVERIFY2(row->height() >= bold->height(),
+			         qPrintable(QString("%1: the row is %2 tall for buttons of %3")
+			                        .arg(when).arg(row->height()).arg(bold->height())));
+			QCOMPARE(bar->itemAt(in_bar)->sizeHint().height(), row->sizeHint().height());
+		};
+		check("at its own size");
+
+		w.resize(2400, 1300);   // wide enough that the buttons join the margin boxes
+		QApplication::processEvents();
+		QTest::qWait(100);
+		check("grown");
+
+		w.resize(900, 700);     // and narrow enough that they drop to a row of their own again
+		QApplication::processEvents();
+		QTest::qWait(100);
+		check("shrunk again");
+	}
+
+	/// The buttons are drawn whole, and in particular their bottom edge is there. A style draws the
+	/// button inside its own square (Windows's keeps 2px all round), so what is painted is smaller
+	/// than the button; what must not happen is a parent cutting a piece off, which is what the
+	/// owner saw as a flat bottom edge with no border under it. So the button is painted twice: by
+	/// itself, where no parent can reach it, and through the panel it stands in. The two must agree.
+	void theButtonsAreDrawnWholeAtStartup() {
+		MainWindow w;
+		w.resize(1500, 820);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QApplication::processEvents();
+		QTest::qWait(60);
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		QVERIFY(bold);
+		QWidget *panel = w.editBar()->parentWidget();
+
+		auto face = [](QImage const &drawn, QPoint at, QSize how_big, QRgb behind) {
+			QRect painted;
+			for (int y = 0; y < how_big.height(); ++y) {
+				for (int x = 0; x < how_big.width(); ++x) {
+					const QPoint pixel = at + QPoint(x, y);
+					if (pixel.x() >= drawn.width() || pixel.y() >= drawn.height()) continue;
+					if (drawn.pixel(pixel) != behind) painted |= QRect(x, y, 1, 1);
+				}
+			}
+			return painted;
+		};
+
+		const QImage alone = bold->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+		const QImage through = panel->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+		const QPoint at = bold->mapTo(panel, QPoint(0, 0));
+		const QRgb behind = through.pixel(at - QPoint(2, 0));
+		const QRect by_itself = face(alone, QPoint(0, 0), bold->size(), behind);
+		const QRect by_parents = face(through, at, bold->size(), behind);
+
+		QVERIFY2(by_parents == by_itself,
+		         qPrintable(QString("%1: by itself %2,%3 %4x%5, through the panel %6,%7 %8x%9")
+		                        .arg(QApplication::style()->objectName())
+		                        .arg(by_itself.x()).arg(by_itself.y())
+		                        .arg(by_itself.width()).arg(by_itself.height())
+		                        .arg(by_parents.x()).arg(by_parents.y())
+		                        .arg(by_parents.width()).arg(by_parents.height())));
+		// square in, square out: the style keeps the same border all round a square button
+		QCOMPARE(by_parents.height(), by_parents.width());
+		// and the row it stands in is tall enough to hold it
+		QVERIFY2(bold->parentWidget()->height() >= bold->height(),
+		         qPrintable(QString("row %1 tall for a button of %2")
+		                        .arg(bold->parentWidget()->height()).arg(bold->height())));
+	}
+
+	void theEditButtonsLeaveRoomForTheirPictures() {
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		QVERIFY(bold);
+		QVERIFY(!bold->icon().isNull());
+		for (const QString &name : QStyleFactory::keys()) {
+			QStyle *style = QStyleFactory::create(name);
+			if (!style) continue;
+			style->setParent(&w);
+			bold->setStyle(style);
+			for (int size : {16, 32}) {
+				w.editBar()->SetIconSize(size);
+				QApplication::processEvents();
+				QStyleOptionButton how;
+				how.initFrom(bold);
+				how.rect = QRect(0, 0, bold->width(), bold->height());
+				how.icon = bold->icon();
+				how.iconSize = QSize(size, size);
+				const QRect room = style->subElementRect(QStyle::SE_PushButtonContents, &how, bold);
+				QVERIFY2(room.width() >= size && room.height() >= size,
+				         qPrintable(QString("%1 at %2: a button of %3x%4 leaves %5x%6 inside")
+				                        .arg(name).arg(size).arg(bold->width()).arg(bold->height())
+				                        .arg(room.width()).arg(room.height())));
+				QCOMPARE(bold->width(), bold->height());
+			}
+		}
+		bold->setStyle(nullptr);
+		w.editBar()->SetIconSize(16);
+	}
+
+	void theEditBarFollowsItsOwnIconSize() {
+		// Subbl's own setting, under Aegisub's one for the toolbar: the edit box's buttons wear their
+		// pictures at this size, and the buttons are as wide as the pictures they hold. Aegisub draws
+		// those at 16 and offers no say over it, which is where this starts.
+		QSettings().setValue("app/edit_bar_icon_size", 24);
+		auto restore = qScopeGuard([] { QSettings().remove("app/edit_bar_icon_size"); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+		QTest::qWait(60);
+
+		auto *bold = w.findChild<QPushButton *>("boldButton");
+		auto *tick = w.findChild<QPushButton *>("nextLineButton");
+		QVERIFY(bold && tick);
+		QCOMPARE(bold->iconSize(), QSize(24, 24));
+		QCOMPARE(tick->iconSize(), QSize(24, 24));
+		// square, and all of a size, as Aegisub's buttons are
+		QCOMPARE(bold->width(), bold->height());
+		QCOMPARE(tick->size(), bold->size());
+		const int was = bold->width();
+
+		QWidget *panel = w.editBar()->parentWidget();
+		const int panel_was = panel->width();
+		const QSize row_was = bold->parentWidget()->size();
+
+		w.SetEditBarIconSize(40);
+		QApplication::processEvents();
+		QTest::qWait(60);
+		QCOMPARE(bold->iconSize(), QSize(40, 40));
+		// the row the buttons stand in grows with them rather than cutting them off
+		QVERIFY2(bold->parentWidget()->height() >= bold->height(),
+		         qPrintable(QString("row %1 tall for a button of %2, was %3")
+		                        .arg(bold->parentWidget()->height()).arg(bold->height())
+		                        .arg(row_was.height())));
+		// and the panel keeps the room it had: the picture gives way, rather than the panel being
+		// squeezed to nothing for the sake of the pane the picture was last given
+		QVERIFY2(panel->width() >= panel_was - 2,
+		         qPrintable(QString("panel %1 wide, was %2").arg(panel->width()).arg(panel_was)));
+		QCOMPARE(w.findChild<QPushButton *>("primaryColourButton")->iconSize(), QSize(40, 40));
+		QVERIFY2(bold->minimumWidth() > was, "a button is as wide as the picture it holds");
+		QCOMPARE(bold->minimumWidth(), bold->minimumHeight());
+		QCOMPARE(QSettings().value("app/edit_bar_icon_size").toInt(), 40);
+		// and the main toolbar keeps its own size, which is Aegisub's setting and not this one
+		QToolBar *bar = w.findChild<QToolBar *>("mainToolBar");
+		QVERIFY(bar && bar->iconSize() == QSize(16, 16));
+	}
+
+	void theOrgModeButtonShowsWhichModeItIsOn() {
+		// Aegisub gives each \org mode its own picture; the one button that cycles through them wears
+		// the picture of the mode it is on.
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));
+		QApplication::processEvents();
+
+		QAction *org = w.actionByName("visual/persp/orgmode");
+		QVERIFY(org);
+		auto picture = [&] { return org->icon().pixmap(QSize(24, 24)).toImage(); };
+		const QImage first = picture();
+		org->trigger();
+		QApplication::processEvents();
+		const QImage second = picture();
+		QVERIFY(second != first);
+		org->trigger();
+		QApplication::processEvents();
+		QVERIFY(picture() != second);
+		org->trigger();   // and round again to where it started
+		QApplication::processEvents();
+		QCOMPARE(picture(), first);
+	}
+
+	void theToolbarFollowsTheIconSizeSetting() {
+		// Aegisub's "App/Toolbar Icon Size", which its toolbars take up as soon as it changes.
+		QSettings().setValue("app/toolbar_icon_size", 32);
+		auto restore = qScopeGuard([] { QSettings().remove("app/toolbar_icon_size"); });
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1200, 800);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QApplication::processEvents();
+		QToolBar *bar = w.findChild<QToolBar *>("mainToolBar");
+		QVERIFY(bar);
+		QCOMPARE(bar->iconSize(), QSize(32, 32));
+
+		w.SetToolbarIconSize(48);
+		QApplication::processEvents();
+		QCOMPARE(bar->iconSize(), QSize(48, 48));
+		QCOMPARE(QSettings().value("app/toolbar_icon_size").toInt(), 48);
+	}
+
+	void detachedScreenAtItsLargestGivesTheZoomToThePicture() {
+		// A window that has all the height the desktop will give it cannot show a taller picture, so
+		// the picture takes the zoom and pans. The window narrowing to the picture's new width at the
+		// same time is not the window giving anything -- what the picture is short of is height -- and
+		// neither is the scroll bar that comes and goes with the zoom, which moves the room about by
+		// itself. Both of those had the picture put back to a fit it had never left.
+		QSettings().setValue("screen/detached/enabled", false);
+		QSettings().setValue("screen/fit_widest", false);
+		QTemporaryDir dir;
+		MainWindow w;
+		w.resize(1000, 700);
+		w.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&w));
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		QVERIFY(w.OpenImages(WriteImages(dir, 2, 600, 850)));   // taller than it is wide, as a page is
+		QApplication::processEvents();
+		w.actionByName("screen/detach")->trigger();
+		QApplication::processEvents();
+		QDialog *window = w.detachedScreen();
+		QVERIFY(QTest::qWaitForWindowExposed(window));
+
+		// as a desktop leaves a maximised window: filling what it has, and unable to grow
+		const QRect area = window->screen()->availableGeometry();
+		const QSize most(std::min(1028, area.width()), std::min(749, area.height()));
+		window->move(area.topLeft());
+		window->resize(most);
+		window->setMaximumSize(most);
+		QTest::qWait(80);
+		const int tall = w.screen()->PageRect(0).height();
+		const int high = window->height();
+
+		w.actionByName("screen/zoom/in")->trigger();
+		QTest::qWait(60);
+		QVERIFY2(w.screen()->PageRect(0).height() > tall,
+		         qPrintable(QString("picture %1 tall, was %2, in a window %3 tall of %4")
+		                        .arg(w.screen()->PageRect(0).height()).arg(tall)
+		                        .arg(window->height()).arg(high)));
+		QCOMPARE(window->height(), high);   // the window had no height to give
+		QVERIFY(w.screen()->verticalScrollBar()->maximum() > 0);   // so the picture pans
 	}
 
 	void detachedScreenSizesItselfFromTheWidestPage() {

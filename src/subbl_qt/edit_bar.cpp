@@ -1,9 +1,11 @@
 #include "edit_bar.h"
 
 #include "i18n.h"
+#include "subbl_qt/icons.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QEvent>
 #include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -12,9 +14,12 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStringList>
+#include <QStyle>
+#include <QStyleOptionButton>
 #include <QVBoxLayout>
 
 namespace subbl_qt {
@@ -49,6 +54,16 @@ protected:
 		Relay();
 	}
 
+	/// The contents lay themselves out, and when they change shape they say so with a LayoutRequest
+	/// to this row, which has no layout of its own to hand it to. It has to be heard: when the
+	/// buttons move in from the row below, they arrive hidden -- Qt shows a moved widget a moment
+	/// later -- so the row first measures itself without them, and only this tells it they are back.
+	/// Unheard, the row kept the height it had without them and cut the bottom off the buttons.
+	bool event(QEvent *event) override {
+		if (event->type() == QEvent::LayoutRequest) Relay();
+		return QWidget::event(event);
+	}
+
 private:
 	QWidget *inside_ = nullptr;
 };
@@ -62,17 +77,29 @@ int Digits(QWidget const *box, int count) {
 }
 
 /// A square in the colour the button sets, in place of Aegisub's fixed button_color_* icons.
-QIcon Swatch(agi::Color colour) {
-	QPixmap pixmap(16, 16);
-	pixmap.fill(Qt::transparent);
-	QPainter painter(&pixmap);
-	painter.setPen(QPen(QColor(0, 0, 0, 160)));
-	painter.setBrush(QColor(colour.r, colour.g, colour.b, 255 - colour.a));
-	painter.drawRect(1, 1, 13, 13);
-	return QIcon(pixmap);
 }
 
+namespace {
+
+const char *const kColourTips[4] = {"Set the primary fill color (\\c) at the cursor position",
+                                    "Set the secondary (karaoke) fill color (\\2c) at the cursor position",
+                                    "Set the outline color (\\3c) at the cursor position",
+                                    "Set the shadow color (\\4c) at the cursor position"};
+
+/// Put the picture on a button of the edit box. Aegisub's edit box asks each command for its icon
+/// and draws it at 16 (subs_edit_box.cpp MakeButton), the toolbar's own size setting being the main
+/// toolbar's business. A button whose picture was not packed keeps the letter it had, so the row
+/// still reads either way.
+void WearPicture(QPushButton *button, const char *icon, const char *letter) {
+	const QIcon picture = subbl_qt::Icon(icon);
+	if (picture.isNull()) {
+		button->setText(QString::fromUtf8(letter));
+		return;
+	}
+	button->setIcon(picture);
 }
+
+}   // namespace
 
 EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	setObjectName("editBar");
@@ -175,56 +202,56 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 
 	static const char *const kStyleNames[4] = {"boldButton", "italicButton", "underlineButton",
 	                                           "strikeoutButton"};
-	static const char *const kStyleLabels[4] = {"B", "I", "U", "S"};
+	// The pictures Aegisub's own edit box buttons wear (subs_edit_box.cpp MakeButton, which asks each
+	// command for its icon at the size it draws them, 16).
+	static const char *const kStyleIcons[4] = {"button_bold", "button_italics", "button_underline",
+	                                           "button_strikeout"};
+	static const char *const kStyleLabels[4] = {"B", "I", "U", "S"};   // if a picture is not packed
 	static const char *const kStyleTips[4] = {
 	    "Toggle bold (\\b) for the current selection or at the current cursor position",
 	    "Toggle italics (\\i) for the current selection or at the current cursor position",
 	    "Toggle underline (\\u) for the current selection or at the current cursor position",
 	    "Toggle strikeout (\\s) for the current selection or at the current cursor position"};
 	for (int i = 0; i < 4; ++i) {
-		style_buttons_[i] = new QPushButton(QLatin1String(kStyleLabels[i]));
+		style_buttons_[i] = new QPushButton;
 		style_buttons_[i]->setObjectName(QLatin1String(kStyleNames[i]));
 		style_buttons_[i]->setAutoDefault(false);
 		style_buttons_[i]->setToolTip(T(kStyleTips[i]));
-		style_buttons_[i]->setFixedWidth(28);
-		QFont face = style_buttons_[i]->font();
-		if (i == 0) face.setBold(true);
-		if (i == 1) face.setItalic(true);
-		if (i == 2) face.setUnderline(true);
-		if (i == 3) face.setStrikeOut(true);
-		style_buttons_[i]->setFont(face);
+		WearPicture(style_buttons_[i], kStyleIcons[i], kStyleLabels[i]);
 		buttons->addWidget(style_buttons_[i]);
 	}
 
-	font_ = new QPushButton(QString::fromUtf8("Aa"));
+	font_ = new QPushButton;
 	font_->setObjectName("fontButton");
 	font_->setAutoDefault(false);
-	font_->setFixedWidth(32);
 	font_->setToolTip(T("Select a font face and size"));
+	WearPicture(font_, "button_fontname", "Aa");
 	buttons->addWidget(font_);
 	buttons->addSpacing(5);
 
 	static const char *const kColourNames[4] = {"primaryColourButton", "secondaryColourButton",
 	                                            "outlineColourButton", "shadowColourButton"};
-	static const char *const kColourTips[4] = {"Set the primary fill color (\\c) at the cursor position",
-	                                           "Set the secondary (karaoke) fill color (\\2c) at the cursor position",
-	                                           "Set the outline color (\\3c) at the cursor position",
-	                                           "Set the shadow color (\\4c) at the cursor position"};
+	// The pictures Aegisub's four colour commands give: an AB with the part each colour paints shown
+	// in it, rather than the colour in hand.
+	static const char *const kColourIcons[4] = {"button_color_one", "button_color_two",
+	                                            "button_color_three", "button_color_four"};
+
 	for (int i = 0; i < 4; ++i) {
 		colour_[i] = new QPushButton;
 		colour_[i]->setObjectName(QLatin1String(kColourNames[i]));
 		colour_[i]->setAutoDefault(false);
-		colour_[i]->setFixedWidth(28);
 		colour_[i]->setToolTip(T(kColourTips[i]));
+		WearPicture(colour_[i], kColourIcons[i], "");
 		buttons->addWidget(colour_[i]);
 	}
 	buttons->addSpacing(5);
 
-	next_line_ = new QPushButton(QString::fromUtf8("\xE2\x9C\x93"));   // a tick, as Aegisub's button is
+	next_line_ = new QPushButton;
 	next_line_->setObjectName("nextLineButton");
 	next_line_->setAutoDefault(false);
-	next_line_->setFixedWidth(32);
 	next_line_->setToolTip(T("Move to the next line, creating a new one if needed"));
+	// Aegisub's own tick: grid/line/next/create wears button_audio_commit there
+	WearPicture(next_line_, "button_audio_commit", "\xE2\x9C\x93");
 	buttons->addWidget(next_line_);
 	buttons->addSpacing(10);   // Aegisub's spacer before what follows the tick
 
@@ -235,6 +262,8 @@ EditBar::EditBar(QWidget *parent) : QWidget(parent) {
 	                             "the edit box. This is sometimes useful when editing subtitles or "
 	                             "translating subtitles into another language."));
 	buttons->addWidget(show_original_);
+	SetIconSize(QSettings().value("app/edit_bar_icon_size", 16).toInt());
+
 	buttons->addStretch(1);
 
 	button_strip_ = add_row(&button_row_);
@@ -349,8 +378,63 @@ void EditBar::SetChoices(QStringList const &styles, QStringList const &actors, Q
 	loading_ = false;
 }
 
+void EditBar::SetIconSize(int size) {
+	// The buttons that wear pictures are sized to them, and the button is as wide as the picture plus
+	// the room a button leaves round one -- at 16, Aegisub's own size, that is the 28 and 32 the
+	// buttons were before any of this was asked for.
+	const QSize wanted(size, size);
+	QPushButton *const wearing[] = {style_buttons_[0], style_buttons_[1], style_buttons_[2],
+	                                style_buttons_[3], font_,             colour_[0],
+	                                colour_[1],        colour_[2],        colour_[3],
+	                                next_line_};
+	int side = size + 12;   // the picture, and the room a plain button leaves round one: 28 at 16
+	for (QPushButton *button : wearing) {
+		if (button->icon().isNull()) continue;
+		button->setIconSize(wanted);
+		// What a button keeps for itself round the picture is the style's business, and some styles
+		// (Windows's) keep a good deal more than the 12 above. A button too small for its picture
+		// does not shrink the picture, it cuts it off, so ask the button what it wants to be.
+		button->setMinimumSize(0, 0);
+		button->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+		const QSize asks = button->sizeHint();
+		side = std::max({side, asks.width(), asks.height()});
+		// And make sure of it: measure the room that is left inside a button of that size, and grow
+		// it by whatever the picture is still short of.
+		for (int tries = 0; tries < 4; ++tries) {
+			QStyleOptionButton how;
+			how.initFrom(button);
+			how.rect = QRect(0, 0, side, side);
+			how.icon = button->icon();
+			how.iconSize = wanted;
+			const QRect room = button->style()->subElementRect(QStyle::SE_PushButtonContents, &how, button);
+			const int short_by = std::max(size - room.width(), size - room.height());
+			if (short_by <= 0) break;
+			side += short_by;
+		}
+	}
+	// Square, and all of a size, as Aegisub's are: its edit box buttons are the bitmap with the
+	// button's own border round it, so they come out square whatever the bitmap is.
+	for (QPushButton *button : wearing) {
+		if (button->icon().isNull()) continue;
+		button->setFixedSize(side, side);
+	}
+	// The row the buttons stand in keeps the size its contents had when it was last laid out, since
+	// it lays them out itself to be clipped at the panel's edge rather than squeezed. Tell it they
+	// have changed shape, or taller buttons are cut off by a row that stayed the height it was.
+	if (buttons_) buttons_->adjustSize();
+	if (button_strip_) button_strip_->Relay();
+	updateGeometry();
+}
+
 void EditBar::SetColours(agi::Color const colours[4]) {
-	for (int i = 0; i < 4; ++i) colour_[i]->setIcon(Swatch(colours[i]));
+	// The buttons wear Aegisub's own pictures, which say which colour each one sets rather than what
+	// that colour is now, so the line's colours only reach the tooltip, where they take nothing away.
+	for (int i = 0; i < 4; ++i) {
+		const agi::Color &colour = colours[i];
+		QString name = QString::asprintf("#%02X%02X%02X", colour.r, colour.g, colour.b);
+		if (colour.a) name += QString(" (%1% transparent)").arg(colour.a * 100 / 255);
+		colour_[i]->setToolTip(T(kColourTips[i]) + "\n" + name);
+	}
 }
 
 void EditBar::ShowOriginalRow(bool shown) {

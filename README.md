@@ -4,6 +4,8 @@ Subbl is a work-in-progress fork of [Aegisub](https://github.com/TypesettingTool
 
 Status: planning and early experiments. Nothing here is a working comic editor yet. Start with [docs/subbl](docs/subbl/README.md).
 
+Subbl's source code is here, at https://github.com/Takcsik24/Subbl, with the exact versions of the libraries it is built with and the scripts that build it; a Windows build carries their licence texts in NOTICES.txt beside subbl.exe.
+
 Subbl is not affiliated with or endorsed by the Aegisub project or its contributors. The original Aegisub source, its copyright notices and its [licence](LICENCE) are kept unchanged. Everything below this line is the original Aegisub README.
 
 ---

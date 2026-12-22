@@ -68,6 +68,8 @@ Removed: audio waveform panel, horizontal zoom, vertical zoom, audio volume, pla
 
 New subtitles, Open a subtitles file, Save the current subtitles, Zoom image in, Zoom image out, Open the styles manager, Open script properties info, Open fonts collector, Open automation manager, Open styling assistant, Open translation assistant, Open spell checker, Configure Aegisub, Cycle through tag hiding modes.
 
+The main toolbar keeps `default_toolbar.json`'s order and its separators (the empty entries there) between the groups that are left: New, Open, Save | Zoom in, Zoom out | Styles Manager, Properties, Attachments, Fonts Collector | Automation | Styling Assistant, Translation Assistant, Spell Checker | Options, tag hiding. The timing group goes entirely, and with it its separator. The separators are drawn as a line a third of the way from the window's colour to its text's, plain in a light theme and a dark one as Aegisub's native ones are; Qt's Windows 11 style draws its own in the window's colour made 14% darker, which is barely there on a light window and not there at all on a dark one. Each button wears the picture Aegisub's own command gives it (`CMD_ICON`), out of the pictures `respack` packs into the program from `src/bitmaps/button`, so the two bars read alike; the name is the tooltip, as it is there. The visual tools, the vector clip's own bar and the perspective tool's bar take their pictures the same way. So do the menus: Aegisub's show beside an entry the picture its command wears, for a plain command only -- a toggle or radio entry shows none whatever its command wears (`menu.cpp` `AddCommand` sets the bitmap for `wxITEM_NORMAL` alone) -- so every menu entry here shows what Aegisub's menu shows for the command of the same name, the renamed Screen entries what the Video commands they were show (`video/open`, `video/close`). An entry Aegisub's menu shows without one shows none here: Paste Lines Over, Check for Updates, and Detach Screen, which is Aegisub's Detach Video, a toggle. The perspective tool's set is not in Aegisub's own tree -- the tool comes from arch1t3cht's branch, and so do its pictures -- and the one \org button that cycles wears the picture of the mode it is on. A button whose picture is missing says its name instead, so nothing goes missing from a bar for want of one. The main toolbar's picture size is the person's ("Toolbar Icon Size", Aegisub's own option, 16 by default); the tools beside the screen keep theirs, as Aegisub's do. The edit box's own buttons -- bold, italics, underline, strikeout, the font name and the tick that moves to the next line -- wear their commands' pictures too, which Aegisub draws at 16 (`subs_edit_box.cpp` `MakeButton`) and says no more about. Subbl gives those a size of their own, "Edit Bar Icon Size" under the toolbar's on the General page (16 to start with, as Aegisub draws them), and each button is square, as Aegisub's are -- its are the bitmap with the native border round it -- and as large as the button's own style wants to be round a picture that size, since a button too small for its picture does not shrink the picture but cuts it off; Aegisub's "Toolbar Icon Size" stays the main toolbar's business alone, there as here. The four colour buttons wear Aegisub's `AB` pictures, each showing the part of the letters its colour paints; the colours of the line in hand are in the tooltip, where the picture cannot say them.
+
 ### Menus
 
 File, Edit, Subtitle, View, Automation and Help keep all functions that do not need audio, video, time or frames. The Timing and Audio menus are removed. Karaoke functions are removed.
@@ -335,9 +337,12 @@ The tools reach past the pages. Aegisub's display is the picture and nothing els
   picture take the zoom and run past the window, scrolling and panning, exactly as the docked
   picture runs past a pane that has taken all the room there is. So the window grows first and
   the picture after, which is the order the docked screen works in. Whether the window gave
-  anything is read from its size and from the fit together: a zoom brings scroll bars in and out by
-  itself, which moves the fit about without the window having given a thing, and a window that grew
-  only taller has given nothing either where the width is what the fit goes by. It is then a picture sized by
+  anything is read from its own measure in the direction the fit hangs on -- the width where the
+  widest page is being fitted across, otherwise whichever way the page runs out of room in first.
+  The window is asked rather than the room inside it, because a zoom brings scroll bars in and out
+  by itself and that moves the room about without the window having given a thing; and only that one
+  direction counts, because a window that narrowed to a picture short of height is no nearer to
+  showing the zoom than it was. It is then a picture sized by
   hand, and the window stops saying how big it is until the person sizes the window themselves or
   Reset Screen Pan hands it back (Aegisub's `reset_pan`), which also means the window's own
   resize event, arriving once the desktop has thought about it, cannot undo the zoom.
@@ -586,7 +591,7 @@ All Aegisub preferences kept except audio-related ones.
 
 Page order as in Aegisub, without the audio pages: General, Screen (was Video), Interface, Backup, and later Interface > Colours, Interface > Hotkeys, Automation and Advanced.
 
-General page: Show main toolbar; Automatically load linked files (Never / Always / Ask — for Subbl the linked page images of a project, and the default is Always, not Aegisub's Ask, because the pages are the content); Undo Levels; Recently Used Lists > Files. Not kept: Check for updates on startup (Subbl has no updater); Save UI state in subtitles files (Subbl saves `.subbl` projects, which carry the editor's state in the project itself, and its only ASS output is Export, which — like Aegisub's own AssExporter — writes a copy of the script, and `AssFile`'s copy constructor does not carry ProjectProperties, so no exported script has an `[Aegisub Project Garbage]` section to gate). Toolbar Icon Size waits for the toolbar icons and the Find/Replace limit for Find/Replace; the Default styles sub-page waits for new files to take a style catalog.
+General page: Show main toolbar; Automatically load linked files (Never / Always / Ask — for Subbl the linked page images of a project, and the default is Always, not Aegisub's Ask, because the pages are the content); Undo Levels; Recently Used Lists > Files. Not kept: Check for updates on startup (Subbl has no updater); Save UI state in subtitles files (Subbl saves `.subbl` projects, which carry the editor's state in the project itself, and its only ASS output is Export, which — like Aegisub's own AssExporter — writes a copy of the script, and `AssFile`'s copy constructor does not carry ProjectProperties, so no exported script has an `[Aegisub Project Garbage]` section to gate). Toolbar Icon Size, which the main toolbar takes up as soon as it changes, as Aegisub's toolbars do; the Find/Replace limit waits for Find/Replace; the Default styles sub-page waits for new files to take a style catalog.
 
 Interface page: Enable call tips (Aegisub's `App/Call Tips`, the arguments of the tag under the caret, off by default as in Aegisub), the screen scroll speed and the Hide overrides symbol (both Subbl's), Shift+Enter adds \n, and Dictionaries path (Aegisub's `Path/Dictionary`, default `?user/dictionaries`: where downloaded dictionaries and the person's own word list go, while the ones that ship stay in `?data/dictionaries` and are read as well). Aegisub's Character Counter group is not kept: Subbl has no character counter, and its two thresholds count characters per second.
 
@@ -611,16 +616,32 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 - Aegisub Lua scripts and macros run unchanged where they do not depend on time or video.
 - Unknown header sections and extradata are preserved.
 
+### Licences in a built Subbl
+
+- `packages/subbl/NOTICES.txt` holds the licence texts that travel with a Windows build: Subbl and
+  Aegisub's own (the 3-clause BSD `LICENCE`), each library the build links (Qt, libass, HarfBuzz,
+  FriBidi, GNU libiconv, FreeType, ICU, Hunspell with MySpell's notice), and the third-party code Qt
+  carries in the parts of it Subbl ships (Qt Core, GUI, Widgets and Network on Windows x64, as qtbase's
+  `qt_attribution.json` files give them). `tools/make-notices.py` builds it, pinned to the versions
+  the build uses; run it again after updating a wrap or the Qt version.
+- It goes in the main folder, beside `subbl.exe`, in the portable zip and in the installer alike, as
+  Aegisub's installer puts its `license.txt` beside `aegisub.exe`.
+- FriBidi and libiconv (LGPL) are linked statically, which the LGPL allows when the program's source
+  is to be had so they can be replaced; the About and the README say where Subbl's source is, and the
+  notices say how to rebuild with a changed copy.
+- The About keeps Aegisub's credits list, with Hunspell when the spell checker is built in, as
+  Aegisub's has it under `WITH_HUNSPELL`.
+
 ## 15. Risks and items to verify
 
 1. Refactoring needed to separate the ASS model and automation host from wxWidgets (see aegisub-review.md).
 2. libass handling of `\an7` drawings not starting at the origin, outline thickness under scaling, `LayoutRes` use. *Resolved by the render spike:* drawings keep their offset from `\pos`, so shapes must be normalised to start at 0,0; `LayoutRes` has no effect; borders scale with the page when `ScaledBorderAndShadow: yes`.
-3. Wrapping width of positioned `\an5` lines under `WrapStyle: 0`. *Mostly resolved:* `\pos` does not narrow the wrap width, per-line margins do; asymmetric margins for off-centre bubbles still to verify.
-4. Performance and memory of very tall strips with blur and clip. *Rendering is not the problem (about 6 ms for a 800 x 20000 strip); decoding and drawing very tall images on the Qt side still to measure.*
-5. Scripts that read or write times on a page-slot timeline.
-6. Scripts that assume a single `PlayRes` when pages differ.
-7. Whether target users' scripts use the Effect field.
-8. Licences of reused code, Qt PDF and added libraries.
+3. Wrapping width of positioned `\an5` lines under `WrapStyle: 0`. *Resolved:* `\pos` does not narrow the wrap width, per-line margins do, and Subbl does not wrap by margins (section 9: breaks are `\N`), so uneven margins never arise. What is left is libass's own smart wrap of a line wider than the page less the style's margins, and the owner's test (a long line in a near page-wide bubble) shows it wrapping inside the bubble as intended, with Fit writing the same breaks as `\N`. The "does not fit" warning measures the line as written, without that wrap, so it flags such a line until Fit makes the breaks explicit; kept as it is.
+4. Performance and memory of very tall strips with blur and clip. *Resolved:* rendering is not the problem (about 6 ms for a 800 x 20000 strip), and the owner finds very tall images fine on the Qt side too.
+5. Scripts that read or write times on a page-slot timeline. *To test once Automation is in.* If scripts that need real timecodes misbehave on page slots, Subbl may warn when such a script is run; to be decided on what the test shows.
+6. Scripts that assume a single `PlayRes` when pages differ. *To test once Automation is in.*
+7. Whether target users' scripts use the Effect field. *Resolved:* only `bubble N` and `text N` mean anything to Subbl; any other Effect text is left alone and ignored, and the owner expects those two to be rare outside Subbl. libass gives no meaning to them either: it acts only on an Effect starting exactly with `Banner;`, `Scroll up;` or `Scroll down;` and passes anything else with a debug message (`ass_parse.c` `ass_apply_transition_effects`). Karaoke templates do not matter to Subbl, which keeps no timings; Aegisub's Apply karaoke template is offered only when a line's Effect starts with `template` (`kara-templater.lua` `macro_can_template`), and karaoke tags are warned about. Automation scripts that rewrite Effect belong to editing, which comes after the translating and checking the bubbles serve; editors mask the original text and drop the bubble lines and their numbers anyway.
+8. Licences of reused code, Qt PDF and added libraries. *Resolved:* section 14's licences note covers the Windows build, and Subbl does not use Qt PDF. Aegisub's icons are part of the Aegisub project and under its `LICENCE`; the perspective tool's icons come from arch1t3cht's fork, which uses Aegisub's licence and is meant to go upstream. `subprojects/iconv`, as Aegisub vendors it, had `COPYING` (the GPL, for libiconv's program) but not the `COPYING.LIB` its README names for the library, which upstream Aegisub lacks too; Subbl adds it, the GNU Library General Public License version 2 that libiconv 1.13's headers name, as libiconv ships it, and `NOTICES.txt` takes the library's text from it. LuaJIT and Lua join the notices when Automation links them.
 
 ## 16. Phases
 

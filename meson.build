@@ -720,6 +720,7 @@ if qt6_dep.found()
     'src/subbl_qt/search_dialog.cpp',
     'src/subbl_qt/select_lines_dialog.cpp',
         'src/subbl_qt/free_to_grow.cpp',
+        'src/subbl_qt/icons.cpp',
         'src/subbl_qt/main_window.cpp',
         'src/subbl_qt/options_dialog.cpp',
         'src/subbl_qt/paths.cpp',
@@ -734,17 +735,21 @@ if qt6_dep.found()
     # A Windows GUI app starts at WinMain; keep main() as the entry point so Qt needs no qtmain helper.
     subbl_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
     subbl_qt_src += subbl_qt_extra
-    subbl_qt_lib = static_library('subbl_qt', subbl_qt_src,
+    # resrc[0] is the packed bitmaps (bitmap.cpp and its header): plain byte arrays, no wx in them,
+    # so the Qt app takes the icons straight from there rather than reading files beside it. The
+    # generated headers come with it: bitmap.cpp includes libresrc.h, which includes both of them, so
+    # default_config.h has to be made before this is compiled even though nothing here reads it.
+    subbl_qt_lib = static_library('subbl_qt', subbl_qt_src, resrc[0], libresrc_headers,
                                   version_h, aegisub_order_dep,
                                   c_args: subbl_defines,
                                   cpp_args: subbl_qt_args,
-                                  include_directories: subbl_core_inc,
+                                  include_directories: [subbl_core_inc, libresrc_inc],
                                   dependencies: subbl_qt_deps,
                                   build_by_default: false)
     executable('subbl', files('src/subbl_qt/main.cpp'),
                cpp_args: subbl_qt_args,
                link_with: [subbl_qt_lib, subbl_core, libaegisub],
-               include_directories: subbl_core_inc,
+               include_directories: [subbl_core_inc, libresrc_inc],
                dependencies: subbl_qt_deps,
                link_args: subbl_qt_link_args,
                build_by_default: false, gui_app: true)

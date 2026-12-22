@@ -139,6 +139,10 @@ public:
 	/// Aegisub option "App/Show Toolbar" (default on).
 	void SetShowToolbar(bool on);
 	bool ShowToolbar() const;
+	void SetToolbarIconSize(int size);
+	int ToolbarIconSize() const;
+	void SetEditBarIconSize(int size);
+	int EditBarIconSize() const;
 	QCheckBox *showToolbarBox() const { return toolbar_show_; }
 	/// Aegisub option "App/Auto/Load Linked Files": 0 never, 1 always, 2 ask. For Subbl these are the
 	/// linked page images of a project; the default is Always, because the pages are the content.
@@ -181,6 +185,8 @@ public:
 	static constexpr bool kDefaultSkipWhitespace = true;       // Tool/Translation Assistant/Skip Whitespace
 	static constexpr bool kDefaultShowToolbar = true;          // App/Show Toolbar
 	static constexpr int kDefaultLoadLinked = 1;               // App/Auto/Load Linked Files; Aegisub asks (2)
+	static constexpr int kDefaultToolbarIconSize = 16;         // App/Toolbar Icon Size
+	static constexpr int kDefaultEditBarIconSize = 16;         // app/edit_bar_icon_size, Subbl's own
 	static constexpr int kDefaultUndoLevels = 50;              // Limits/Undo Levels
 	static constexpr int kDefaultMruFiles = 16;                // Limits/MRU
 	static constexpr int kDefaultFitMinSize = 8;               // Subbl's own: Fit text's smallest size
@@ -246,6 +252,8 @@ private:
 	QPushButton *dictionary_browse_ = nullptr;
 	QCheckBox *toolbar_show_ = nullptr;
 	QComboBox *load_linked_ = nullptr;
+	QSpinBox *toolbar_icon_size_ = nullptr;
+	QSpinBox *edit_bar_icon_size_ = nullptr;
 	QSpinBox *undo_levels_ = nullptr;
 	QSpinBox *fit_min_size_ = nullptr;
 	QDoubleSpinBox *shaded_alpha_ = nullptr;

@@ -143,6 +143,8 @@ public:
 	void SetWheelActions(int plain, int ctrl, int shift);   ///< Aegisub scroll actions, remembered
 	/// Aegisub option "App/Show Toolbar", remembered.
 	void SetShowToolbar(bool on);
+	void SetToolbarIconSize(int size);
+	void SetEditBarIconSize(int size);
 	/// Aegisub option "Limits/MRU": how many files a Recent menu holds (0..16).
 	static int MruLimit();
 	/// True while the linked page images of this project are read from disk (Aegisub's
@@ -278,6 +280,7 @@ private:
 	/// The page the detached window is showing, which stands for Aegisub's one video frame.
 	QSize DetachedPageSize() const;
 	/// The scale at which that whole page fits the detached window, the shorter side deciding.
+	bool FitBindsWidth() const;   ///< which way round the detached window's fit is reckoned
 	double DetachedFit() const;
 	QTimer *autosave_timer_ = nullptr;
 	QMenu *AddMenu(const QString &title);
@@ -285,6 +288,7 @@ private:
 	                   const QKeySequence &shortcut = QKeySequence(), bool enabled = false);
 	void BuildMenus();
 	void BuildToolBar();
+	static QSize ToolbarIconSize();   ///< Aegisub's "Toolbar Icon Size" for the main toolbar
 	void BuildCentral();
 	void WireActions();
 	void OnDocumentChanged(subbl::DocumentChange const &change);
