@@ -5134,6 +5134,10 @@ private Q_SLOTS:
 		QVERIFY(bold);
 		QVERIFY(!bold->icon().isNull());
 		for (const QString &name : QStyleFactory::keys()) {
+			// Qt's macOS style draws through AppKit and needs the cocoa platform;
+			// under offscreen it crashes, so it's only checked where it can run.
+			if (name.compare("macOS", Qt::CaseInsensitive) == 0 && QGuiApplication::platformName() != "cocoa")
+				continue;
 			QStyle *style = QStyleFactory::create(name);
 			if (!style) continue;
 			style->setParent(&w);
