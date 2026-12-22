@@ -93,7 +93,11 @@
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QToolButton>
+// qtest_widgets.h switches on QTest's widget helpers itself, where the
+// build doesn't define QT_WIDGETS_LIB (meson's Qt frameworks on macOS).
+#include <QtTest/qtest_widgets.h>
 #include <QtTest>
+#include <QApplication>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QScreen>
