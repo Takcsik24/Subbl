@@ -54,7 +54,7 @@ LIBRARIES = [
          copyright=['Copyright (C) 1999-2003, 2005-2006, 2008-2009 Free Software Foundation, Inc.'],
          how='Linked into subbl.exe statically; see "Where to get the source" for replacing it. Its source is '
              'in Subbl\'s own, under subprojects/iconv.',
-         texts=[SPDX + '/LGPL-2.0-only.txt']),
+         texts=['subprojects/iconv/COPYING.LIB']),
     dict(name='FreeType', version='2.14.3',
          licence='The FreeType Project License (FreeType is under the FTL or the GPL version 2; Subbl uses it '
                  'under the FTL)',
@@ -107,6 +107,8 @@ QT_PUBLIC_DOMAIN = {'md4', 'md5', 'sha1', 'siphash'}
 
 
 def fetch(url):
+    if not url.startswith('https://'):   # a file in Subbl's own tree
+        return (ROOT / url).read_text(encoding='utf-8').replace('\r\n', '\n').strip('\n')
     done = subprocess.run(['curl', '-sSfL', url], capture_output=True)
     if done.returncode != 0:
         sys.exit(f'could not fetch {url}: {done.stderr.decode(errors="replace").strip()}')
