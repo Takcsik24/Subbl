@@ -734,6 +734,21 @@ if qt6_dep.found()
     endif
     # A Windows GUI app starts at WinMain; keep main() as the entry point so Qt needs no qtmain helper.
     subbl_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
+    subbl_exe_src = [files('src/subbl_qt/main.cpp')]
+    subbl_link_depends = []
+    if host_machine.system() == 'windows'
+        # Subbl's own icon, version information and manifest, as Aegisub's src/res gives aegisub.exe
+        subbl_exe_src += import('windows').compile_resources('src/subbl_qt/res/subbl.rc',
+            depend_files: files('packages/subbl/icons/subbl.ico'),
+            depends: version_h,
+            include_directories: [include_directories('packages/subbl/icons'), version_inc])
+        subbl_manifest = configure_file(copy: true, input: 'src/subbl_qt/res/subbl.exe.manifest',
+                                        output: 'subbl.exe.manifest')
+        if cc.get_id() == 'msvc'
+            subbl_qt_link_args += ['/MANIFEST:EMBED', '/MANIFESTINPUT:@0@'.format(subbl_manifest)]
+            subbl_link_depends += subbl_manifest
+        endif
+    endif
     subbl_qt_src += subbl_qt_extra
     # resrc[0] is the packed bitmaps (bitmap.cpp and its header): plain byte arrays, no wx in them,
     # so the Qt app takes the icons straight from there rather than reading files beside it. The
@@ -746,12 +761,13 @@ if qt6_dep.found()
                                   include_directories: [subbl_core_inc, libresrc_inc],
                                   dependencies: subbl_qt_deps,
                                   build_by_default: false)
-    executable('subbl', files('src/subbl_qt/main.cpp'),
+    executable('subbl', subbl_exe_src,
                cpp_args: subbl_qt_args,
                link_with: [subbl_qt_lib, subbl_core, libaegisub],
                include_directories: [subbl_core_inc, libresrc_inc],
                dependencies: subbl_qt_deps,
                link_args: subbl_qt_link_args,
+               link_depends: subbl_link_depends,
                build_by_default: false, gui_app: true)
     qt6 = import('qt6')
     subbl_qt_test_args = subbl_defines
