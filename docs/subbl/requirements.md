@@ -616,6 +616,22 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 - Aegisub Lua scripts and macros run unchanged where they do not depend on time or video.
 - Unknown header sections and extradata are preserved.
 
+### Licences in a built Subbl
+
+- `packages/subbl/NOTICES.txt` holds the licence texts that travel with a Windows build: Subbl and
+  Aegisub's own (the 3-clause BSD `LICENCE`), each library the build links (Qt, libass, HarfBuzz,
+  FriBidi, GNU libiconv, FreeType, ICU, Hunspell with MySpell's notice), and the third-party code Qt
+  carries in the parts of it Subbl ships (Qt Core, GUI, Widgets and Network on Windows x64, as qtbase's
+  `qt_attribution.json` files give them). `tools/make-notices.py` builds it, pinned to the versions
+  the build uses; run it again after updating a wrap or the Qt version.
+- It goes in the main folder, beside `subbl.exe`, in the portable zip and in the installer alike, as
+  Aegisub's installer puts its `license.txt` beside `aegisub.exe`.
+- FriBidi and libiconv (LGPL) are linked statically, which the LGPL allows when the program's source
+  is to be had so they can be replaced; the About and the README say where Subbl's source is, and the
+  notices say how to rebuild with a changed copy.
+- The About keeps Aegisub's credits list, with Hunspell when the spell checker is built in, as
+  Aegisub's has it under `WITH_HUNSPELL`.
+
 ## 15. Risks and items to verify
 
 1. Refactoring needed to separate the ASS model and automation host from wxWidgets (see aegisub-review.md).
@@ -625,7 +641,7 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 5. Scripts that read or write times on a page-slot timeline. *To test once Automation is in.* If scripts that need real timecodes misbehave on page slots, Subbl may warn when such a script is run; to be decided on what the test shows.
 6. Scripts that assume a single `PlayRes` when pages differ. *To test once Automation is in.*
 7. Whether target users' scripts use the Effect field. *Resolved:* only `bubble N` and `text N` mean anything to Subbl; any other Effect text is left alone and ignored, and the owner expects those two to be rare outside Subbl. libass gives no meaning to them either: it acts only on an Effect starting exactly with `Banner;`, `Scroll up;` or `Scroll down;` and passes anything else with a debug message (`ass_parse.c` `ass_apply_transition_effects`). Karaoke templates do not matter to Subbl, which keeps no timings; Aegisub's Apply karaoke template is offered only when a line's Effect starts with `template` (`kara-templater.lua` `macro_can_template`), and karaoke tags are warned about. Automation scripts that rewrite Effect belong to editing, which comes after the translating and checking the bubbles serve; editors mask the original text and drop the bubble lines and their numbers anyway.
-8. Licences of reused code, Qt PDF and added libraries.
+8. Licences of reused code, Qt PDF and added libraries. *Resolved for the Windows build:* section 14's licences note; Subbl does not use Qt PDF. Still to confirm: that Aegisub's icons, which have no licence file of their own, fall under `LICENCE`'s clause for files without a header, and the licence of the perspective tool's icons from arch1t3cht's fork. LuaJIT and Lua join the notices when Automation links them.
 
 ## 16. Phases
 

@@ -4316,6 +4316,11 @@ private Q_SLOTS:
 		QVERIFY(about.contains("libass"));
 		QVERIFY(about.contains("Qt"));
 		QVERIFY(!about.contains("(c)"));   // replaced by the copyright symbol
+		// where the source is, which the LGPL libraries linked in statically need said
+		QVERIFY(about.contains("https://github.com/Takcsik24/Subbl"));
+#ifdef SUBBL_HUNSPELL
+		QVERIFY(about.contains("Hunspell"));   // as Aegisub's About, when the spell checker is built in
+#endif
 		subbl_qt::AboutDialog dialog;
 		QCOMPARE(dialog.windowTitle(), QString("About Subbl"));
 		QCOMPARE(dialog.text()->toPlainText(), about);

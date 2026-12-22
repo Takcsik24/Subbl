@@ -36,7 +36,11 @@ QString AboutDialog::AboutText() {
 		"    Freetype - Copyright (c) David Turner, Robert Wilhelm, Werner Lemberg;\n"
 		"    Fontconfig - Copyright (c) Keith Packard et al;\n"
 		"    LuaJIT - Copyright (c) Mike Pall;\n"
+#ifdef SUBBL_HUNSPELL
+		"    Hunspell - Copyright (c) Kevin Hendricks;\n"   // as Aegisub's, which has it #ifdef WITH_HUNSPELL
+#endif
 		"    zlib - Copyright (c) Jean-loup Gailly, Mark Adler.\n\n"
+		+ T("Subbl's source code:") + " https://github.com/Takcsik24/Subbl\n\n"
 		+ QString("Built with Qt %1, running on Qt %2, libass %3.\n")
 		      .arg(QT_VERSION_STR, qVersion(), QString::number(ass_library_version(), 16))
 		+ QString("Built on %1.\n").arg(__DATE__);   // Aegisub shows its build time only in credited builds
