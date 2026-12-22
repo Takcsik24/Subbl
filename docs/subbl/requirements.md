@@ -616,6 +616,40 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 - Aegisub Lua scripts and macros run unchanged where they do not depend on time or video.
 - Unknown header sections and extradata are preserved.
 
+### Packages
+
+Subbl is packaged as Aegisub is, on each system, from `packages/subbl`; the icon every package uses is
+in `packages/subbl/icons`, Aegisub's until Subbl has its own, so replacing the files there replaces it
+everywhere.
+
+- **subbl.exe** carries its icon, version information (from `git_version.h`, as Aegisub's: a tag such
+  as `v0.1.0` is the version, an untagged build the revision, branch and hash) and manifest, as
+  Aegisub's `src/res` gives `aegisub.exe`, and the names the shell shows for its file type.
+- **Windows portable zip**, `meson compile subbl-win-portable`: the program, `NOTICES.txt`, the
+  translations, dictionaries and themes, Qt by `windeployqt`, and the `config.ini` that makes it
+  portable, zipped as `Subbl-<version>-<arch>-portable.zip`, as Aegisub's `create-portable.ps1`.
+- **Windows installer**, `meson compile subbl-win-installer`: Inno Setup, from Aegisub's
+  `aegisub3.iss` and its fragments, installing the same staged files without `config.ini`, so an
+  installed copy keeps its settings in `%APPDATA%\Subbl`. It registers `.subbl` as Aegisub registers its
+  own types, opening in Subbl only when nothing else opens it already, and runs the VC++ runtime.
+  Left out from Aegisub's: automation scripts and DependencyControl, codecs, the update checker,
+  `installer_config.json` and the migration from old Aegisub installations.
+- **Linux**, `meson install --tags subbl`: the program into `bin`, its data into `share/subbl`
+  (Aegisub's `P_DATA`), a desktop entry, metainfo, hicolor icons and a MIME type for `.subbl`, under the
+  ID `io.github.takcsik24.Subbl`. An installed copy takes its dictionaries from `/usr/share/hunspell`, as
+  Aegisub does there.
+- **macOS**, `meson compile subbl-osx-bundle` then `subbl-osx-dmg`: `Subbl.app` with its data in
+  `Contents/SharedSupport` (Aegisub's `?data` there), Qt by `macdeployqt`, `.subbl` as its document
+  type, signed ad hoc unless `SUBBL_BUNDLE_SIGNATURE` names an identity; on a disk image beside a link to
+  Applications, without the hand-made window layout Aegisub has for `Aegisub.app`.
+- Only `.subbl` is associated with Subbl on every system.
+- Subbl opens the files it is started with, as Aegisub's `Project::LoadList`: the first project or ASS
+  script, and the images as pages where Aegisub takes a video. On macOS the files the Finder opens come
+  the same way.
+- CI makes every package. It installs the Windows installer silently, checks the files and the
+  association, starts the installed copy and uninstalls it; it installs Linux into a scratch folder and
+  validates the desktop files; it starts `Subbl.app` and checks its data is in the bundle.
+
 ### Licences in a built Subbl
 
 - `packages/subbl/NOTICES.txt` holds the licence texts that travel with a Windows build: Subbl and
