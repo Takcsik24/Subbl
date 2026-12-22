@@ -777,6 +777,11 @@ if qt6_dep.found()
                              '-File', meson.project_source_root() / 'packages/subbl/win/create-portable.ps1',
                              meson.project_build_root(), meson.project_source_root(), subbl_package_arch],
                    depends: subbl_exe)
+        run_target('subbl-win-installer',
+                   command: [powershell_exe, '-ExecutionPolicy', 'Bypass',
+                             '-File', meson.project_source_root() / 'packages/subbl/win/create-installer.ps1',
+                             meson.project_build_root(), meson.project_source_root(), subbl_package_arch],
+                   depends: subbl_exe)
     endif
     qt6 = import('qt6')
     subbl_qt_test_args = subbl_defines

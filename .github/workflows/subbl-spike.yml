@@ -180,6 +180,46 @@ jobs:
           # must stay up for 3 seconds, checked before the portable config is written
           powershell -ExecutionPolicy Bypass -File packages/subbl/win/create-portable.ps1 build . x64 -StartCheck
 
+      - name: Build the installer and check it installs, starts and uninstalls
+        run: |
+          powershell -ExecutionPolicy Bypass -File packages/subbl/win/create-installer.ps1 build . x64
+          $setup = Get-ChildItem build/Subbl-*-x64.exe | Select-Object -First 1
+          if (!$setup) { throw 'no installer was made' }
+          $dir = 'C:\SubblInstallCheck'
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir", '/LOG=build\install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installer failed ($($p.ExitCode)); see install.log" }
+          foreach ($f in 'subbl.exe', 'NOTICES.txt', 'Qt6Core.dll', 'platforms\qwindows.dll', 'themes', 'dictionaries\en_US.dic', 'dictionaries\catalog.json', 'locale\hu.po') {
+            if (!(Test-Path (Join-Path $dir $f))) { throw "not installed: $f" }
+          }
+          # an installed copy keeps its settings in %APPDATA%\Subbl, so it must not carry the portable config
+          if (Test-Path (Join-Path $dir 'config.ini')) { throw 'the installed copy carries the portable config.ini' }
+          $type = (Get-ItemProperty 'HKLM:\SOFTWARE\Classes\.subbl').'(default)'
+          if ($type -ne 'Subbl.Project.1') { throw ".subbl opens with '$type', not Subbl" }
+          $q = Start-Process (Join-Path $dir 'subbl.exe') -PassThru
+          Start-Sleep -Seconds 3
+          if ($q.HasExited) { throw "the installed subbl.exe exited early with code $($q.ExitCode)" }
+          Stop-Process $q
+          Start-Sleep -Seconds 1
+          $u = Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "the uninstaller failed ($($u.ExitCode))" }
+          Start-Sleep -Seconds 2
+          if (Test-Path (Join-Path $dir 'subbl.exe')) { throw 'the uninstaller left subbl.exe behind' }
+          if (Test-Path 'HKLM:\SOFTWARE\Classes\Subbl.Project.1') { throw 'the uninstaller left the file type behind' }
+
+      # The installer, as Aegisub's CI uploads its own
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subbl-windows-installer
+          path: build/Subbl-*-x64.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-install-log
+          path: build/install.log
+          if-no-files-found: ignore
+
       # The portable zip, as Aegisub's CI uploads its own
       - uses: actions/upload-artifact@v4
         with:

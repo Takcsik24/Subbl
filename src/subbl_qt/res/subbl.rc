@@ -49,3 +49,13 @@ BEGIN
         END
     END
 END
+
+// The names the Windows shell shows for Subbl and its project files, numbered as Aegisub's strings.rc
+// numbers its own: 10000 the program, 10001 what it does, 10101 on its file types. The installer's file
+// association points at them ("@subbl.exe,-10101").
+STRINGTABLE
+BEGIN
+    10000 "Subbl"
+    10001 "Typeset and translate comics, manga and webtoons with Subbl."
+    10101 "Subbl project"
+END
