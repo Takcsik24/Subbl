@@ -1,6 +1,7 @@
 #include "dictionary_dialog.h"
 
 #include "i18n.h"
+#include "paths.h"
 #include "spellcheck_service.h"
 
 #include <QCoreApplication>
@@ -33,7 +34,10 @@ namespace subbl_qt {
 namespace {
 
 QString CatalogPath() {
-	for (auto const& folder : spell::DictionaryFolders()) {
+	auto folders = spell::DictionaryFolders();
+	// the catalogue ships with Subbl, which on an installed Linux copy is not where the dictionaries are
+	folders.push_back(paths::Decode("?data/dictionaries"));
+	for (auto const& folder : folders) {
 		const QString path = QString::fromStdString(folder.string()) + "/catalog.json";
 		if (QFileInfo::exists(path)) return path;
 	}

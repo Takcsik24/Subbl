@@ -729,11 +729,20 @@ if qt6_dep.found()
     )
     subbl_qt_deps = subbl_core_deps + [qt6_dep]
     subbl_qt_args = subbl_defines + ['-DQT_NO_KEYWORDS']
+    if host_machine.system() != 'windows' and host_machine.system() != 'darwin'
+        # where an installed copy keeps its data, as Aegisub's P_DATA (<prefix>/share/aegisub)
+        subbl_data_dir = get_option('prefix') / get_option('datadir') / 'subbl'
+        subbl_qt_args += '-DSUBBL_P_DATA="@0@"'.format(subbl_data_dir)
+    endif
     if conf.has('WITH_HUNSPELL')
         subbl_qt_args += '-DSUBBL_HUNSPELL'   # the spell checker is built in
     endif
     # A Windows GUI app starts at WinMain; keep main() as the entry point so Qt needs no qtmain helper.
     subbl_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
+    # On Linux Subbl installs as Aegisub does there: the program into bin, its data into share/subbl (Aegisub's
+    # P_DATA), and the desktop files; `meson install --tags subbl` installs it alone. Windows and macOS make
+    # their packages from the build instead (packages/subbl).
+    subbl_linux_install = host_machine.system() != 'windows' and host_machine.system() != 'darwin'
     subbl_exe_src = [files('src/subbl_qt/main.cpp')]
     subbl_link_depends = []
     if host_machine.system() == 'windows'
@@ -768,7 +777,45 @@ if qt6_dep.found()
                dependencies: subbl_qt_deps,
                link_args: subbl_qt_link_args,
                link_depends: subbl_link_depends,
-               build_by_default: false, gui_app: true)
+               build_by_default: false, gui_app: true,
+               install: subbl_linux_install, install_tag: 'subbl')
+    if subbl_linux_install
+        subbl_share = get_option('prefix') / get_option('datadir')
+        install_subdir('themes', install_dir: subbl_share / 'subbl', install_tag: 'subbl')
+        # Aegisub's gettext catalogues, which Subbl reads as they are, from ?data/locale
+        subbl_catalogues = []
+        foreach lang : fs.read('po/LINGUAS').split()
+            subbl_catalogues += 'po' / lang + '.po'
+        endforeach
+        install_data(subbl_catalogues, install_dir: subbl_share / 'subbl' / 'locale', install_tag: 'subbl')
+        # the download catalogue the dictionary dialog reads; the dictionaries themselves come from the
+        # system, as Aegisub's do on Linux (/usr/share/hunspell)
+        install_data('dictionaries/catalog.json', install_dir: subbl_share / 'subbl' / 'dictionaries',
+                     install_tag: 'subbl')
+
+        # The desktop files, as Aegisub's packages/meson.build installs its own
+        subbl_rdns_developer = 'io.github.takcsik24'
+        subbl_rdns_name = subbl_rdns_developer + '.Subbl'
+        subbl_conf = configuration_data()
+        subbl_conf.set('SUBBL_COMMAND', 'subbl')
+        subbl_conf.set('SUBBL_RDNS_DEVELOPER', subbl_rdns_developer)
+        subbl_conf.set('SUBBL_RDNS_NAME', subbl_rdns_name)
+        configure_file(input: 'packages/subbl/linux/subbl.desktop.in', output: subbl_rdns_name + '.desktop',
+                       configuration: subbl_conf, install: true, install_dir: subbl_share / 'applications',
+                       install_tag: 'subbl')
+        configure_file(input: 'packages/subbl/linux/subbl.metainfo.xml.in',
+                       output: subbl_rdns_name + '.metainfo.xml', configuration: subbl_conf, install: true,
+                       install_dir: subbl_share / 'metainfo', install_tag: 'subbl')
+        install_data('packages/subbl/linux/subbl-mime.xml', rename: subbl_rdns_name + '.xml',
+                     install_dir: subbl_share / 'mime' / 'packages', install_tag: 'subbl')
+        foreach size : ['16x16', '22x22', '24x24', '32x32', '48x48', '64x64']
+            install_data('packages/subbl/icons' / size + '.png', rename: subbl_rdns_name + '.png',
+                         install_dir: subbl_share / 'icons' / 'hicolor' / size / 'apps', install_tag: 'subbl')
+        endforeach
+        install_data('packages/subbl/icons/scalable.svg', rename: subbl_rdns_name + '.svg',
+                     install_dir: subbl_share / 'icons' / 'hicolor' / 'scalable' / 'apps', install_tag: 'subbl')
+    endif
+
     if host_machine.system() == 'windows'
         # Subbl's packages, as Aegisub's win-portable and win-installer targets (packages/meson.build)
         subbl_package_arch = host_machine.cpu_family() == 'aarch64' ? 'arm64' : 'x64'

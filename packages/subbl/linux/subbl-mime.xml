@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Subbl's project files, for the desktop to open in Subbl. A project is a ZIP container. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-subbl-project">
+    <comment>Subbl project</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.subbl"/>
+  </mime-type>
+</mime-info>

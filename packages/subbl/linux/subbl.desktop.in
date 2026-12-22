@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Subbl
+GenericName=Comic Editor
+Comment=Typeset and translate comics, manga and webtoons.
+Exec=@SUBBL_COMMAND@ %F
+TryExec=@SUBBL_COMMAND@
+Icon=@SUBBL_RDNS_NAME@
+Terminal=false
+Categories=Graphics;Qt;
+Keywords=comic;manga;webtoon;typesetting;translation;subtitles;ass;
+MimeType=application/x-subbl-project;
+StartupNotify=true
+StartupWMClass=subbl

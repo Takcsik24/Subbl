@@ -46,6 +46,24 @@ jobs:
           rc=0; QT_QPA_PLATFORM=offscreen timeout 2 build/subbl || rc=$?
           test $rc -eq 124
 
+      - name: Install Subbl alone and check the desktop files
+        run: |
+          sudo apt-get install -y desktop-file-utils appstream
+          meson install -C build --tags subbl --no-rebuild --destdir "$PWD/subbl-install"
+          share=subbl-install/usr/local/share
+          for f in ../bin/subbl subbl/themes/dracula.json subbl/locale/hu.po subbl/dictionaries/catalog.json \
+                   applications/io.github.takcsik24.Subbl.desktop metainfo/io.github.takcsik24.Subbl.metainfo.xml \
+                   mime/packages/io.github.takcsik24.Subbl.xml icons/hicolor/48x48/apps/io.github.takcsik24.Subbl.png \
+                   icons/hicolor/scalable/apps/io.github.takcsik24.Subbl.svg; do
+            test -e "$share/$f" || { echo "not installed: $f"; exit 1; }
+          done
+          # nothing of Aegisub's comes with it
+          if find subbl-install -name 'aegisub*' | grep .; then echo "the subbl tag installed Aegisub's files"; exit 1; fi
+          desktop-file-validate $share/applications/io.github.takcsik24.Subbl.desktop
+          appstreamcli validate --no-net $share/metainfo/io.github.takcsik24.Subbl.metainfo.xml
+          # the installed program knows where its data is
+          strings -el subbl-install/usr/local/bin/subbl | grep -q '/usr/local/share/subbl'
+
       - name: Build and run the Subbl core tests (subbl-core-test)
         run: |
           meson compile -C build subbl-core-test

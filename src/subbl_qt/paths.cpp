@@ -31,6 +31,20 @@ bool &PortableFlag() {
 
 QString ProgramFolder() { return QCoreApplication::applicationDirPath(); }
 
+/// Where an installed copy keeps its data, set when it is built; nothing where there is no such place.
+QString InstalledDataFolder() {
+#ifdef SUBBL_P_DATA
+	return QStringLiteral(SUBBL_P_DATA);
+#else
+	return {};
+#endif
+}
+
+}
+
+QString DataFolder(QString const& program, QString const& installed) {
+	if (!installed.isEmpty() && QFileInfo(installed).isDir()) return installed;
+	return program;
 }
 
 bool Portable() { return PortableFlag(); }
@@ -39,18 +53,24 @@ void Init() {
 	Started() = true;
 	if (!config::path) config::path = new agi::Path;
 
-	const QString data = ProgramFolder();
+	const QString program = ProgramFolder();
+	const QString data = DataFolder(program, InstalledDataFolder());
+	const bool installed = data != program;
 	config::path->SetToken("?data", agi::fs::path(data.toStdString()));
 
 	// Aegisub treats a copy that carries its own config file as portable (main.cpp reads ?data/config.json);
-	// Subbl's config file is config.ini. portable.txt forces it without one.
-	PortableFlag() = QFileInfo::exists(data + "/config.ini") || QFileInfo::exists(data + "/portable.txt");
+	// Subbl's config file is config.ini, beside the program. portable.txt forces it without one.
+	PortableFlag() = !installed &&
+	                 (QFileInfo::exists(program + "/config.ini") || QFileInfo::exists(program + "/portable.txt"));
 
 	QString user = Override();
 	if (user.isEmpty())
 		user = PortableFlag() ? data : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 	config::path->SetUserDir(agi::fs::path(user.toStdString()));
-	config::path->SetToken("?dictionary", config::path->Decode("?data/dictionaries"));
+	// Aegisub's ?dictionary: the dictionaries that ship with the program, or on an installed Linux copy the
+	// system's own (libaegisub/unix/path.cpp)
+	if (installed) config::path->SetToken("?dictionary", agi::fs::path("/usr/share/hunspell"));
+	else config::path->SetToken("?dictionary", config::path->Decode("?data/dictionaries"));
 
 	if (PortableFlag()) {
 		// The settings live beside the program, in the config.ini that marks the copy portable, exactly

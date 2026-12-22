@@ -1,6 +1,8 @@
 // Where Subbl keeps its files, the way Aegisub does it (libaegisub Path and src/main.cpp).
 //
-//   ?data  the folder the program is in; ?data/dictionaries holds the dictionaries that ship with it
+//   ?data  the folder the program is in; ?data/dictionaries holds the dictionaries that ship with it.
+//          An installed Linux copy has it in <prefix>/share/subbl instead, as Aegisub has P_DATA, and
+//          takes its dictionaries from /usr/share/hunspell, as Aegisub does there.
 //   ?user  the person's own folder: %APPDATA%\Subbl on Windows, ~/.local/share/Subbl elsewhere.
 //          It holds dictionaries/, autosave/, catalog/ and, when portable, the settings file.
 //   ?state the same folder as ?user, as in Aegisub on Windows (libaegisub points both at %APPDATA%)
@@ -19,6 +21,10 @@ namespace subbl_qt::paths {
 
 /// Set the tokens up. Call it once, after QApplication knows the program's folder.
 void Init();
+/// The folder ?data stands for, as Aegisub's: the installed one, `installed` (<prefix>/share/subbl on
+/// Linux, where Aegisub has its P_DATA), when there is one and it exists; otherwise the program's own
+/// folder, which is what Windows, a portable copy and a build run from the source tree all have.
+QString DataFolder(QString const& program, QString const& installed);
 /// True when the program keeps everything in its own folder.
 bool Portable();
 /// Decode a path with Aegisub's tokens, such as "?user/dictionaries".

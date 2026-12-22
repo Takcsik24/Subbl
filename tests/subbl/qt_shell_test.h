@@ -1549,6 +1549,17 @@ private Q_SLOTS:
 	/// Aegisub's subtitle/save is validated by IsModified(): its toolbar button is greyed out until
 	/// there is something to save and again once it is saved, its menu entry with it, and Ctrl+S
 	/// does nothing meanwhile.
+	/// ?data is Aegisub's: an installed Linux copy has it in <prefix>/share/subbl, where Aegisub has its
+	/// P_DATA, and anything else (Windows, a portable copy, a build run from the source tree) the
+	/// program's own folder.
+	void theDataFolderIsTheInstalledOneWhereThereIsOne() {
+		QTemporaryDir installed;
+		QCOMPARE(subbl_qt::paths::DataFolder("/the/program", QString()), QString("/the/program"));
+		QCOMPARE(subbl_qt::paths::DataFolder("/the/program", installed.filePath("not-there")),
+		         QString("/the/program"));
+		QCOMPARE(subbl_qt::paths::DataFolder("/the/program", installed.path()), installed.path());
+	}
+
 	/// The files Subbl is started with are opened as Aegisub's Project::LoadList opens its command line:
 	/// the first subtitle file, and the images as pages (where Aegisub takes a video). This is what opens
 	/// a .subbl the shell hands the program on a double-click.

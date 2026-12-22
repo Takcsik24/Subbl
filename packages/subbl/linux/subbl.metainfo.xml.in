@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop">
+  <id>@SUBBL_RDNS_NAME@</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>BSD-3-Clause AND MIT AND MPL-1.1</project_license>
+  <name>Subbl</name>
+  <summary>Typeset and translate comics, manga and webtoons</summary>
+  <description>
+    <p>Subbl is an editor for typesetting and translating comics, manga and webtoons, built on Aegisub. It keeps Aegisub's ASS format, libass text rendering and its tools, and works on image pages instead of video.</p>
+  </description>
+  <launchable type="desktop-id">@SUBBL_RDNS_NAME@.desktop</launchable>
+  <categories>
+    <category>Graphics</category>
+  </categories>
+  <keywords>
+    <keyword translate="no">ass</keyword>
+    <keyword>comic</keyword>
+    <keyword>manga</keyword>
+    <keyword>webtoon</keyword>
+    <keyword>translate</keyword>
+    <keyword>typesetting</keyword>
+  </keywords>
+  <developer id="@SUBBL_RDNS_DEVELOPER@">
+    <name>Subbl</name>
+  </developer>
+  <url type="bugtracker">https://github.com/Takcsik24/Subbl/issues</url>
+  <url type="vcs-browser">https://github.com/Takcsik24/Subbl</url>
+  <url type="homepage">https://github.com/Takcsik24/Subbl</url>
+  <content_rating type="oars-1.1" />
+  <provides>
+    <binary>@SUBBL_COMMAND@</binary>
+    <mediatype>application/x-subbl-project</mediatype>
+  </provides>
+</component>
