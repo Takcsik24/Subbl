@@ -620,8 +620,8 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 
 1. Refactoring needed to separate the ASS model and automation host from wxWidgets (see aegisub-review.md).
 2. libass handling of `\an7` drawings not starting at the origin, outline thickness under scaling, `LayoutRes` use. *Resolved by the render spike:* drawings keep their offset from `\pos`, so shapes must be normalised to start at 0,0; `LayoutRes` has no effect; borders scale with the page when `ScaledBorderAndShadow: yes`.
-3. Wrapping width of positioned `\an5` lines under `WrapStyle: 0`. *Mostly resolved:* `\pos` does not narrow the wrap width, per-line margins do; asymmetric margins for off-centre bubbles still to verify.
-4. Performance and memory of very tall strips with blur and clip. *Rendering is not the problem (about 6 ms for a 800 x 20000 strip); decoding and drawing very tall images on the Qt side still to measure.*
+3. Wrapping width of positioned `\an5` lines under `WrapStyle: 0`. *Resolved:* `\pos` does not narrow the wrap width, per-line margins do, and Subbl does not wrap by margins (section 9: breaks are `\N`), so uneven margins never arise. What is left is libass's own smart wrap of a line wider than the page less the style's margins, and the owner's test (a long line in a near page-wide bubble) shows it wrapping inside the bubble as intended, with Fit writing the same breaks as `\N`. The "does not fit" warning measures the line as written, without that wrap, so it flags such a line until Fit makes the breaks explicit; kept as it is.
+4. Performance and memory of very tall strips with blur and clip. *Resolved:* rendering is not the problem (about 6 ms for a 800 x 20000 strip), and the owner finds very tall images fine on the Qt side too.
 5. Scripts that read or write times on a page-slot timeline.
 6. Scripts that assume a single `PlayRes` when pages differ.
 7. Whether target users' scripts use the Effect field.
