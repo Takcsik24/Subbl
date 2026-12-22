@@ -2,7 +2,8 @@
 //
 //   ?data  the folder the program is in; ?data/dictionaries holds the dictionaries that ship with it.
 //          An installed Linux copy has it in <prefix>/share/subbl instead, as Aegisub has P_DATA, and
-//          takes its dictionaries from /usr/share/hunspell, as Aegisub does there.
+//          takes its dictionaries from /usr/share/hunspell, as Aegisub does there; the macOS app has it
+//          in its bundle's SharedSupport, as Aegisub's does.
 //   ?user  the person's own folder: %APPDATA%\Subbl on Windows, ~/.local/share/Subbl elsewhere.
 //          It holds dictionaries/, autosave/, catalog/ and, when portable, the settings file.
 //   ?state the same folder as ?user, as in Aegisub on Windows (libaegisub points both at %APPDATA%)

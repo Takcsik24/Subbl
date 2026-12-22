@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Subbl's app bundle, as Aegisub's packages/osx_bundle/Contents/Info.plist, with its one document type -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>subbl</string>
+	<key>CFBundleIconFile</key>
+	<string>subbl</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.takcsik24.Subbl</string>
+	<key>CFBundleName</key>
+	<string>Subbl</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@PLIST_VERSION@</string>
+	<key>CFBundleLongVersionString</key>
+	<string>@PLIST_VERSION@, Subbl and Aegisub contributors, https://github.com/Takcsik24/Subbl</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>MacOSX</string>
+	</array>
+	<key>LSMinimumSystemVersion</key>
+	<string>@MACOS_DEPLOYMENT_TARGET@</string>
+	<key>CFBundleGetInfoString</key>
+	<string>Subbl version @PLIST_VERSION@ https://github.com/Takcsik24/Subbl</string>
+	<key>LSMultipleInstancesProhibited</key>
+	<false/>
+	<key>CSResourcesFileMapped</key>
+	<true/>
+	<key>CFBundleLocalizations</key>
+	<array>
+@LOCALIZATIONS@
+	</array>
+	<!-- Subbl's project files, which open in Subbl -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>subbl</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>subbl</string>
+			<key>CFBundleTypeName</key>
+			<string>Subbl project</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>io.github.takcsik24.subbl-project</string>
+			</array>
+			<key>LSTypeIsPackage</key>
+			<false/>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.takcsik24.subbl-project</string>
+			<key>UTTypeDescription</key>
+			<string>Subbl project</string>
+			<key>UTTypeIconFile</key>
+			<string>subbl</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>subbl</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

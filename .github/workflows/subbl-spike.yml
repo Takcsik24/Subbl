@@ -250,3 +250,58 @@ jobs:
         with:
           name: windows-meson-log
           path: build/meson-logs
+
+  macos:
+    name: macOS app (dmg)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+
+      - name: Install dependencies (as Aegisub's CI for its macOS Debug build)
+        run: |
+          brew install ninja meson pkg-config libass boost zlib ffms2 fftw hunspell uchardet icu4c wxwidgets
+          echo "PKG_CONFIG_PATH=$(brew --prefix icu4c)/lib/pkgconfig:$(brew --prefix zlib)/lib/pkgconfig" >> "${GITHUB_ENV}"
+
+      - name: Configure
+        run: meson setup build -Db_pch=false -Dbuildtype=release -Dsubbl_qt=enabled
+
+      - name: Build
+        run: meson compile -C build subbl subbl-qt-test subbl-core-test
+
+      - name: Run the tests, offscreen
+        run: |
+          build/subbl-core-test
+          QT_QPA_PLATFORM=offscreen build/subbl-qt-test -v1
+
+      - name: Put Subbl.app and its disk image together and check it starts
+        run: |
+          meson compile -C build subbl-osx-bundle
+          # the bundled program must stay up for 3 seconds
+          build/Subbl.app/Contents/MacOS/subbl &
+          pid=$!
+          sleep 3
+          kill -0 $pid || { echo "Subbl.app exited early"; exit 1; }
+          kill $pid
+          # its data is in the bundle, where it looks for it
+          for f in themes/dracula.json locale/hu.po dictionaries/en_US.dic dictionaries/catalog.json; do
+            test -e "build/Subbl.app/Contents/SharedSupport/$f" || { echo "not in the bundle: $f"; exit 1; }
+          done
+          meson compile -C build subbl-osx-dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subbl-macos-dmg
+          path: build/Subbl-*.dmg
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: macos-meson-log
+          path: build/meson-logs

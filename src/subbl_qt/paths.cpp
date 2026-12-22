@@ -33,7 +33,10 @@ QString ProgramFolder() { return QCoreApplication::applicationDirPath(); }
 
 /// Where an installed copy keeps its data, set when it is built; nothing where there is no such place.
 QString InstalledDataFolder() {
-#ifdef SUBBL_P_DATA
+#if defined(__APPLE__)
+	// the app bundle's SharedSupport, as Aegisub's ?data there (GetBundleSharedSupportDirectory)
+	return QDir::cleanPath(ProgramFolder() + QStringLiteral("/../SharedSupport"));
+#elif defined(SUBBL_P_DATA)
 	return QStringLiteral(SUBBL_P_DATA);
 #else
 	return {};
@@ -69,8 +72,11 @@ void Init() {
 	config::path->SetUserDir(agi::fs::path(user.toStdString()));
 	// Aegisub's ?dictionary: the dictionaries that ship with the program, or on an installed Linux copy the
 	// system's own (libaegisub/unix/path.cpp)
+#if !defined(__APPLE__)
 	if (installed) config::path->SetToken("?dictionary", agi::fs::path("/usr/share/hunspell"));
-	else config::path->SetToken("?dictionary", config::path->Decode("?data/dictionaries"));
+	else
+#endif
+		config::path->SetToken("?dictionary", config::path->Decode("?data/dictionaries"));
 
 	if (PortableFlag()) {
 		// The settings live beside the program, in the config.ini that marks the copy portable, exactly

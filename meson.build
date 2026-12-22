@@ -639,6 +639,10 @@ endif
 if host_machine.system() == 'windows'
     subbl_core_src += files('src/font_file_lister_gdi.cpp')
     subbl_core_deps += [cc.find_library('gdi32'), cc.find_library('dwrite')]
+elif host_machine.system() == 'darwin'
+    # as Aegisub's own build on macOS (src/meson.build): the fonts are listed through CoreText
+    subbl_core_src += files('src/font_file_lister_coretext.mm')
+    subbl_core_deps += dependency('appleframeworks', modules: ['CoreText', 'CoreFoundation', 'AppKit'])
 elif conf.has('WITH_FONTCONFIG')
     subbl_core_src += files('src/font_file_lister_fontconfig.cpp')
     subbl_core_deps += dependency('fontconfig')
@@ -650,6 +654,7 @@ subbl_defines = aegisub_defines + ['-DSUBBL_NO_WX']
 subbl_core = static_library('subbl_core', subbl_core_src, version_h, aegisub_order_dep,
                             c_args: subbl_defines,
                             cpp_args: subbl_defines,
+                            objcpp_args: subbl_defines,
                             include_directories: subbl_core_inc,
                             build_by_default: false,
                             dependencies: subbl_core_deps)
@@ -814,6 +819,17 @@ if qt6_dep.found()
         endforeach
         install_data('packages/subbl/icons/scalable.svg', rename: subbl_rdns_name + '.svg',
                      install_dir: subbl_share / 'icons' / 'hicolor' / 'scalable' / 'apps', install_tag: 'subbl')
+    endif
+
+    if host_machine.system() == 'darwin'
+        # Subbl's app and disk image, as Aegisub's osx-bundle and osx-build-dmg targets (packages/meson.build)
+        run_target('subbl-osx-bundle',
+                   command: [find_program('packages/subbl/mac/create-bundle.sh'), meson.project_source_root(),
+                             meson.project_build_root()],
+                   depends: subbl_exe)
+        run_target('subbl-osx-dmg',
+                   command: [find_program('packages/subbl/mac/create-dmg.sh'), meson.project_source_root(),
+                             meson.project_build_root()])
     endif
 
     if host_machine.system() == 'windows'
