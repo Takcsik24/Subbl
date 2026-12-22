@@ -624,7 +624,7 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 4. Performance and memory of very tall strips with blur and clip. *Resolved:* rendering is not the problem (about 6 ms for a 800 x 20000 strip), and the owner finds very tall images fine on the Qt side too.
 5. Scripts that read or write times on a page-slot timeline.
 6. Scripts that assume a single `PlayRes` when pages differ.
-7. Whether target users' scripts use the Effect field.
+7. Whether target users' scripts use the Effect field. *Resolved:* only `bubble N` and `text N` mean anything to Subbl; any other Effect text is left alone and ignored, and the owner expects those two to be rare outside Subbl. libass gives no meaning to them either: it acts only on an Effect starting exactly with `Banner;`, `Scroll up;` or `Scroll down;` and passes anything else with a debug message (`ass_parse.c` `ass_apply_transition_effects`). Karaoke templates do not matter to Subbl, which keeps no timings; Aegisub's Apply karaoke template is offered only when a line's Effect starts with `template` (`kara-templater.lua` `macro_can_template`), and karaoke tags are warned about. Automation scripts that rewrite Effect belong to editing, which comes after the translating and checking the bubbles serve; editors mask the original text and drop the bubble lines and their numbers anyway.
 8. Licences of reused code, Qt PDF and added libraries.
 
 ## 16. Phases
