@@ -174,41 +174,18 @@ jobs:
           Write-Host "exit code: $($proc.ExitCode)"
           if ($proc.ExitCode -ne 0) { throw "Qt tests failed ($($proc.ExitCode))" }
 
-      - name: Bundle Qt with the executable and check it starts
+      - name: Put the portable copy together and check it starts
         run: |
-          New-Item -ItemType Directory -Force subbl-win | Out-Null
-          Copy-Item build/subbl.exe subbl-win/
-          # the licence texts of Subbl and of what it is built with, in the main folder as Aegisub's
-          # installer puts its license.txt beside aegisub.exe
-          Copy-Item packages/subbl/NOTICES.txt subbl-win/
-          # the English dictionary ships with the app; more can be dropped in beside it
-          Copy-Item -Recurse dictionaries subbl-win/dictionaries
-          Copy-Item -Recurse themes subbl-win/themes
-          # the interface translations (Aegisub's gettext catalogues)
-          New-Item -ItemType Directory -Path subbl-win/locale | Out-Null
-          Copy-Item po/*.po subbl-win/locale/
-          windeployqt --release --no-translations subbl-win/subbl.exe
-          # Start and close check: the app must stay up for 3 seconds.
-          $p = Start-Process subbl-win/subbl.exe -PassThru
-          Start-Sleep -Seconds 3
-          if ($p.HasExited) { throw "subbl.exe exited early with code $($p.ExitCode)" }
-          Stop-Process $p
-          # The zip is a portable copy, exactly as Aegisub's portable archive is: it carries its own
-          # config file, and Subbl then keeps the settings, the automatic copies, the backups and any
-          # downloaded dictionary in this folder instead of %APPDATA%\Subbl. Subbl writes its settings
-          # into this same config.ini. Written after the start check so the check leaves nothing behind.
-          Set-Content -Path subbl-win/config.ini -Encoding utf8 -Value @(
-            '; Subbl keeps everything in this folder while this file is here, as Aegisub does with its',
-            '; config.json. Delete it to make Subbl use %APPDATA%\Subbl, the way an installed copy does.',
-            '; Subbl writes its settings below; these lines go when it first saves them.'
-          )
-          Remove-Item -Recurse -Force subbl-win/Subbl -ErrorAction SilentlyContinue
-          Remove-Item -Force subbl-win/portable.txt -ErrorAction SilentlyContinue
+          # the same script as `meson compile subbl-win-portable`, with the start check: the program
+          # must stay up for 3 seconds, checked before the portable config is written
+          powershell -ExecutionPolicy Bypass -File packages/subbl/win/create-portable.ps1 build . x64 -StartCheck
 
+      # The portable zip, as Aegisub's CI uploads its own
       - uses: actions/upload-artifact@v4
         with:
-          name: subbl-windows
-          path: subbl-win
+          name: subbl-windows-portable
+          path: build/Subbl-*-portable.zip
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: failure()

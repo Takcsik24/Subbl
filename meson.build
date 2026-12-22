@@ -761,7 +761,7 @@ if qt6_dep.found()
                                   include_directories: [subbl_core_inc, libresrc_inc],
                                   dependencies: subbl_qt_deps,
                                   build_by_default: false)
-    executable('subbl', subbl_exe_src,
+    subbl_exe = executable('subbl', subbl_exe_src,
                cpp_args: subbl_qt_args,
                link_with: [subbl_qt_lib, subbl_core, libaegisub],
                include_directories: [subbl_core_inc, libresrc_inc],
@@ -769,6 +769,15 @@ if qt6_dep.found()
                link_args: subbl_qt_link_args,
                link_depends: subbl_link_depends,
                build_by_default: false, gui_app: true)
+    if host_machine.system() == 'windows'
+        # Subbl's packages, as Aegisub's win-portable and win-installer targets (packages/meson.build)
+        subbl_package_arch = host_machine.cpu_family() == 'aarch64' ? 'arm64' : 'x64'
+        run_target('subbl-win-portable',
+                   command: [powershell_exe, '-ExecutionPolicy', 'Bypass',
+                             '-File', meson.project_source_root() / 'packages/subbl/win/create-portable.ps1',
+                             meson.project_build_root(), meson.project_source_root(), subbl_package_arch],
+                   depends: subbl_exe)
+    endif
     qt6 = import('qt6')
     subbl_qt_test_args = subbl_defines
     subbl_qt_test_moc_args = []

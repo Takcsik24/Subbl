@@ -139,22 +139,9 @@ if ($Tests) {
 
 # ---- The portable folder, as the zip has it ---------------------------------------------------
 Write-Host "`nPutting the portable copy together..." -ForegroundColor Cyan
-if (Test-Path subbl-win) { Remove-Item -Recurse -Force subbl-win }
-New-Item -ItemType Directory -Force subbl-win | Out-Null
-Copy-Item build\subbl.exe subbl-win\
-# the licence texts of Subbl and of what it is built with, in the main folder as Aegisub's
-# installer puts its license.txt beside aegisub.exe
-Copy-Item packages\subbl\NOTICES.txt subbl-win\
-Copy-Item -Recurse dictionaries subbl-win\dictionaries
-Copy-Item -Recurse themes subbl-win\themes
-New-Item -ItemType Directory -Path subbl-win\locale | Out-Null
-Copy-Item po\*.po subbl-win\locale\
-windeployqt --release --no-translations subbl-win\subbl.exe | Out-Null
-Set-Content -Path subbl-win\config.ini -Encoding utf8 -Value @(
-    '; Subbl keeps everything in this folder while this file is here, as Aegisub does with its',
-    '; config.json. Delete it to make Subbl use %APPDATA%\Subbl, the way an installed copy does.',
-    '; Subbl writes its settings below; these lines go when it first saves them.'
-)
+# the same script CI and `meson compile subbl-win-portable` use, staged in subbl-win beside the source
+& powershell -ExecutionPolicy Bypass -File packages\subbl\win\create-portable.ps1 build . x64 -NoZip -PortableDir (Join-Path $repo 'subbl-win')
+if ($LASTEXITCODE -ne 0) { throw "putting the portable copy together failed" }
 
 Write-Host "`nReady: $repo\subbl-win\subbl.exe" -ForegroundColor Green
 if ($Run) { Start-Process subbl-win\subbl.exe }
