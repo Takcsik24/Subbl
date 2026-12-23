@@ -59,7 +59,14 @@ echo "---- Bundling Qt and the libraries ----"
 if ! otool -l "${APP}/Contents/MacOS/subbl" | grep -q "@executable_path/../Frameworks"; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/subbl"
 fi
-macdeployqt "${APP}" -always-overwrite
+# Homebrew libraries load their own dependencies through @rpath (brotli under
+# freetype, boost_charconv under boost_locale); -libpath lets macdeployqt find
+# and copy those too.
+LIBPATH_ARGS=()
+if command -v brew >/dev/null 2>&1; then
+  LIBPATH_ARGS+=("-libpath=$(brew --prefix)/lib")
+fi
+macdeployqt "${APP}" -always-overwrite "${LIBPATH_ARGS[@]}"
 
 echo "---- Signing (${SIGNATURE}) ----"
 codesign --force --deep --sign "${SIGNATURE}" "${APP}"
