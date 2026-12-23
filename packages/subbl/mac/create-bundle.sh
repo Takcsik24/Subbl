@@ -54,6 +54,11 @@ mkdir -p "${APP}/Contents/SharedSupport/locale"
 cp "${SRC_DIR}"/po/*.po "${APP}/Contents/SharedSupport/locale/"
 
 echo "---- Bundling Qt and the libraries ----"
+# The program loads Qt through @rpath, and meson gives it no rpath for Qt's
+# frameworks; point it at the bundle's Frameworks, where macdeployqt puts them.
+if ! otool -l "${APP}/Contents/MacOS/subbl" | grep -q "@executable_path/../Frameworks"; then
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/subbl"
+fi
 macdeployqt "${APP}" -always-overwrite
 
 echo "---- Signing (${SIGNATURE}) ----"
