@@ -59,14 +59,51 @@ echo "---- Bundling Qt and the libraries ----"
 if ! otool -l "${APP}/Contents/MacOS/subbl" | grep -q "@executable_path/../Frameworks"; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/subbl"
 fi
-# Homebrew libraries load their own dependencies through @rpath (brotli under
-# freetype, boost_charconv under boost_locale); -libpath lets macdeployqt find
-# and copy those too.
-LIBPATH_ARGS=()
+macdeployqt "${APP}" -always-overwrite
+
+echo "---- Copying the libraries macdeployqt leaves out ----"
+# Homebrew libraries load some of their own dependencies through @rpath (brotli
+# under freetype, boost_charconv under boost_locale), and macdeployqt doesn't
+# follow those. Copy each one missing from Frameworks, the program's rpath,
+# until none is left.
+FW="${APP}/Contents/Frameworks"
+LIB_DIRS=()
 if command -v brew >/dev/null 2>&1; then
-  LIBPATH_ARGS+=("-libpath=$(brew --prefix)/lib")
+  LIB_DIRS+=("$(brew --prefix)/lib")
 fi
-macdeployqt "${APP}" -always-overwrite "${LIBPATH_ARGS[@]}"
+LIB_DIRS+=(/usr/local/lib)
+copied=1
+while [ "${copied}" = 1 ]; do
+  copied=0
+  for lib in "${APP}/Contents/MacOS/subbl" "${FW}"/*.dylib; do
+    for dep in $(otool -L "${lib}" | awk 'NR > 1 && $1 ~ /^@rpath\/[^\/]+\.dylib$/ { print substr($1, 8) }'); do
+      [ -e "${FW}/${dep}" ] && continue
+      src=""
+      for dir in "${LIB_DIRS[@]}"; do
+        if [ -e "${dir}/${dep}" ]; then src="${dir}/${dep}"; break; fi
+      done
+      if [ -z "${src}" ]; then
+        echo "${dep}, which $(basename "${lib}") needs, was not found in ${LIB_DIRS[*]}"
+        exit 1
+      fi
+      cp -L "${src}" "${FW}/${dep}"
+      chmod u+w "${FW}/${dep}"
+      echo "${dep} (for $(basename "${lib}"))"
+      copied=1
+    done
+  done
+done
+
+# Nothing in the bundle may still point into a package manager's folder: it
+# would load on this machine and fail on one without the package.
+outside=$(for f in "${APP}/Contents/MacOS/subbl" "${FW}"/*.dylib; do
+  otool -L "${f}" | awk -v f="$(basename "${f}")" 'NR > 1 && $1 ~ /^\/(opt|usr\/local)\// { print f ": " $1 }'
+done)
+if [ -n "${outside}" ]; then
+  echo "These still point outside the bundle:"
+  echo "${outside}"
+  exit 1
+fi
 
 echo "---- Signing (${SIGNATURE}) ----"
 codesign --force --deep --sign "${SIGNATURE}" "${APP}"
