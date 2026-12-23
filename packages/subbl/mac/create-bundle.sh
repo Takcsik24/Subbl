@@ -76,7 +76,8 @@ copied=1
 while [ "${copied}" = 1 ]; do
   copied=0
   for lib in "${APP}/Contents/MacOS/subbl" "${FW}"/*.dylib; do
-    for dep in $(otool -L "${lib}" | awk 'NR > 1 && $1 ~ /^@rpath\/[^\/]+\.dylib$/ { print substr($1, 8) }'); do
+    # @rpath/x.dylib, or as macdeployqt rewrites it, @executable_path/../Frameworks/x.dylib
+    for dep in $(otool -L "${lib}" | awk 'NR > 1 && $1 ~ /^@(rpath|loader_path|executable_path\/\.\.\/Frameworks)\/[^\/]+\.dylib$/ { n = split($1, p, "/"); print p[n] }'); do
       [ -e "${FW}/${dep}" ] && continue
       src=""
       for dir in "${LIB_DIRS[@]}"; do
@@ -88,6 +89,7 @@ while [ "${copied}" = 1 ]; do
       fi
       cp -L "${src}" "${FW}/${dep}"
       chmod u+w "${FW}/${dep}"
+      install_name_tool -id "@rpath/${dep}" "${FW}/${dep}"
       echo "${dep} (for $(basename "${lib}"))"
       copied=1
     done
