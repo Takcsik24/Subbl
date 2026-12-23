@@ -256,6 +256,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: '0'   # the version script needs the release tag
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4

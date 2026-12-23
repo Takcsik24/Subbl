@@ -639,7 +639,9 @@ everywhere.
   ID `io.github.takcsik24.Subbl`. An installed copy takes its dictionaries from `/usr/share/hunspell`, as
   Aegisub does there.
 - **macOS**, `meson compile subbl-osx-bundle` then `subbl-osx-dmg`: `Subbl.app` with its data in
-  `Contents/SharedSupport` (Aegisub's `?data` there), Qt by `macdeployqt`, `.subbl` as its document
+  `Contents/SharedSupport` (Aegisub's `?data` there), Qt by `macdeployqt` and the Homebrew libraries
+  it leaves out (loaded through `@rpath`) copied after it, the build failing if anything in the bundle
+  still points into `/opt` or `/usr/local`, `.subbl` as its document
   type, signed ad hoc unless `SUBBL_BUNDLE_SIGNATURE` names an identity; on a disk image beside a link to
   Applications, without the hand-made window layout Aegisub has for `Aegisub.app`.
 - Only `.subbl` is associated with Subbl on every system.
