@@ -30,7 +30,7 @@
 /// @file auto4_lua_api.cpp
 /// @brief The wx-free part of the Automation 4 `aegisub` Lua API
 ///
-/// Moved out of auto4_lua.cpp so that Aegisub's host and the headless Subbl host share it.
+/// Moved out of auto4_lua.cpp so that Aegisub's host and the headless Suble host share it.
 
 #include "auto4_lua_api.h"
 

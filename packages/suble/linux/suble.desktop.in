@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Suble
+GenericName=Comic Editor
+Comment=Typeset and translate comics, manga and webtoons.
+Exec=@SUBLE_COMMAND@ %F
+TryExec=@SUBLE_COMMAND@
+Icon=@SUBLE_RDNS_NAME@
+Terminal=false
+Categories=Graphics;Qt;
+Keywords=comic;manga;webtoon;typesetting;translation;subtitles;ass;
+MimeType=application/x-suble-project;
+StartupNotify=true
+StartupWMClass=suble

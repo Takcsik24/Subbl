@@ -30,7 +30,7 @@
 /// @file auto4_lua_api.h
 /// @brief The wx-free part of the Automation 4 `aegisub` Lua API
 ///
-/// Shared by Aegisub's own Lua host and the headless Subbl host.
+/// Shared by Aegisub's own Lua host and the headless Suble host.
 
 #pragma once
 

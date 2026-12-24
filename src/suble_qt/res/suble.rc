@@ -1,0 +1,61 @@
+// Suble's Windows resource: the icon, the version information and the strings the shell shows for
+// its file types, as Aegisub's src/res/res.rc and strings.rc give aegisub.exe.
+
+// The first icon in the file is the one Explorer shows for the program, and Qt takes the one named
+// IDI_ICON1 for the program's windows (QWindowsContext). It lives in packages/suble/icons, where every
+// package takes Suble's icon from.
+IDI_ICON1 ICON "suble.ico"
+
+#include "git_version.h"
+#include <winver.h>
+
+#ifdef _DEBUG
+    #define SUBLE_RC_FLAG_DEBUG VS_FF_DEBUG
+#else
+    #define SUBLE_RC_FLAG_DEBUG 0
+#endif
+
+#ifdef TAGGED_RELEASE   // as res.rc has it: the version script always defines it, as 0 or 1
+    #define SUBLE_RC_FLAG_PRERELEASE 0
+#else
+    #define SUBLE_RC_FLAG_PRERELEASE VS_FF_PRERELEASE
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION    	RESOURCE_BASE_VERSION, BUILD_GIT_VERSION_NUMBER
+PRODUCTVERSION 	RESOURCE_BASE_VERSION, 0
+FILEFLAGSMASK  	VS_FFI_FILEFLAGSMASK
+FILEFLAGS      	(SUBLE_RC_FLAG_DEBUG|SUBLE_RC_FLAG_PRERELEASE)
+FILEOS         	VOS__WINDOWS32
+FILETYPE       	VFT_APP
+FILESUBTYPE    	VFT2_UNKNOWN
+BEGIN
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0" // 0x0409: en-US, 0x04B0: unicode
+        BEGIN
+            VALUE "CompanyName",      "Suble"
+            VALUE "FileDescription",  "Suble comic, manga and webtoon editor"
+            VALUE "FileVersion",      BUILD_GIT_VERSION_STRING
+            VALUE "InternalName",     "suble"
+            VALUE "LegalCopyright",   "Suble and Aegisub contributors; 3-clause BSD licence"
+            VALUE "OriginalFilename", "suble.exe"
+            VALUE "ProductName",      "Suble"
+            VALUE "ProductVersion",   BUILD_GIT_VERSION_STRING
+        END
+    END
+END
+
+// The names the Windows shell shows for Suble and its project files, numbered as Aegisub's strings.rc
+// numbers its own: 10000 the program, 10001 what it does, 10101 on its file types. The installer's file
+// association points at them ("@suble.exe,-10101").
+STRINGTABLE
+BEGIN
+    10000 "Suble"
+    10001 "Typeset and translate comics, manga and webtoons with Suble."
+    10101 "Suble project"
+END

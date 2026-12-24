@@ -581,35 +581,35 @@ if host_machine.system() == 'windows'
     link_depends += manifest_file
 endif
 
-# Subbl core library: ASS model, formats, project, document and page renderer, all without wxWidgets.
-# Used by subbl-lua, subbl-core-test and (from phase 3.2) the Qt application. The wx Aegisub target still
+# Suble core library: ASS model, formats, project, document and page renderer, all without wxWidgets.
+# Used by suble-lua, suble-core-test and (from phase 3.2) the Qt application. The wx Aegisub target still
 # compiles its own copy of the shared ass_*.cpp files.
-subbl_core_src = files(
-    'src/subbl/ass_io.cpp',
-    'src/subbl/bubble.cpp',
-    'src/subbl/bubble_lines.cpp',
-    'src/subbl/document.cpp',
+suble_core_src = files(
+    'src/suble/ass_io.cpp',
+    'src/suble/bubble.cpp',
+    'src/suble/bubble_lines.cpp',
+    'src/suble/document.cpp',
     'src/font_file_lister.cpp',
-    'src/subbl/attachments.cpp',
-    'src/subbl/charset.cpp',
-    'src/subbl/export.cpp',
-    'src/subbl/font_collect.cpp',
-    'src/subbl/line_ops.cpp',
-    'src/subbl/shapes.cpp',
-    'src/subbl/styles.cpp',
-    'src/subbl/tag_edit.cpp',
-    'src/subbl/tag_scan.cpp',
-    'src/subbl/warnings.cpp',
-    'src/subbl/fit_text.cpp',
-    'src/subbl/text_measure.cpp',
-    'src/subbl/json.cpp',
-    'src/subbl/page_layout.cpp',
-    'src/subbl/perspective.cpp',
-    'src/subbl/search_replace.cpp',
-    'src/subbl/page_renderer.cpp',
-    'src/subbl/project.cpp',
-    'src/subbl/txt_export.cpp',
-    'src/subbl/zip.cpp',
+    'src/suble/attachments.cpp',
+    'src/suble/charset.cpp',
+    'src/suble/export.cpp',
+    'src/suble/font_collect.cpp',
+    'src/suble/line_ops.cpp',
+    'src/suble/shapes.cpp',
+    'src/suble/styles.cpp',
+    'src/suble/tag_edit.cpp',
+    'src/suble/tag_scan.cpp',
+    'src/suble/warnings.cpp',
+    'src/suble/fit_text.cpp',
+    'src/suble/text_measure.cpp',
+    'src/suble/json.cpp',
+    'src/suble/page_layout.cpp',
+    'src/suble/perspective.cpp',
+    'src/suble/search_replace.cpp',
+    'src/suble/page_renderer.cpp',
+    'src/suble/project.cpp',
+    'src/suble/txt_export.cpp',
+    'src/suble/zip.cpp',
     'src/ass_attachment.cpp',
     'src/ass_dialogue.cpp',
     'src/ass_entry.cpp',
@@ -626,240 +626,240 @@ subbl_core_src = files(
     'src/vector3d.cpp',
     'src/version.cpp',
 )
-subbl_core_deps = [libass_dep, boost_dep, zlib_dep,
+suble_core_deps = [libass_dep, boost_dep, zlib_dep,
                    dependency('icu-uc', version: '>=4.8.1.1'), dependency('icu-i18n', version: '>=4.8.1.1'),
                    dependency('iconv', fallback: ['iconv', 'libiconv_dep']),
                    cc.find_library('m', required: false), cc.find_library('dl', required: false)]
-subbl_core_inc = [libaegisub_inc, version_inc, include_directories('src')]
+suble_core_inc = [libaegisub_inc, version_inc, include_directories('src')]
 if conf.has('WITH_HUNSPELL')
-    subbl_core_src += files('src/subbl/spellcheck.cpp')
-    subbl_core_deps += hunspell_dep
+    suble_core_src += files('src/suble/spellcheck.cpp')
+    suble_core_deps += hunspell_dep
 endif
 
 if host_machine.system() == 'windows'
-    subbl_core_src += files('src/font_file_lister_gdi.cpp')
-    subbl_core_deps += [cc.find_library('gdi32'), cc.find_library('dwrite')]
+    suble_core_src += files('src/font_file_lister_gdi.cpp')
+    suble_core_deps += [cc.find_library('gdi32'), cc.find_library('dwrite')]
 elif host_machine.system() == 'darwin'
     # as Aegisub's own build on macOS (src/meson.build): the fonts are listed through CoreText
-    subbl_core_src += files('src/font_file_lister_coretext.mm')
-    subbl_core_deps += dependency('appleframeworks', modules: ['CoreText', 'CoreFoundation', 'AppKit'])
+    suble_core_src += files('src/font_file_lister_coretext.mm')
+    suble_core_deps += dependency('appleframeworks', modules: ['CoreText', 'CoreFoundation', 'AppKit'])
 elif conf.has('WITH_FONTCONFIG')
-    subbl_core_src += files('src/font_file_lister_fontconfig.cpp')
-    subbl_core_deps += dependency('fontconfig')
+    suble_core_src += files('src/font_file_lister_fontconfig.cpp')
+    suble_core_deps += dependency('fontconfig')
 endif
 
-# Aegisub files that Subbl shares (vector2d.h) use wx for one constructor Subbl has no use for
-subbl_defines = aegisub_defines + ['-DSUBBL_NO_WX']
+# Aegisub files that Suble shares (vector2d.h) use wx for one constructor Suble has no use for
+suble_defines = aegisub_defines + ['-DSUBLE_NO_WX']
 
-subbl_core = static_library('subbl_core', subbl_core_src, version_h, aegisub_order_dep,
-                            c_args: subbl_defines,
-                            cpp_args: subbl_defines,
-                            objcpp_args: subbl_defines,
-                            include_directories: subbl_core_inc,
+suble_core = static_library('suble_core', suble_core_src, version_h, aegisub_order_dep,
+                            c_args: suble_defines,
+                            cpp_args: suble_defines,
+                            objcpp_args: suble_defines,
+                            include_directories: suble_core_inc,
                             build_by_default: false,
-                            dependencies: subbl_core_deps)
+                            dependencies: suble_core_deps)
 
-# Headless Automation host (see docs/subbl/spike-headless)
-subbl_lua_deps = subbl_core_deps + [luajit]
-subbl_lua = executable('subbl-lua',
-                       files('src/subbl_lua.cpp', 'src/auto4_lua_api.cpp', 'src/auto4_lua_assfile.cpp'),
+# Headless Automation host (see docs/suble/spike-headless)
+suble_lua_deps = suble_core_deps + [luajit]
+suble_lua = executable('suble-lua',
+                       files('src/suble_lua.cpp', 'src/auto4_lua_api.cpp', 'src/auto4_lua_assfile.cpp'),
                        version_h, aegisub_order_dep,
-                       c_args: subbl_defines,
-                       cpp_args: subbl_defines,
-                       link_with: [subbl_core, libaegisub],
-                       include_directories: subbl_core_inc,
+                       c_args: suble_defines,
+                       cpp_args: suble_defines,
+                       link_with: [suble_core, libaegisub],
+                       include_directories: suble_core_inc,
                        build_by_default: false,
-                       dependencies: subbl_lua_deps)
+                       dependencies: suble_lua_deps)
 
-subbl_core_test = executable('subbl-core-test', files('tests/subbl/core_test.cpp'),
+suble_core_test = executable('suble-core-test', files('tests/suble/core_test.cpp'),
                              version_h, aegisub_order_dep,
-                             c_args: subbl_defines,
-                             cpp_args: subbl_defines,
-                             link_with: [subbl_core, libaegisub],
-                             include_directories: subbl_core_inc,
+                             c_args: suble_defines,
+                             cpp_args: suble_defines,
+                             link_with: [suble_core, libaegisub],
+                             include_directories: suble_core_inc,
                              build_by_default: false,
-                             dependencies: subbl_core_deps)
+                             dependencies: suble_core_deps)
 
-subbl_render_spike = executable('subbl-render-spike', files('tests/subbl/render_spike.cpp'),
+suble_render_spike = executable('suble-render-spike', files('tests/suble/render_spike.cpp'),
                                 dependencies: [libass_dep],
                                 build_by_default: false)
 
-# Qt 6 Subbl application (phase 3). Optional: wx builds do not need Qt.
+# Qt 6 Suble application (phase 3). Optional: wx builds do not need Qt.
 qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Network', 'Test'],
-                     required: get_option('subbl_qt'), version: '>=6.4')
+                     required: get_option('suble_qt'), version: '>=6.4')
 if qt6_dep.found()
     if conf.has('WITH_HUNSPELL')
-        subbl_qt_extra = files('src/subbl_qt/custom_words_dialog.cpp',
-                               'src/subbl_qt/dictionary_dialog.cpp',
-                               'src/subbl_qt/spellcheck_dialog.cpp',
-                               'src/subbl_qt/spellcheck_service.cpp')
+        suble_qt_extra = files('src/suble_qt/custom_words_dialog.cpp',
+                               'src/suble_qt/dictionary_dialog.cpp',
+                               'src/suble_qt/spellcheck_dialog.cpp',
+                               'src/suble_qt/spellcheck_service.cpp')
     else
-        subbl_qt_extra = []
+        suble_qt_extra = []
     endif
 
-    subbl_qt_src = files(
-        'src/subbl_qt/about_dialog.cpp',
-        'src/subbl_qt/attachments_dialog.cpp',
-        'src/subbl_qt/autosave_dialog.cpp',
-        'src/subbl_qt/colours.cpp',
-        'src/subbl_qt/edit_bar.cpp',
-        'src/subbl_qt/grid_delegate.cpp',
-        'src/subbl_qt/theme.cpp',
-        'src/subbl_qt/spline.cpp',
-        'src/subbl_qt/visual_tools.cpp',
-        'src/subbl_qt/warnings_dialog.cpp',
-        'src/subbl_qt/syntax_highlighter.cpp',
-        'src/subbl_qt/fonts_collector_dialog.cpp',
-        'src/subbl_qt/core_init.cpp',
-        'src/subbl_qt/log_window.cpp',
-        'src/subbl_qt/document_model.cpp',
-        'src/subbl_qt/edit_box.cpp',
-        'src/subbl_qt/export_dialog.cpp',
-        'src/subbl_qt/color_picker_dialog.cpp',
-        'src/subbl_qt/style_editor_dialog.cpp',
-        'src/subbl_qt/style_manager_dialog.cpp',
-        'src/subbl_qt/styling_assistant_dialog.cpp',
-        'src/subbl_qt/translation_assistant_dialog.cpp',
-        'src/subbl_qt/properties_dialog.cpp',
-        'src/subbl_qt/paste_over_dialog.cpp',
-    'src/subbl_qt/search_dialog.cpp',
-    'src/subbl_qt/select_lines_dialog.cpp',
-        'src/subbl_qt/free_to_grow.cpp',
-        'src/subbl_qt/icons.cpp',
-        'src/subbl_qt/main_window.cpp',
-        'src/subbl_qt/options_dialog.cpp',
-        'src/subbl_qt/paths.cpp',
-        'src/subbl_qt/translations.cpp',
-        'src/subbl_qt/screen_widget.cpp',
+    suble_qt_src = files(
+        'src/suble_qt/about_dialog.cpp',
+        'src/suble_qt/attachments_dialog.cpp',
+        'src/suble_qt/autosave_dialog.cpp',
+        'src/suble_qt/colours.cpp',
+        'src/suble_qt/edit_bar.cpp',
+        'src/suble_qt/grid_delegate.cpp',
+        'src/suble_qt/theme.cpp',
+        'src/suble_qt/spline.cpp',
+        'src/suble_qt/visual_tools.cpp',
+        'src/suble_qt/warnings_dialog.cpp',
+        'src/suble_qt/syntax_highlighter.cpp',
+        'src/suble_qt/fonts_collector_dialog.cpp',
+        'src/suble_qt/core_init.cpp',
+        'src/suble_qt/log_window.cpp',
+        'src/suble_qt/document_model.cpp',
+        'src/suble_qt/edit_box.cpp',
+        'src/suble_qt/export_dialog.cpp',
+        'src/suble_qt/color_picker_dialog.cpp',
+        'src/suble_qt/style_editor_dialog.cpp',
+        'src/suble_qt/style_manager_dialog.cpp',
+        'src/suble_qt/styling_assistant_dialog.cpp',
+        'src/suble_qt/translation_assistant_dialog.cpp',
+        'src/suble_qt/properties_dialog.cpp',
+        'src/suble_qt/paste_over_dialog.cpp',
+    'src/suble_qt/search_dialog.cpp',
+    'src/suble_qt/select_lines_dialog.cpp',
+        'src/suble_qt/free_to_grow.cpp',
+        'src/suble_qt/icons.cpp',
+        'src/suble_qt/main_window.cpp',
+        'src/suble_qt/options_dialog.cpp',
+        'src/suble_qt/paths.cpp',
+        'src/suble_qt/translations.cpp',
+        'src/suble_qt/screen_widget.cpp',
     )
-    subbl_qt_deps = subbl_core_deps + [qt6_dep]
-    subbl_qt_args = subbl_defines + ['-DQT_NO_KEYWORDS']
+    suble_qt_deps = suble_core_deps + [qt6_dep]
+    suble_qt_args = suble_defines + ['-DQT_NO_KEYWORDS']
     if host_machine.system() != 'windows' and host_machine.system() != 'darwin'
         # where an installed copy keeps its data, as Aegisub's P_DATA (<prefix>/share/aegisub)
-        subbl_data_dir = get_option('prefix') / get_option('datadir') / 'subbl'
-        subbl_qt_args += '-DSUBBL_P_DATA="@0@"'.format(subbl_data_dir)
+        suble_data_dir = get_option('prefix') / get_option('datadir') / 'suble'
+        suble_qt_args += '-DSUBLE_P_DATA="@0@"'.format(suble_data_dir)
     endif
     if conf.has('WITH_HUNSPELL')
-        subbl_qt_args += '-DSUBBL_HUNSPELL'   # the spell checker is built in
+        suble_qt_args += '-DSUBLE_HUNSPELL'   # the spell checker is built in
     endif
     # A Windows GUI app starts at WinMain; keep main() as the entry point so Qt needs no qtmain helper.
-    subbl_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
-    # On Linux Subbl installs as Aegisub does there: the program into bin, its data into share/subbl (Aegisub's
-    # P_DATA), and the desktop files; `meson install --tags subbl` installs it alone. Windows and macOS make
-    # their packages from the build instead (packages/subbl).
-    subbl_linux_install = host_machine.system() != 'windows' and host_machine.system() != 'darwin'
-    subbl_exe_src = [files('src/subbl_qt/main.cpp')]
-    subbl_link_depends = []
+    suble_qt_link_args = cc.get_id() == 'msvc' ? ['/ENTRY:mainCRTStartup'] : []
+    # On Linux Suble installs as Aegisub does there: the program into bin, its data into share/suble (Aegisub's
+    # P_DATA), and the desktop files; `meson install --tags suble` installs it alone. Windows and macOS make
+    # their packages from the build instead (packages/suble).
+    suble_linux_install = host_machine.system() != 'windows' and host_machine.system() != 'darwin'
+    suble_exe_src = [files('src/suble_qt/main.cpp')]
+    suble_link_depends = []
     if host_machine.system() == 'windows'
-        # Subbl's own icon, version information and manifest, as Aegisub's src/res gives aegisub.exe
-        subbl_exe_src += import('windows').compile_resources('src/subbl_qt/res/subbl.rc',
-            depend_files: files('packages/subbl/icons/subbl.ico'),
+        # Suble's own icon, version information and manifest, as Aegisub's src/res gives aegisub.exe
+        suble_exe_src += import('windows').compile_resources('src/suble_qt/res/suble.rc',
+            depend_files: files('packages/suble/icons/suble.ico'),
             depends: version_h,
-            include_directories: [include_directories('packages/subbl/icons'), version_inc])
-        subbl_manifest = configure_file(copy: true, input: 'src/subbl_qt/res/subbl.exe.manifest',
-                                        output: 'subbl.exe.manifest')
+            include_directories: [include_directories('packages/suble/icons'), version_inc])
+        suble_manifest = configure_file(copy: true, input: 'src/suble_qt/res/suble.exe.manifest',
+                                        output: 'suble.exe.manifest')
         if cc.get_id() == 'msvc'
-            subbl_qt_link_args += ['/MANIFEST:EMBED', '/MANIFESTINPUT:@0@'.format(subbl_manifest)]
-            subbl_link_depends += subbl_manifest
+            suble_qt_link_args += ['/MANIFEST:EMBED', '/MANIFESTINPUT:@0@'.format(suble_manifest)]
+            suble_link_depends += suble_manifest
         endif
     endif
-    subbl_qt_src += subbl_qt_extra
+    suble_qt_src += suble_qt_extra
     # resrc[0] is the packed bitmaps (bitmap.cpp and its header): plain byte arrays, no wx in them,
     # so the Qt app takes the icons straight from there rather than reading files beside it. The
     # generated headers come with it: bitmap.cpp includes libresrc.h, which includes both of them, so
     # default_config.h has to be made before this is compiled even though nothing here reads it.
-    subbl_qt_lib = static_library('subbl_qt', subbl_qt_src, resrc[0], libresrc_headers,
+    suble_qt_lib = static_library('suble_qt', suble_qt_src, resrc[0], libresrc_headers,
                                   version_h, aegisub_order_dep,
-                                  c_args: subbl_defines,
-                                  cpp_args: subbl_qt_args,
-                                  include_directories: [subbl_core_inc, libresrc_inc],
-                                  dependencies: subbl_qt_deps,
+                                  c_args: suble_defines,
+                                  cpp_args: suble_qt_args,
+                                  include_directories: [suble_core_inc, libresrc_inc],
+                                  dependencies: suble_qt_deps,
                                   build_by_default: false)
-    subbl_exe = executable('subbl', subbl_exe_src,
-               cpp_args: subbl_qt_args,
-               link_with: [subbl_qt_lib, subbl_core, libaegisub],
-               include_directories: [subbl_core_inc, libresrc_inc],
-               dependencies: subbl_qt_deps,
-               link_args: subbl_qt_link_args,
-               link_depends: subbl_link_depends,
+    suble_exe = executable('suble', suble_exe_src,
+               cpp_args: suble_qt_args,
+               link_with: [suble_qt_lib, suble_core, libaegisub],
+               include_directories: [suble_core_inc, libresrc_inc],
+               dependencies: suble_qt_deps,
+               link_args: suble_qt_link_args,
+               link_depends: suble_link_depends,
                build_by_default: false, gui_app: true,
-               install: subbl_linux_install, install_tag: 'subbl')
-    if subbl_linux_install
-        subbl_share = get_option('prefix') / get_option('datadir')
-        install_subdir('themes', install_dir: subbl_share / 'subbl', install_tag: 'subbl')
-        # Aegisub's gettext catalogues, which Subbl reads as they are, from ?data/locale
-        subbl_catalogues = []
+               install: suble_linux_install, install_tag: 'suble')
+    if suble_linux_install
+        suble_share = get_option('prefix') / get_option('datadir')
+        install_subdir('themes', install_dir: suble_share / 'suble', install_tag: 'suble')
+        # Aegisub's gettext catalogues, which Suble reads as they are, from ?data/locale
+        suble_catalogues = []
         foreach lang : fs.read('po/LINGUAS').split()
-            subbl_catalogues += 'po' / lang + '.po'
+            suble_catalogues += 'po' / lang + '.po'
         endforeach
-        install_data(subbl_catalogues, install_dir: subbl_share / 'subbl' / 'locale', install_tag: 'subbl')
+        install_data(suble_catalogues, install_dir: suble_share / 'suble' / 'locale', install_tag: 'suble')
         # the download catalogue the dictionary dialog reads; the dictionaries themselves come from the
         # system, as Aegisub's do on Linux (/usr/share/hunspell)
-        install_data('dictionaries/catalog.json', install_dir: subbl_share / 'subbl' / 'dictionaries',
-                     install_tag: 'subbl')
+        install_data('dictionaries/catalog.json', install_dir: suble_share / 'suble' / 'dictionaries',
+                     install_tag: 'suble')
 
         # The desktop files, as Aegisub's packages/meson.build installs its own
-        subbl_rdns_developer = 'io.github.takcsik24'
-        subbl_rdns_name = subbl_rdns_developer + '.Subbl'
-        subbl_conf = configuration_data()
-        subbl_conf.set('SUBBL_COMMAND', 'subbl')
-        subbl_conf.set('SUBBL_RDNS_DEVELOPER', subbl_rdns_developer)
-        subbl_conf.set('SUBBL_RDNS_NAME', subbl_rdns_name)
-        configure_file(input: 'packages/subbl/linux/subbl.desktop.in', output: subbl_rdns_name + '.desktop',
-                       configuration: subbl_conf, install: true, install_dir: subbl_share / 'applications',
-                       install_tag: 'subbl')
-        configure_file(input: 'packages/subbl/linux/subbl.metainfo.xml.in',
-                       output: subbl_rdns_name + '.metainfo.xml', configuration: subbl_conf, install: true,
-                       install_dir: subbl_share / 'metainfo', install_tag: 'subbl')
-        install_data('packages/subbl/linux/subbl-mime.xml', rename: subbl_rdns_name + '.xml',
-                     install_dir: subbl_share / 'mime' / 'packages', install_tag: 'subbl')
+        suble_rdns_developer = 'io.github.takcsik24'
+        suble_rdns_name = suble_rdns_developer + '.Suble'
+        suble_conf = configuration_data()
+        suble_conf.set('SUBLE_COMMAND', 'suble')
+        suble_conf.set('SUBLE_RDNS_DEVELOPER', suble_rdns_developer)
+        suble_conf.set('SUBLE_RDNS_NAME', suble_rdns_name)
+        configure_file(input: 'packages/suble/linux/suble.desktop.in', output: suble_rdns_name + '.desktop',
+                       configuration: suble_conf, install: true, install_dir: suble_share / 'applications',
+                       install_tag: 'suble')
+        configure_file(input: 'packages/suble/linux/suble.metainfo.xml.in',
+                       output: suble_rdns_name + '.metainfo.xml', configuration: suble_conf, install: true,
+                       install_dir: suble_share / 'metainfo', install_tag: 'suble')
+        install_data('packages/suble/linux/suble-mime.xml', rename: suble_rdns_name + '.xml',
+                     install_dir: suble_share / 'mime' / 'packages', install_tag: 'suble')
         foreach size : ['16x16', '22x22', '24x24', '32x32', '48x48', '64x64']
-            install_data('packages/subbl/icons' / size + '.png', rename: subbl_rdns_name + '.png',
-                         install_dir: subbl_share / 'icons' / 'hicolor' / size / 'apps', install_tag: 'subbl')
+            install_data('packages/suble/icons' / size + '.png', rename: suble_rdns_name + '.png',
+                         install_dir: suble_share / 'icons' / 'hicolor' / size / 'apps', install_tag: 'suble')
         endforeach
-        install_data('packages/subbl/icons/scalable.svg', rename: subbl_rdns_name + '.svg',
-                     install_dir: subbl_share / 'icons' / 'hicolor' / 'scalable' / 'apps', install_tag: 'subbl')
+        install_data('packages/suble/icons/scalable.svg', rename: suble_rdns_name + '.svg',
+                     install_dir: suble_share / 'icons' / 'hicolor' / 'scalable' / 'apps', install_tag: 'suble')
     endif
 
     if host_machine.system() == 'darwin'
-        # Subbl's app and disk image, as Aegisub's osx-bundle and osx-build-dmg targets (packages/meson.build)
-        run_target('subbl-osx-bundle',
-                   command: [find_program('packages/subbl/mac/create-bundle.sh'), meson.project_source_root(),
+        # Suble's app and disk image, as Aegisub's osx-bundle and osx-build-dmg targets (packages/meson.build)
+        run_target('suble-osx-bundle',
+                   command: [find_program('packages/suble/mac/create-bundle.sh'), meson.project_source_root(),
                              meson.project_build_root()],
-                   depends: subbl_exe)
-        run_target('subbl-osx-dmg',
-                   command: [find_program('packages/subbl/mac/create-dmg.sh'), meson.project_source_root(),
+                   depends: suble_exe)
+        run_target('suble-osx-dmg',
+                   command: [find_program('packages/suble/mac/create-dmg.sh'), meson.project_source_root(),
                              meson.project_build_root()])
     endif
 
     if host_machine.system() == 'windows'
-        # Subbl's packages, as Aegisub's win-portable and win-installer targets (packages/meson.build)
-        subbl_package_arch = host_machine.cpu_family() == 'aarch64' ? 'arm64' : 'x64'
-        run_target('subbl-win-portable',
+        # Suble's packages, as Aegisub's win-portable and win-installer targets (packages/meson.build)
+        suble_package_arch = host_machine.cpu_family() == 'aarch64' ? 'arm64' : 'x64'
+        run_target('suble-win-portable',
                    command: [powershell_exe, '-ExecutionPolicy', 'Bypass',
-                             '-File', meson.project_source_root() / 'packages/subbl/win/create-portable.ps1',
-                             meson.project_build_root(), meson.project_source_root(), subbl_package_arch],
-                   depends: subbl_exe)
-        run_target('subbl-win-installer',
+                             '-File', meson.project_source_root() / 'packages/suble/win/create-portable.ps1',
+                             meson.project_build_root(), meson.project_source_root(), suble_package_arch],
+                   depends: suble_exe)
+        run_target('suble-win-installer',
                    command: [powershell_exe, '-ExecutionPolicy', 'Bypass',
-                             '-File', meson.project_source_root() / 'packages/subbl/win/create-installer.ps1',
-                             meson.project_build_root(), meson.project_source_root(), subbl_package_arch],
-                   depends: subbl_exe)
+                             '-File', meson.project_source_root() / 'packages/suble/win/create-installer.ps1',
+                             meson.project_build_root(), meson.project_source_root(), suble_package_arch],
+                   depends: suble_exe)
     endif
     qt6 = import('qt6')
-    subbl_qt_test_args = subbl_defines
-    subbl_qt_test_moc_args = []
+    suble_qt_test_args = suble_defines
+    suble_qt_test_moc_args = []
     if conf.has('WITH_HUNSPELL')
-        subbl_qt_test_args += '-DSUBBL_HUNSPELL'
-        subbl_qt_test_moc_args += '-DSUBBL_HUNSPELL'   # moc must see it too, or the test is not a slot
+        suble_qt_test_args += '-DSUBLE_HUNSPELL'
+        suble_qt_test_moc_args += '-DSUBLE_HUNSPELL'   # moc must see it too, or the test is not a slot
     endif
-    subbl_qt_test_moc = qt6.preprocess(moc_headers: ['tests/subbl/qt_shell_test.h'],
-                                       moc_extra_arguments: subbl_qt_test_moc_args)
-    executable('subbl-qt-test', files('tests/subbl/qt_shell_test.cpp'), subbl_qt_test_moc,
-               cpp_args: subbl_qt_test_args,
-               link_with: [subbl_qt_lib, subbl_core, libaegisub],
-               include_directories: subbl_core_inc,
-               dependencies: subbl_qt_deps, build_by_default: false)
+    suble_qt_test_moc = qt6.preprocess(moc_headers: ['tests/suble/qt_shell_test.h'],
+                                       moc_extra_arguments: suble_qt_test_moc_args)
+    executable('suble-qt-test', files('tests/suble/qt_shell_test.cpp'), suble_qt_test_moc,
+               cpp_args: suble_qt_test_args,
+               link_with: [suble_qt_lib, suble_core, libaegisub],
+               include_directories: suble_core_inc,
+               dependencies: suble_qt_deps, build_by_default: false)
 endif
 
 aegisub = executable('aegisub', aegisub_src, version_h, libresrc_headers, aegisub_order_dep,

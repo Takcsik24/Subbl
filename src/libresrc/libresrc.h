@@ -29,8 +29,8 @@ struct LibresrcBlob {
 #define GET_DEFAULT_CONFIG(a) std::string_view(reinterpret_cast<const char *>(a), sizeof(a))
 
 // The packed bytes above are all the Qt build takes from here, and it has no wx to make pictures
-// with, so everything wx is left to the wx build. (The Qt build defines SUBBL_NO_WX.)
-#ifndef SUBBL_NO_WX
+// with, so everything wx is left to the wx build. (The Qt build defines SUBLE_NO_WX.)
+#ifndef SUBLE_NO_WX
 
 #include <wx/version.h>
 
@@ -55,4 +55,4 @@ wxIconBundle libresrc_geticonbundle(const LibresrcBlob *images, size_t count);
 #define GETBUNDLEDIR(a, h, d) libresrc_getbitmapbundle(a, sizeof(a) / sizeof(*a), h, d)
 #define GETICONS(a) libresrc_geticonbundle(a, sizeof(a) / sizeof(*a))
 
-#endif   // SUBBL_NO_WX
+#endif   // SUBLE_NO_WX

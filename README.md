@@ -1,12 +1,12 @@
-# Subbl
+# Suble
 
-Subbl is a work-in-progress fork of [Aegisub](https://github.com/TypesettingTools/Aegisub), reshaped into an editor for typesetting and translating comics, manga and webtoons. It keeps Aegisub's ASS format, libass text rendering and Lua automation compatibility, and replaces the video and audio parts with image pages.
+Suble is a work-in-progress fork of [Aegisub](https://github.com/TypesettingTools/Aegisub), reshaped into an editor for typesetting and translating comics, manga and webtoons. It keeps Aegisub's ASS format, libass text rendering and Lua automation compatibility, and replaces the video and audio parts with image pages.
 
-Status: planning and early experiments. Nothing here is a working comic editor yet. Start with [docs/subbl](docs/subbl/README.md).
+Status: planning and early experiments. Nothing here is a working comic editor yet. Start with [docs/suble](docs/suble/README.md).
 
-Subbl's source code is here, at https://github.com/Takcsik24/Subbl, with the exact versions of the libraries it is built with and the scripts that build it; a Windows build carries their licence texts in NOTICES.txt beside subbl.exe.
+Suble's source code is here, at https://github.com/Takcsik24/Suble, with the exact versions of the libraries it is built with and the scripts that build it; a Windows build carries their licence texts in NOTICES.txt beside suble.exe.
 
-Subbl is not affiliated with or endorsed by the Aegisub project or its contributors. The original Aegisub source, its copyright notices and its [licence](LICENCE) are kept unchanged. Everything below this line is the original Aegisub README.
+Suble is not affiliated with or endorsed by the Aegisub project or its contributors. The original Aegisub source, its copyright notices and its [licence](LICENCE) are kept unchanged. Everything below this line is the original Aegisub README.
 
 ---
 

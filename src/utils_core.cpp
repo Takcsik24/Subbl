@@ -28,7 +28,7 @@
 // Aegisub Project http://www.aegisub.org/
 
 /// @file utils_core.cpp
-/// @brief wxWidgets-free helpers split out of utils.cpp (Subbl headless spike)
+/// @brief wxWidgets-free helpers split out of utils.cpp (Suble headless spike)
 
 #include "utils_core.h"
 
