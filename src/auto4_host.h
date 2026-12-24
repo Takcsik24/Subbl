@@ -28,9 +28,9 @@
 // Aegisub Project http://www.aegisub.org/
 
 /// @file auto4_host.h
-/// @brief wx-free interface between the Automation host and the application (Subbl headless spike)
+/// @brief wx-free interface between the Automation host and the application (Suble headless spike)
 ///
-/// See docs/subbl/spike-headless/HOSTCONTEXT.md.
+/// See docs/suble/spike-headless/HOSTCONTEXT.md.
 
 #pragma once
 

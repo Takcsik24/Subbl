@@ -41,7 +41,7 @@
 #include <wx/intl.h>
 #include <wx/thread.h>
 
-namespace subbl {
+namespace suble {
 std::string translate(const char *msgid) { return from_wx(wxGetTranslation(wxString::FromUTF8(msgid))); }
 int choose_from_list(std::string const& message, std::string const& title, std::vector<std::string> const& choices) {
 	wxArrayString arr;

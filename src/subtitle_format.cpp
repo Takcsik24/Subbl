@@ -98,29 +98,29 @@ agi::vfr::Framerate SubtitleFormat::AskForFPS(bool allow_vfr, bool show_smpte, a
 	if (fps.IsLoaded()) {
 		vidLoaded = true;
 		if (!fps.IsVFR())
-			choices.push_back(agi::format(subbl::translate("From video (%g)").c_str(), fps.FPS()));
+			choices.push_back(agi::format(suble::translate("From video (%g)").c_str(), fps.FPS()));
 		else if (allow_vfr)
-			choices.push_back(subbl::translate("From video (VFR)"));
+			choices.push_back(suble::translate("From video (VFR)"));
 		else
 			vidLoaded = false;
 	}
 
 	// Standard FPS values
-	choices.push_back(subbl::translate("15.000 FPS"));
-	choices.push_back(subbl::translate("23.976 FPS (Decimated NTSC)"));
-	choices.push_back(subbl::translate("24.000 FPS (FILM)"));
-	choices.push_back(subbl::translate("25.000 FPS (PAL)"));
-	choices.push_back(subbl::translate("29.970 FPS (NTSC)"));
+	choices.push_back(suble::translate("15.000 FPS"));
+	choices.push_back(suble::translate("23.976 FPS (Decimated NTSC)"));
+	choices.push_back(suble::translate("24.000 FPS (FILM)"));
+	choices.push_back(suble::translate("25.000 FPS (PAL)"));
+	choices.push_back(suble::translate("29.970 FPS (NTSC)"));
 	if (show_smpte)
-		choices.push_back(subbl::translate("29.970 FPS (NTSC with SMPTE dropframe)"));
-	choices.push_back(subbl::translate("30.000 FPS"));
-	choices.push_back(subbl::translate("50.000 FPS (PAL x2)"));
-	choices.push_back(subbl::translate("59.940 FPS (NTSC x2)"));
-	choices.push_back(subbl::translate("60.000 FPS"));
-	choices.push_back(subbl::translate("119.880 FPS (NTSC x4)"));
-	choices.push_back(subbl::translate("120.000 FPS"));
+		choices.push_back(suble::translate("29.970 FPS (NTSC with SMPTE dropframe)"));
+	choices.push_back(suble::translate("30.000 FPS"));
+	choices.push_back(suble::translate("50.000 FPS (PAL x2)"));
+	choices.push_back(suble::translate("59.940 FPS (NTSC x2)"));
+	choices.push_back(suble::translate("60.000 FPS"));
+	choices.push_back(suble::translate("119.880 FPS (NTSC x4)"));
+	choices.push_back(suble::translate("120.000 FPS"));
 
-	int choice = subbl::choose_from_list(subbl::translate("Please choose the appropriate FPS for the subtitles:"), subbl::translate("FPS"), choices);
+	int choice = suble::choose_from_list(suble::translate("Please choose the appropriate FPS for the subtitles:"), suble::translate("FPS"), choices);
 
 	using agi::vfr::Framerate;
 	if (choice == -1)
@@ -311,5 +311,5 @@ std::string SubtitleFormat::GetWildcards(int mode) {
 		agi::AppendJoin(final, ";", cur);
 	}
 
-	return agi::Str(subbl::translate("All Supported Formats"), " (", agi::Join(",", all), ")|", agi::Join(";", all), final);
+	return agi::Str(suble::translate("All Supported Formats"), " (", agi::Join(",", all), ")|", agi::Join(";", all), final);
 }

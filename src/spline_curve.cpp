@@ -33,7 +33,7 @@
 ///
 
 #include "spline_curve.h"
-#include "utils_core.h"   // mid() and float_to_string(), without pulling wx in for Subbl
+#include "utils_core.h"   // mid() and float_to_string(), without pulling wx in for Suble
 
 #include <algorithm>
 #include <limits>

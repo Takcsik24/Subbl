@@ -28,7 +28,7 @@
 // Aegisub Project http://www.aegisub.org/
 
 /// @file ass_style_gui.cpp
-/// @brief GUI-only part of AssStyle (split from ass_style.cpp for the Subbl headless spike)
+/// @brief GUI-only part of AssStyle (split from ass_style.cpp for the Suble headless spike)
 
 #include "ass_style.h"
 

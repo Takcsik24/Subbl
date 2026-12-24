@@ -28,7 +28,7 @@
 // Aegisub Project http://www.aegisub.org/
 
 /// @file host_hooks.h
-/// @brief Small wx-free interface to GUI-toolkit services (Subbl headless spike).
+/// @brief Small wx-free interface to GUI-toolkit services (Suble headless spike).
 ///
 /// The wx build implements these in host_hooks.cpp; a headless build supplies its own.
 
@@ -37,7 +37,7 @@
 #include <string>
 #include <vector>
 
-namespace subbl {
+namespace suble {
 /// Translate a message into the UI language (identity when there is no UI)
 std::string translate(const char *msgid);
 /// Ask the user to pick one entry. Returns its index, or -1 if cancelled (or if there is no UI).

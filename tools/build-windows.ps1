@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds the portable Windows copy of Subbl, the same way the CI job does.
+    Builds the portable Windows copy of Suble, the same way the CI job does.
 
 .DESCRIPTION
     Needs, once:
@@ -114,7 +114,7 @@ if ($Clean -and (Test-Path build)) { Remove-Item -Recurse -Force build }
 if (-not (Test-Path build\build.ninja)) {
     Write-Host "`nConfiguring (the first time takes a while: the dependencies are built too)..." -ForegroundColor Cyan
     # the options the CI job uses, so a local copy and a downloaded one are the same program
-    & $mesonExe @mesonArgs setup build -Db_pch=false -Dbuildtype=release -Dsubbl_qt=enabled -Ddefault_library=static `
+    & $mesonExe @mesonArgs setup build -Db_pch=false -Dbuildtype=release -Dsuble_qt=enabled -Ddefault_library=static `
         --force-fallback-for=zlib,harfbuzz,freetype2,fribidi -Dfallback_nasm=true `
         -Dfreetype2:harfbuzz=disabled -Dharfbuzz:freetype=disabled -Dharfbuzz:cairo=disabled `
         -Dharfbuzz:glib=disabled -Dharfbuzz:gobject=disabled -Dharfbuzz:tests=disabled `
@@ -122,39 +122,26 @@ if (-not (Test-Path build\build.ninja)) {
     if ($LASTEXITCODE -ne 0) { throw "meson setup failed" }
 }
 
-$targets = @('subbl')
-if ($Tests) { $targets += 'subbl-qt-test' }
+$targets = @('suble')
+if ($Tests) { $targets += 'suble-qt-test' }
 Write-Host "`nBuilding $($targets -join ', ')..." -ForegroundColor Cyan
 & $mesonExe @mesonArgs compile -C build @targets
 if ($LASTEXITCODE -ne 0) { throw "the build failed" }
 
 if ($Tests) {
     Write-Host "`nRunning the Qt tests..." -ForegroundColor Cyan
-    New-Item -ItemType Directory -Force subbl-test | Out-Null
-    Copy-Item build\subbl-qt-test.exe subbl-test\ -Force
-    windeployqt --release --no-translations subbl-test\subbl-qt-test.exe | Out-Null
-    & subbl-test\subbl-qt-test.exe -v1
+    New-Item -ItemType Directory -Force suble-test | Out-Null
+    Copy-Item build\suble-qt-test.exe suble-test\ -Force
+    windeployqt --release --no-translations suble-test\suble-qt-test.exe | Out-Null
+    & suble-test\suble-qt-test.exe -v1
     if ($LASTEXITCODE -ne 0) { throw "the tests failed" }
 }
 
 # ---- The portable folder, as the zip has it ---------------------------------------------------
 Write-Host "`nPutting the portable copy together..." -ForegroundColor Cyan
-if (Test-Path subbl-win) { Remove-Item -Recurse -Force subbl-win }
-New-Item -ItemType Directory -Force subbl-win | Out-Null
-Copy-Item build\subbl.exe subbl-win\
-# the licence texts of Subbl and of what it is built with, in the main folder as Aegisub's
-# installer puts its license.txt beside aegisub.exe
-Copy-Item packages\subbl\NOTICES.txt subbl-win\
-Copy-Item -Recurse dictionaries subbl-win\dictionaries
-Copy-Item -Recurse themes subbl-win\themes
-New-Item -ItemType Directory -Path subbl-win\locale | Out-Null
-Copy-Item po\*.po subbl-win\locale\
-windeployqt --release --no-translations subbl-win\subbl.exe | Out-Null
-Set-Content -Path subbl-win\config.ini -Encoding utf8 -Value @(
-    '; Subbl keeps everything in this folder while this file is here, as Aegisub does with its',
-    '; config.json. Delete it to make Subbl use %APPDATA%\Subbl, the way an installed copy does.',
-    '; Subbl writes its settings below; these lines go when it first saves them.'
-)
+# the same script CI and `meson compile suble-win-portable` use, staged in suble-win beside the source
+& powershell -ExecutionPolicy Bypass -File packages\suble\win\create-portable.ps1 build . x64 -NoZip -PortableDir (Join-Path $repo 'suble-win')
+if ($LASTEXITCODE -ne 0) { throw "putting the portable copy together failed" }
 
-Write-Host "`nReady: $repo\subbl-win\subbl.exe" -ForegroundColor Green
-if ($Run) { Start-Process subbl-win\subbl.exe }
+Write-Host "`nReady: $repo\suble-win\suble.exe" -ForegroundColor Green
+if ($Run) { Start-Process suble-win\suble.exe }

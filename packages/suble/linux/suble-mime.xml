@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Suble's project files, for the desktop to open in Suble. A project is a ZIP container. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-suble-project">
+    <comment>Suble project</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.suble"/>
+  </mime-type>
+</mime-info>

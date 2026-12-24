@@ -39,7 +39,7 @@
 #include "host_hooks.h"
 #include "options.h"
 #include "text_file_reader.h"
-#include "subbl/txt_export.h"
+#include "suble/txt_export.h"
 #include "text_file_writer.h"
 #include "version.h"
 
@@ -65,7 +65,7 @@ bool TXTSubtitleFormat::CanWriteFile(agi::fs::path const& filename) const {
 }
 
 void TXTSubtitleFormat::ReadFile(AssFile *target, agi::fs::path const& filename, agi::vfr::Framerate const&, const char *encoding) const {
-	if (!subbl::show_plain_text_import_dialog()) return;
+	if (!suble::show_plain_text_import_dialog()) return;
 
 	TextFileReader file(filename, encoding, false);
 
@@ -121,9 +121,9 @@ void TXTSubtitleFormat::ReadFile(AssFile *target, agi::fs::path const& filename,
 }
 
 void TXTSubtitleFormat::WriteFile(const AssFile *src, agi::fs::path const& filename, agi::vfr::Framerate const&, const char *encoding) const {
-	// Subbl: only the text lines of the bubbles, in serial order, one empty line between them
+	// Suble: only the text lines of the bubbles, in serial order, one empty line between them
 	// (the rules live in the wx-free core so they can be tested without the GUI).
-	auto entries = subbl::ExportTextEntries(*src);
+	auto entries = suble::ExportTextEntries(*src);
 
 	TextFileWriter file(filename, encoding);
 	for (size_t i = 0; i < entries.size(); ++i) {

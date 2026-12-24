@@ -96,15 +96,15 @@ class LibassSubtitlesProvider final : public SubtitlesProvider {
 			if (shared->ready)
 				return;
 			br->Run([this](agi::ProgressSink *ps) {
-				ps->SetTitle(subbl::translate("Updating font index"));
-				ps->SetMessage(subbl::translate("This may take several minutes"));
+				ps->SetTitle(suble::translate("Updating font index"));
+				ps->SetMessage(suble::translate("This may take several minutes"));
 				ps->SetIndeterminate();
 				while (!shared->ready && !ps->IsCancelled())
 					agi::util::sleep_for(250);
 			});
 		};
 
-		if (subbl::is_main_thread())
+		if (suble::is_main_thread())
 			block();
 		else
 			agi::dispatch::Main().Sync(block);
