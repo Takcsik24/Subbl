@@ -56,6 +56,7 @@
 #include "../../src/suble_qt/select_lines_dialog.h"
 #include <QClipboard>
 #include <algorithm>
+#include <cmath>
 #include <QMessageBox>
 #include <QGuiApplication>
 #include "suble/export.h"
@@ -111,6 +112,16 @@ using suble_qt::MainWindow;
 
 
 static QString Plain(QString s) { return s.remove('&'); }
+
+/// A widget's grab() is in device pixels, larger than the widget's own coordinates on a scaled
+/// (high DPI) screen; this is the device-pixel rectangle of a rectangle given in widget coordinates.
+/// The edge pixels are left out, as at a fractional scale they mix in what lies next to it.
+static QRect DeviceRect(QRect const &logical, QImage const &grabbed) {
+	const qreal dpr = grabbed.devicePixelRatio();
+	if (dpr == 1.0) return logical.intersected(grabbed.rect());
+	const QRect device = QRectF(logical.x() * dpr, logical.y() * dpr, logical.width() * dpr, logical.height() * dpr).toRect();
+	return device.adjusted(1, 1, -1, -1).intersected(grabbed.rect());
+}
 
 class ShellTest : public QObject {
 	Q_OBJECT
@@ -2578,7 +2589,7 @@ private Q_SLOTS:
 			bar->setValue(bar->value() + w.screen()->PageRect(page).bottom() - w.screen()->viewport()->height() + 1);
 			QCoreApplication::processEvents();
 			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
-			QRect r = w.screen()->PageRect(page).intersected(img.rect());
+			QRect r = DeviceRect(w.screen()->PageRect(page), img);
 			int count = 0;
 			for (int y = r.top(); y <= r.bottom(); ++y)
 				for (int x = r.left(); x <= r.right(); ++x)
@@ -2853,7 +2864,7 @@ private Q_SLOTS:
 		QVERIFY(w.OpenFile(pa, &err));
 		auto center_color = [&] {
 			QImage img = w.screen()->viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
-			QRect r = w.screen()->PageRect(0).intersected(img.rect());
+			QRect r = DeviceRect(w.screen()->PageRect(0), img);
 			return img.pixel(r.center().x(), r.center().y()) & 0xFFFFFF;
 		};
 		QCOMPARE(center_color(), 0xFF0000u);
@@ -3878,7 +3889,9 @@ private Q_SLOTS:
 		d.preview()->SetBackground(QColor(125, 153, 176));
 		QImage img = d.preview()->Render();
 		QVERIFY(!img.isNull());
-		QCOMPARE(img.size(), QSize(300, 120));
+		// in device pixels: 300x120 at 100%, 450x180 at 150%
+		const qreal dpr = d.preview()->devicePixelRatioF();
+		QCOMPARE(img.size(), QSize(int(std::lround(300 * dpr)), int(std::lround(120 * dpr))));
 		QCOMPARE(img.pixelColor(0, 0), QColor(125, 153, 176));   // the background colour (text needs fonts, so it is not checked)
 	}
 
