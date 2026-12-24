@@ -120,6 +120,20 @@ if (-not (Test-Path build\build.ninja)) {
         -Dharfbuzz:glib=disabled -Dharfbuzz:gobject=disabled -Dharfbuzz:tests=disabled `
         -Dharfbuzz:docs=disabled -Dfribidi:tests=false -Dfribidi:docs=false -Dlibass:fontconfig=disabled
     if ($LASTEXITCODE -ne 0) { throw "meson setup failed" }
+} else {
+    # A build folder from before the rename to Suble knows subbl_qt, not suble_qt. Reconfigure it once
+    # without -D, so meson reads the new options file, then switch the option on: some meson versions
+    # reject a -D for an option the build folder doesn't know yet.
+    $info = 'build\meson-info\intro-buildoptions.json'
+    $qt = $null
+    if (Test-Path $info) { $qt = (Get-Content $info -Raw | ConvertFrom-Json) | Where-Object { $_.name -eq 'suble_qt' } }
+    if (-not $qt -or $qt.value -ne 'enabled') {
+        Write-Host "`nReconfiguring the build folder for the suble_qt option..." -ForegroundColor Cyan
+        & $mesonExe @mesonArgs setup --reconfigure build
+        if ($LASTEXITCODE -ne 0) { throw "meson setup --reconfigure failed" }
+        & $mesonExe @mesonArgs configure build -Dsuble_qt=enabled
+        if ($LASTEXITCODE -ne 0) { throw "meson configure failed" }
+    }
 }
 
 $targets = @('suble')
