@@ -815,7 +815,7 @@ if qt6_dep.found()
                        install_dir: suble_share / 'metainfo', install_tag: 'suble')
         install_data('packages/suble/linux/suble-mime.xml', rename: suble_rdns_name + '.xml',
                      install_dir: suble_share / 'mime' / 'packages', install_tag: 'suble')
-        foreach size : ['16x16', '22x22', '24x24', '32x32', '48x48', '64x64']
+        foreach size : ['16x16', '22x22', '24x24', '32x32', '48x48', '64x64', '128x128', '256x256']
             install_data('packages/suble/icons' / size + '.png', rename: suble_rdns_name + '.png',
                          install_dir: suble_share / 'icons' / 'hicolor' / size / 'apps', install_tag: 'suble')
         endforeach

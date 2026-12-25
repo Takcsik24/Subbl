@@ -3,7 +3,7 @@ name: Suble headless spike
 # Suble checks: baseline build and tests, headless Lua host, core tests. Runs on master, the Suble branches and by hand. Separate from Aegisub's own CI (ci.yml).
 on:
   push:
-    branches: [ master, claude/headless-spike, claude/suble-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents, claude/qt-pages, claude/qt-export, claude/qt-fit-width, claude/qt-placeholders, claude/qt-script-dialogs, claude/qt-tags, claude/qt-spell, claude/qt-language, claude/qt-options, claude/qt-options-general, claude/qt-edit-box, claude/win-version-defaults, claude/bubbles, claude/warnings, claude/visual-tools, claude/bubble-shapes, claude/find-sort, claude/detached-screen, claude/toolbar-icons, claude/packaging, claude/rename, claude/artwork ]
+    branches: [ master, claude/headless-spike, claude/suble-core, claude/render-spike, claude/core-document, claude/qt-shell, claude/qt-documents, claude/qt-pages, claude/qt-export, claude/qt-fit-width, claude/qt-placeholders, claude/qt-script-dialogs, claude/qt-tags, claude/qt-spell, claude/qt-language, claude/qt-options, claude/qt-options-general, claude/qt-edit-box, claude/win-version-defaults, claude/bubbles, claude/warnings, claude/visual-tools, claude/bubble-shapes, claude/find-sort, claude/detached-screen, claude/toolbar-icons, claude/packaging, claude/rename, claude/artwork, claude/linux-packages ]
   workflow_dispatch:
 
 permissions:
@@ -308,4 +308,83 @@ jobs:
         if: failure()
         with:
           name: macos-meson-log
+          path: build/meson-logs
+
+  linux-packages:
+    # As Aegisub's CI: a source tarball from meson dist. And, as Suble isn't in any distribution yet,
+    # an AppImage with Qt and the libraries in it, built on 24.04: it runs where glibc is 2.39 or newer.
+    name: Linux packages (AppImage and source)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: '0'   # the version script needs the release tag
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build build-essential libx11-dev libfreetype6-dev pkg-config libfontconfig1-dev libass-dev libasound2-dev libffms2-dev intltool libboost-all-dev libhunspell-dev libcurl4-openssl-dev libuchardet-dev libgtest-dev libgmock-dev libwxgtk3.2-dev libportal-gtk3-dev meson qt6-base-dev qmake6 file xvfb
+
+      - name: Build Suble for /usr
+        run: |
+          meson setup build -Db_pch=false -Dbuildtype=release -Dsuble_qt=enabled --prefix=/usr
+          meson compile -C build suble
+
+      - name: Make the AppImage
+        run: |
+          meson install -C build --tags suble --destdir "$PWD/build/AppDir"
+          tools="$RUNNER_TEMP/linuxdeploy"
+          mkdir -p "$tools"
+          for t in linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+                   linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage; do
+            curl -fsSL -o "$tools/$(basename $t)" "https://github.com/linuxdeploy/$t"
+          done
+          chmod +x "$tools"/*.AppImage
+          version=$(sed -n 's/^#define BUILD_GIT_VERSION_STRING "\(.*\)"$/\1/p' build/git_version.h)
+          cd build
+          # appimagetool makes the AppImage's own icon (.DirIcon) from a PNG at the top of the AppDir
+          cp AppDir/usr/share/icons/hicolor/256x256/apps/io.github.takcsik24.Suble.png AppDir/
+          # no FUSE on the runner: the tools unpack themselves instead
+          APPIMAGE_EXTRACT_AND_RUN=1 QMAKE=qmake6 LINUXDEPLOY_OUTPUT_VERSION="$version" \
+            "$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir --plugin qt --output appimage \
+            --desktop-file AppDir/usr/share/applications/io.github.takcsik24.Suble.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/io.github.takcsik24.Suble.png
+          ls -l Suble-*.AppImage
+
+      - name: Check the AppImage starts and carries its data
+        run: |
+          cd build
+          app=$(ls Suble-*.AppImage)
+          # its data travels inside it, beside the program, where Suble looks first
+          ./"$app" --appimage-extract >/dev/null
+          for f in usr/bin/suble usr/share/suble/themes/dracula.json usr/share/suble/locale/hu.po \
+                   usr/share/suble/dictionaries/catalog.json usr/share/metainfo/io.github.takcsik24.Suble.metainfo.xml; do
+            test -e "squashfs-root/$f" || { echo "not in the AppImage: $f"; exit 1; }
+          done
+          # the packed program must stay up for 3 seconds, on an X display as a desktop gives it: the
+          # AppImage has Qt's xcb plugin, which Wayland desktops run through XWayland
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 3 xvfb-run -a ./"$app" && { echo "the AppImage exited early"; exit 1; }
+          test $? -eq 124 || { echo "the AppImage exited early"; exit 1; }
+
+      - name: Make the source tarball
+        run: |
+          meson dist -C build --include-subprojects --no-tests --formats xztar
+          ls -l build/meson-dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suble-linux-appimage
+          path: build/Suble-*.AppImage
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suble-source
+          path: build/meson-dist/*.tar.xz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: linux-packages-meson-log
           path: build/meson-logs

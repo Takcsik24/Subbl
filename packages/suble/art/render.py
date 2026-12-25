@@ -66,7 +66,7 @@ def icons():
     icns = [render(svg, s, s) for s in (1024, 512, 256, 128, 64, 32, 16)]
     icns[0].save(ICONS / 'suble.icns', format='ICNS', append_images=icns[1:])
     # Linux: the hicolor sizes the desktop entry installs, and the master itself as the scalable one.
-    for s in (16, 22, 24, 32, 48, 64):
+    for s in (16, 22, 24, 32, 48, 64, 128, 256):
         render(svg, s, s).save(ICONS / f'{s}x{s}.png')
     shutil.copyfile(svg, ICONS / 'scalable.svg')
 
