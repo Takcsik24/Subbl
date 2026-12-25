@@ -3198,6 +3198,8 @@ private Q_SLOTS:
 	void disabledMenuItemsHaveNoWhiteShadowInTheDarkTheme() {
 		// Fusion etches greyed-out text with the palette's Light; Suble's dark palette must have a dark
 		// one, or every disabled item in a menu has a white copy behind it
+		if (QApplication::style()->name().compare("fusion", Qt::CaseInsensitive) != 0)
+			QSKIP("the etched disabled text is Fusion's");
 		auto restore = qScopeGuard([] {
 			QSettings().remove("interface/theme");
 			suble_qt::theme::Apply();
