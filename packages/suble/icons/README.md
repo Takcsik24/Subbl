@@ -1,13 +1,14 @@
 # Suble's application icon
 
-Every package takes Suble's icon from this folder, so replacing the files here replaces it
-everywhere: the Windows executable and installer, the Linux desktop entry and the macOS app.
+Every package takes Suble's icon from this folder: the Windows executable and installer, the Linux
+desktop entry and the macOS app.
 
-Until Suble has an icon of its own, these are Aegisub's, copied from `src/bitmaps/windows`,
-`packages/desktop` and `packages/osx_bundle`. The installer's wizard pictures are Aegisub's too, from
-`packages/win_installer`, until Suble has its own.
+These files are made from `packages/suble/art/icon.svg` by `packages/suble/art/render.py`; to change
+the icon, change that master and run the script (it needs rsvg-convert and Pillow) rather than
+editing the files here. The same script makes the installer's pictures (`packages/suble/win/wizard*.bmp`)
+and the About box's (`src/suble_qt/res/about*.png`).
 
-- `suble.ico` - Windows: the executable, its windows and the installer.
+- `suble.ico` (16, 24, 32, 48, 64 and 256 px) - Windows: the executable, its windows and the installer.
 - `16x16.png` ... `64x64.png`, `scalable.svg` - Linux: the desktop entry's icon, installed into the
   hicolor theme under Suble's application ID.
-- `suble.icns` - macOS: the app, its project files and the disk image.
+- `suble.icns` (16@2x up to 1024 px) - macOS: the app, its project files and the disk image.

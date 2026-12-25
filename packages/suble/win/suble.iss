@@ -17,6 +17,7 @@
 #define SOURCE_ROOT GetEnv('SOURCE_ROOT')
 #define AEGISUB_INSTALLER_DIR SOURCE_ROOT + "\packages\win_installer"
 #define ICONS_DIR SOURCE_ROOT + "\packages\suble\icons"
+#define PICTURES_DIR SOURCE_ROOT + "\packages\suble\win"
 #define STAGED_DIR BUILD_ROOT + "\suble-portable"
 #define DEPS_DIR BUILD_ROOT + "\installer-deps"
 #define UNOFFICIAL_LANGUAGES
@@ -60,8 +61,8 @@ UninstallDisplayIcon={app}\suble.exe
 ; the installer wears Suble's icon, from where every package takes it; the wizard pictures are
 ; Aegisub's until Suble has its own
 SetupIconFile={#ICONS_DIR}\suble.ico
-WizardImageFile={#AEGISUB_INSTALLER_DIR}\welcome-large.bmp
-WizardSmallImageFile={#AEGISUB_INSTALLER_DIR}\aegisub-large.bmp
+WizardImageFile={#PICTURES_DIR}\wizard-large.bmp
+WizardSmallImageFile={#PICTURES_DIR}\wizard-small-large.bmp
 OutputBaseFilename=Suble-{#BUILD_GIT_VERSION_STRING}-{#ARCH}
 VersionInfoDescription=Suble {#BUILD_GIT_VERSION_STRING}
 
@@ -148,9 +149,9 @@ Name: "translations"; Description: "Suble Translations"; Types: full basic
 Name: "startmenuicon"; Description: "{cm:StartMenuIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-; small bitmaps (used by Aegisub's beautify code)
-DestDir: {tmp}; Flags: dontcopy; Source: {#AEGISUB_INSTALLER_DIR}\welcome.bmp
-DestDir: {tmp}; Flags: dontcopy; Source: {#AEGISUB_INSTALLER_DIR}\aegisub.bmp
+; small bitmaps (used by Aegisub's beautify code, which asks for them by Aegisub's names)
+DestDir: {tmp}; Flags: dontcopy; Source: {#PICTURES_DIR}\wizard.bmp; DestName: welcome.bmp
+DestDir: {tmp}; Flags: dontcopy; Source: {#PICTURES_DIR}\wizard-small.bmp; DestName: aegisub.bmp
 ; the program as the portable copy has it, without what makes that copy portable
 Source: "{#STAGED_DIR}\*"; DestDir: {app}; Excludes: "\config.ini,\portable.txt,\locale,\dictionaries,vc_redist*.exe"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
 Source: "{#STAGED_DIR}\dictionaries\catalog.json"; DestDir: {app}\dictionaries; Flags: ignoreversion; Components: main

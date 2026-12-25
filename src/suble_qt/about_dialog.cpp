@@ -5,6 +5,9 @@
 #include "version.h"
 
 #include <QDialogButtonBox>
+#include <QFrame>
+#include <QLabel>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -13,6 +16,10 @@
 extern "C" {
 #include <ass/ass.h>
 }
+
+// The pictures are in a static library, where nothing else would make the linker keep them; this
+// has to be outside any namespace.
+static void InitSubleResources() { Q_INIT_RESOURCE(suble); }
 
 namespace suble_qt {
 
@@ -58,8 +65,23 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
 	buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	// Aegisub's layout: the splash picture centred at the top, a line, the text, a line, the button.
+	InitSubleResources();
+	picture_ = new QLabel(this);
+	picture_->setObjectName("aboutPicture");
+	picture_->setPixmap(QPixmap(":/suble/about.png"));
+	picture_->setAlignment(Qt::AlignCenter);
+	auto line = [this] {
+		auto *l = new QFrame(this);
+		l->setFrameShape(QFrame::HLine);
+		l->setFrameShadow(QFrame::Sunken);
+		return l;
+	};
 	auto *lay = new QVBoxLayout(this);
+	lay->addWidget(picture_);
+	lay->addWidget(line());
 	lay->addWidget(text_);
+	lay->addWidget(line());
 	lay->addWidget(buttons);
 }
 

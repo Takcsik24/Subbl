@@ -764,6 +764,8 @@ if qt6_dep.found()
         endif
     endif
     suble_qt_src += suble_qt_extra
+    # Suble's own pictures (the About box's), as a Qt resource so the 2x copy is picked on scaled screens.
+    suble_qt_src += import('qt6').compile_resources(sources: 'src/suble_qt/res/suble.qrc')
     # resrc[0] is the packed bitmaps (bitmap.cpp and its header): plain byte arrays, no wx in them,
     # so the Qt app takes the icons straight from there rather than reading files beside it. The
     # generated headers come with it: bitmap.cpp includes libresrc.h, which includes both of them, so
