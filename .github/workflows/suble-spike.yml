@@ -369,7 +369,18 @@ jobs:
       - name: Make the source tarball
         run: |
           meson dist -C build --include-subprojects --no-tests --formats xztar
-          ls -l build/meson-dist
+          # meson names it after the build's project, which is Aegisub's; repack it under Suble's name
+          version=$(sed -n 's/^#define BUILD_GIT_VERSION_STRING "\(.*\)"$/\1/p' build/git_version.h)
+          cd build/meson-dist
+          made=$(ls *.tar.xz)
+          top=$(tar -tJf "$made" | awk -F/ 'NR == 1 { print $1 }')   # awk reads it all: no broken pipe
+          tar -xJf "$made"
+          mv "$top" "Suble-$version"
+          tar -cJf "Suble-$version.tar.xz" "Suble-$version"
+          rm -rf "$made" "$made.sha256sum" "Suble-$version"
+          sha256sum "Suble-$version.tar.xz" > "Suble-$version.tar.xz.sha256sum"
+          tar -tJf "Suble-$version.tar.xz" | grep -c "^Suble-$version/src/suble_qt/main.cpp$"
+          ls -l
 
       - uses: actions/upload-artifact@v4
         with:
@@ -380,7 +391,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: suble-source
-          path: build/meson-dist/*.tar.xz
+          path: build/meson-dist/Suble-*
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
