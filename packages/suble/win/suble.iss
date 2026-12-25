@@ -58,8 +58,8 @@ UsePreviousAppDir=yes
 UsePreviousTasks=no
 UsedUserAreasWarning=no
 UninstallDisplayIcon={app}\suble.exe
-; the installer wears Suble's icon, from where every package takes it; the wizard pictures are
-; Aegisub's until Suble has its own
+; the installer wears Suble's icon, from where every package takes it; the wizard pictures are Suble's,
+; made with it from packages/suble/art (the side panel on the last page, the corner logo on the others)
 SetupIconFile={#ICONS_DIR}\suble.ico
 WizardImageFile={#PICTURES_DIR}\wizard-large.bmp
 WizardSmallImageFile={#PICTURES_DIR}\wizard-small-large.bmp
