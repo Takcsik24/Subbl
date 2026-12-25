@@ -640,7 +640,14 @@ icon as its corner logo), and the About picture at 1x and 2x.
 - **Linux**, `meson install --tags suble`: the program into `bin`, its data into `share/suble`
   (Aegisub's `P_DATA`), a desktop entry, metainfo, hicolor icons and a MIME type for `.suble`, under the
   ID `io.github.takcsik24.Suble`. An installed copy takes its dictionaries from `/usr/share/hunspell`, as
-  Aegisub does there.
+  Aegisub does there. It looks for its data in `share/suble` beside its `bin` folder first, as on macOS
+  it looks in the bundle, then where it was built to be; for an ordinary install those are the same folder.
+- **Linux downloads**, from CI's `linux-packages` job: a source tarball, as Aegisub's CI makes it
+  (`meson dist --include-subprojects`, repacked as `Suble-<version>.tar.xz`), and, as Suble is in no
+  distribution yet, an AppImage made from that install with linuxdeploy and its Qt plugin. The AppImage
+  is built on Ubuntu 24.04 with Ubuntu's Qt and carries Qt (its X11 plugin, which Wayland desktops run
+  through XWayland), libass and the other libraries, so it runs on distributions with glibc 2.39 or
+  newer. Being a single file, it does not add a menu entry or claim `.suble` files by itself.
 - **macOS**, `meson compile suble-osx-bundle` then `suble-osx-dmg`: `Suble.app` with its data in
   `Contents/SharedSupport` (Aegisub's `?data` there), Qt by `macdeployqt` and the Homebrew libraries
   it leaves out (loaded through `@rpath`) copied after it, the build failing if anything in the bundle
