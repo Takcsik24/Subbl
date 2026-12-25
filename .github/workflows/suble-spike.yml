@@ -348,23 +348,12 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 QMAKE=qmake6 LINUXDEPLOY_OUTPUT_VERSION="$version" \
             "$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir --plugin qt --output appimage \
             --desktop-file AppDir/usr/share/applications/io.github.takcsik24.Suble.desktop \
-            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/io.github.takcsik24.Suble.png
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/io.github.takcsik24.Suble.png \
+            --library /usr/lib/x86_64-linux-gnu/libOpenGL.so.0
+          # linuxdeploy leaves the OpenGL libraries to the system, as the graphics driver brings them, but
+          # libOpenGL.so.0, which Ubuntu's Qt GUI library links, is in libopengl0, which a fresh desktop
+          # may not have; it is only libglvnd's dispatcher, which hands on to the system's driver
           ls -l Suble-*.AppImage
-
-      - name: Check the AppImage starts and carries its data
-        run: |
-          cd build
-          app=$(ls Suble-*.AppImage)
-          # its data travels inside it, beside the program, where Suble looks first
-          ./"$app" --appimage-extract >/dev/null
-          for f in usr/bin/suble usr/share/suble/themes/dracula.json usr/share/suble/locale/hu.po \
-                   usr/share/suble/dictionaries/catalog.json usr/share/metainfo/io.github.takcsik24.Suble.metainfo.xml; do
-            test -e "squashfs-root/$f" || { echo "not in the AppImage: $f"; exit 1; }
-          done
-          # the packed program must stay up for 3 seconds, on an X display as a desktop gives it: the
-          # AppImage has Qt's xcb plugin, which Wayland desktops run through XWayland
-          APPIMAGE_EXTRACT_AND_RUN=1 timeout 3 xvfb-run -a ./"$app" && { echo "the AppImage exited early"; exit 1; }
-          test $? -eq 124 || { echo "the AppImage exited early"; exit 1; }
 
       - name: Make the source tarball
         run: |
@@ -381,6 +370,23 @@ jobs:
           sha256sum "Suble-$version.tar.xz" > "Suble-$version.tar.xz.sha256sum"
           tar -tJf "Suble-$version.tar.xz" | grep -c "^Suble-$version/src/suble_qt/main.cpp$"
           ls -l
+
+      - name: Check the AppImage starts and carries its data
+        run: |
+          cd build
+          app=$(ls Suble-*.AppImage)
+          # its data travels inside it, beside the program, where Suble looks first
+          ./"$app" --appimage-extract >/dev/null
+          for f in usr/bin/suble usr/share/suble/themes/dracula.json usr/share/suble/locale/hu.po \
+                   usr/share/suble/dictionaries/catalog.json usr/share/metainfo/io.github.takcsik24.Suble.metainfo.xml; do
+            test -e "squashfs-root/$f" || { echo "not in the AppImage: $f"; exit 1; }
+          done
+          # without the system's Qt and libopengl0, which the build used: the AppImage must not lean on them
+          sudo apt-get remove -y libopengl0 >/dev/null
+          # the packed program must stay up for 3 seconds, on an X display as a desktop gives it: the
+          # AppImage has Qt's xcb plugin, which Wayland desktops run through XWayland
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 3 xvfb-run -a ./"$app" && { echo "the AppImage exited early"; exit 1; }
+          test $? -eq 124 || { echo "the AppImage exited early"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
