@@ -3196,9 +3196,12 @@ private Q_SLOTS:
 	}
 
 	void thePageSliderTicksAreInTheTextColour() {
-		// Qt's Windows styles draw a slider's ticks in the window's text colour; Fusion draws them in a
-		// shade darker than the window, which a dark window hides, and in the highlight's outline while
-		// the slider has the keyboard's focus. Suble's page slider has them in the text colour on both.
+		// Qt's Windows 11 style draws a slider's ticks in the palette's text colour; Fusion draws them in
+		// a shade darker than the window, which a dark window hides, and in the highlight's outline while
+		// the slider has the keyboard's focus. Suble gives Fusion's the text colour; other styles keep
+		// their own (Windows Vista's, on Windows Server, draws the system's grey ones).
+		if (QApplication::style()->name().compare("fusion", Qt::CaseInsensitive) != 0)
+			QSKIP("Suble changes only Fusion's slider ticks");
 		auto restore = qScopeGuard([] {
 			QSettings().remove("interface/theme");
 			suble_qt::theme::Apply();
@@ -3231,7 +3234,7 @@ private Q_SLOTS:
 				const QRect handle = slider->style()->subControlRect(QStyle::CC_Slider, &opt,
 				                                                     QStyle::SC_SliderHandle, slider);
 				// the ticks are under the handle; the colour nearest the text's among the pixels there
-				const QColor text = slider->palette().color(QPalette::WindowText);
+				const QColor text = slider->palette().color(QPalette::Text);
 				const qreal dpr = img.devicePixelRatio();
 				int nearest = 1000;
 				for (int y = int((handle.bottom() + 1) * dpr); y < img.height(); ++y)

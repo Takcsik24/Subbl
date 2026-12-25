@@ -368,8 +368,8 @@ void MainWindow::BuildMenus() {
 
 namespace {
 
-/// The page slider's ticks in the window's text colour, as Qt's Windows styles draw a slider's ticks
-/// (palette WindowText), on Fusion too. Fusion, the style on Linux desktops, draws them in its outline
+/// The page slider's ticks in the palette's text colour, as Qt's Windows 11 style draws a slider's
+/// ticks (slider->palette.text()), on Fusion too. Fusion, the style on Linux desktops, draws them in its outline
 /// colour, the window's colour made 40% darker: on a dark window they are darker than the window and
 /// hard to see, and with keyboard focus on the slider they turn the highlight's outline colour, so
 /// they change colour when the focus moves. Only Fusion's ticks are touched: everything else, and
@@ -394,7 +394,7 @@ public:
 		ticks.state &= ~(State_HasFocus | State_KeyboardFocusChange);
 		// Fusion's outline is the window's colour .darker(140); a window colour 1.4 times as light
 		// gives back the text colour, or as near it as a colour goes before it reaches white
-		const QColor text = slider->palette.color(QPalette::WindowText);
+		const QColor text = slider->palette.color(QPalette::Text);
 		ticks.palette.setColor(QPalette::Window, text.lighter(140));
 		QProxyStyle::drawComplexControl(control, &ticks, painter, widget);
 	}
