@@ -4377,6 +4377,9 @@ private Q_SLOTS:
 		suble_qt::AboutDialog dialog;
 		QCOMPARE(dialog.windowTitle(), QString("About Suble"));
 		QCOMPARE(dialog.text()->toPlainText(), about);
+		// Aegisub's About has its splash picture at the top; Suble's is 420x240, as Aegisub's
+		QVERIFY(!dialog.picture()->pixmap().isNull());
+		QCOMPARE(dialog.picture()->pixmap().deviceIndependentSize().toSize(), QSize(420, 240));
 
 		// the log window shows the messages of this run and follows new ones
 		suble_qt::Log::Clear();

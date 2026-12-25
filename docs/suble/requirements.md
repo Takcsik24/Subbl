@@ -619,8 +619,11 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 ### Packages
 
 Suble is packaged as Aegisub is, on each system, from `packages/suble`; the icon every package uses is
-in `packages/suble/icons`, Aegisub's until Suble has its own, so replacing the files there replaces it
-everywhere.
+in `packages/suble/icons`. Suble's pictures are drawn as three SVG masters in `packages/suble/art`: the
+icon, the installer's side panel and the About box's picture (420x240, at the top of the About box as
+Aegisub's splash is). `packages/suble/art/render.py` makes every file from them: the icon's `.ico`,
+`.icns` and Linux sizes, the installer's bitmaps at Aegisub's two sizes each (the side panel, and the
+icon as its corner logo), and the About picture at 1x and 2x.
 
 - **suble.exe** carries its icon, version information (from `git_version.h`, as Aegisub's: a tag such
   as `v0.1.0` is the version, an untagged build the revision, branch and hash) and manifest, as

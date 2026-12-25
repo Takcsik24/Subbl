@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <!-- Suble's own pictures; Qt takes about@2x.png on a scaled (high DPI) screen by itself.
+         Made from packages/suble/art by its render.py. -->
+    <qresource prefix="/suble">
+        <file>about.png</file>
+        <file>about@2x.png</file>
+    </qresource>
+</RCC>
