@@ -3195,6 +3195,27 @@ private Q_SLOTS:
 		QCOMPARE(suble_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
 	}
 
+	void disabledMenuItemsHaveNoWhiteShadowInTheDarkTheme() {
+		// Fusion etches greyed-out text with the palette's Light; Suble's dark palette must have a dark
+		// one, or every disabled item in a menu has a white copy behind it
+		auto restore = qScopeGuard([] {
+			QSettings().remove("interface/theme");
+			suble_qt::theme::Apply();
+		});
+		suble_qt::theme::SetCurrent(suble_qt::theme::Mode::Dark);
+		suble_qt::theme::Apply();
+		QMenu menu;
+		menu.addAction("Paste Lines")->setEnabled(false);
+		menu.ensurePolished();
+		menu.adjustSize();
+		const QImage img = menu.grab().toImage().convertToFormat(QImage::Format_RGB32);
+		int bright = 0;
+		for (int y = 0; y < img.height(); ++y)
+			for (int x = 0; x < img.width(); ++x)
+				if (img.pixelColor(x, y).lightness() > 200) ++bright;
+		QCOMPARE(bright, 0);
+	}
+
 	void thePageSliderTicksAreInTheTextColour() {
 		// Qt's Windows 11 style draws a slider's ticks in the palette's text colour; Fusion draws them in
 		// a shade darker than the window, which a dark window hides, and in the highlight's outline while
