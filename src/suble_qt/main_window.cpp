@@ -69,6 +69,9 @@
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QSlider>
+#include <QStyleOptionSlider>
+#include <QStyleFactory>
+#include <QProxyStyle>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QActionGroup>
@@ -365,6 +368,38 @@ void MainWindow::BuildMenus() {
 
 namespace {
 
+/// The page slider's ticks in the window's text colour, as Qt's Windows styles draw a slider's ticks
+/// (palette WindowText), on Fusion too. Fusion, the style on Linux desktops, draws them in its outline
+/// colour, the window's colour made 40% darker: on a dark window they are darker than the window and
+/// hard to see, and with keyboard focus on the slider they turn the highlight's outline colour, so
+/// they change colour when the focus moves. Only Fusion's ticks are touched: everything else, and
+/// where the ticks are, is Fusion's own, drawn in a pass of its own before the ticks are added.
+class PageSliderStyle : public QProxyStyle {
+public:
+	using QProxyStyle::QProxyStyle;
+
+	void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter,
+	                        const QWidget *widget) const override {
+		const auto *slider = qstyleoption_cast<const QStyleOptionSlider *>(option);
+		if (control != CC_Slider || !slider || !(slider->subControls & SC_SliderTickmarks) ||
+		    baseStyle()->name().compare(QStringLiteral("fusion"), Qt::CaseInsensitive) != 0) {
+			QProxyStyle::drawComplexControl(control, option, painter, widget);
+			return;
+		}
+		QStyleOptionSlider rest(*slider);
+		rest.subControls &= ~SC_SliderTickmarks;
+		QProxyStyle::drawComplexControl(control, &rest, painter, widget);
+		QStyleOptionSlider ticks(*slider);
+		ticks.subControls = SC_SliderTickmarks;
+		ticks.state &= ~(State_HasFocus | State_KeyboardFocusChange);
+		// Fusion's outline is the window's colour .darker(140); a window colour 1.4 times as light
+		// gives back the text colour, or as near it as a colour goes before it reaches white
+		const QColor text = slider->palette.color(QPalette::WindowText);
+		ticks.palette.setColor(QPalette::Window, text.lighter(140));
+		QProxyStyle::drawComplexControl(control, &ticks, painter, widget);
+	}
+};
+
 /// A toolbar separator that can be seen. Aegisub's are the native toolbar's, plain on a light window
 /// and a dark one alike. Qt's Windows 11 style draws its own in the window's colour made 14% darker
 /// (PE_IndicatorToolBarSeparator), which on a light window is barely there and on a dark one is not
@@ -654,6 +689,12 @@ void MainWindow::BuildCentral() {
 
 	seek_ = new QSlider(Qt::Horizontal);
 	seek_->setObjectName("seekBar");
+	{
+		// the application's style, with the ticks in the text colour on Fusion (PageSliderStyle)
+		auto *style = new PageSliderStyle(QStyleFactory::create(QApplication::style()->name()));
+		style->setParent(seek_);
+		seek_->setStyle(style);
+	}
 	seek_->setEnabled(false);
 	seek_->setRange(0, 0);
 
