@@ -1,5 +1,7 @@
 #include "styling_assistant_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "suble/document.h"
 
@@ -26,6 +28,7 @@ namespace suble_qt {
 StylingAssistantDialog::StylingAssistantDialog(suble::Document &doc, QWidget *parent)
 : QDialog(parent), doc_(doc) {
 	setWindowTitle(T("Styling Assistant"));
+	setWindowIcon(Icon("styling_toolbutton"));   // as Aegisub's dialog_styling_assistant.cpp: SetIcons(GETICONS(styling_toolbutton))
 	setObjectName("stylingAssistant");
 
 	auto *line_box = new QGroupBox(T("Current line"), this);

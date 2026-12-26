@@ -1,5 +1,7 @@
 #include "style_editor_dialog.h"
 
+#include "icons.h"
+
 #include "color_picker_dialog.h"
 #include <algorithm>
 #include <cmath>
@@ -166,6 +168,7 @@ QDoubleSpinBox *Spin(double min, double max, double step, int digits, double val
 StyleEditorDialog::StyleEditorDialog(AssStyle const& style, QStringList const& fonts, QWidget *parent)
 : QDialog(parent), work_(style) {
 	setWindowTitle(T("Style Editor"));
+	setWindowIcon(Icon("style_toolbutton"));   // as Aegisub's dialog_style_editor.cpp: SetIcons(GETICONS(style_toolbutton))
 	setObjectName("styleEditor");
 	auto qs = [](std::string const& s) { return QString::fromStdString(s); };
 

@@ -1,5 +1,7 @@
 #include "options_dialog.h"
 
+#include "icons.h"
+
 #include "colours.h"
 #include "color_picker_dialog.h"
 #include "i18n.h"
@@ -46,6 +48,7 @@ QWidget *PathRow(QLineEdit *edit, QPushButton *browse) {
 
 OptionsDialog::OptionsDialog(int scroll_step, bool soft_line_break, QWidget *parent) : QDialog(parent) {
 	setWindowTitle(T("Options"));
+	setWindowIcon(Icon("options_button"));   // as Aegisub's preferences.cpp: SetIcons(GETICONS(options_button))
 	setObjectName("optionsDialog");
 
 	auto *pages = new QListWidget;

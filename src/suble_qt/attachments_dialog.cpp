@@ -1,5 +1,7 @@
 #include "attachments_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "suble/attachments.h"
 #include "suble/document.h"
@@ -32,6 +34,7 @@ QString GraphicsFilter() { return T("Graphic Files") + " (*.bmp *.gif *.jpg *.ic
 
 AttachmentsDialog::AttachmentsDialog(suble::Document &doc, QWidget *parent) : QDialog(parent), doc_(doc) {
 	setWindowTitle(T("Attachment List"));
+	setWindowIcon(Icon("attach_button"));   // as Aegisub's dialog_attachments.cpp: SetIcons(GETICONS(attach_button))
 	setObjectName("attachments");
 
 	list_ = new QTreeWidget(this);

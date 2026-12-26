@@ -1,5 +1,7 @@
 #include "translation_assistant_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "suble/document.h"
 
@@ -35,6 +37,7 @@ bool IsWhitespace(std::string const &text) {
 TranslationAssistantDialog::TranslationAssistantDialog(suble::Document &doc, QWidget *parent)
 : QDialog(parent), doc_(doc) {
 	setWindowTitle(T("Translation Assistant"));
+	setWindowIcon(Icon("translation_toolbutton"));   // as Aegisub's dialog_translation.cpp: SetIcons(GETICONS(translation_toolbutton))
 	setObjectName("translationAssistant");
 
 	auto *original_box = new QGroupBox(T("Original"), this);

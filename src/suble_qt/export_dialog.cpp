@@ -1,5 +1,7 @@
 #include "export_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 
 #include <algorithm>
@@ -20,6 +22,7 @@ namespace suble_qt {
 ExportDialog::ExportDialog(std::string const& filters, std::string const& encoding, suble::ExportFormat format, QWidget *parent)
 : QDialog(parent), info_(suble::ExportFilters()) {
 	setWindowTitle(T("Export"));
+	setWindowIcon(Icon("export_menu"));   // as Aegisub's dialog_export.cpp: SetIcons(GETICONS(export_menu))
 	setObjectName("exportDialog");
 
 	auto *box = new QGroupBox(T("Filters"));

@@ -1,5 +1,7 @@
 #include "select_lines_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 
 #include "suble/document.h"
@@ -33,6 +35,7 @@ enum Action { Set = 0, Add, Subtract, Intersect };
 SelectLinesDialog::SelectLinesDialog(suble::Document &doc, QWidget *parent)
     : QDialog(parent), doc_(doc) {
 	setWindowTitle(T("Select"));
+	setWindowIcon(Icon("select_lines_button"));   // as Aegisub's dialog_selection.cpp: SetIcons(GETICONS(select_lines_button))
 	setObjectName("selectLinesDialog");
 	QSettings settings;
 

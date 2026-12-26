@@ -1,5 +1,7 @@
 #include "style_manager_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "options.h"
 #include "paths.h"
@@ -102,6 +104,7 @@ QPushButton *StyleManagerDialog::button(QString const& name) const {
 StyleManagerDialog::StyleManagerDialog(suble::Document &doc, QStringList const& fonts, QWidget *parent)
 : QDialog(parent), doc_(doc), fonts_(fonts) {
 	setWindowTitle(T("Styles Manager"));
+	setWindowIcon(Icon("style_toolbutton"));   // as Aegisub's dialog_style_manager.cpp: SetIcons(GETICONS(style_toolbutton))
 	EnsureUserDir();
 
 	confirm = [this](QString const& title, QString const& text) {

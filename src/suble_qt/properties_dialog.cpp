@@ -1,5 +1,7 @@
 #include "properties_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 
 #include "ass_file.h"
@@ -26,6 +28,7 @@ namespace suble_qt {
 
 PropertiesDialog::PropertiesDialog(AssFile const& ass, QWidget *parent) : QDialog(parent) {
 	setWindowTitle(T("Script Properties"));
+	setWindowIcon(Icon("properties_toolbutton"));   // as Aegisub's dialog_properties.cpp: SetIcons(GETICONS(properties_toolbutton))
 	setObjectName("propertiesDialog");
 	auto qs = [](std::string_view s) { return QString::fromUtf8(s.data(), int(s.size())); };
 

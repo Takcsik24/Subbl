@@ -64,6 +64,12 @@ picture); menu bar (File, Edit, Subtitle, Screen, Automation, View, Help); toolb
 
 Removed: audio waveform panel, horizontal zoom, vertical zoom, audio volume, play / play current line / stop buttons, current time and frame display, the box with time relative to the subtitle start and end.
 
+Window icons: a dialog that sets an icon in Aegisub (`SetIcons(GETICONS(...))`) wears the same picture
+in Suble: Attachments, Open Autosave, Fonts Collector, Export, Options, Spell Checker, Styles Manager,
+Style Editor, Properties, Select Lines, Styling Assistant and Translation Assistant. Aegisub's other
+dialogs, as Select Color, show no icon on Windows; Suble's keep the program's icon, as Qt gives every
+window one and taking it off means working round Qt's own window icons (the owner's choice).
+
 ### Toolbar (in order)
 
 New subtitles, Open a subtitles file, Save the current subtitles, Zoom image in, Zoom image out, Open the styles manager, Open script properties info, Open fonts collector, Open automation manager, Open styling assistant, Open translation assistant, Open spell checker, Configure Aegisub, Cycle through tag hiding modes.
