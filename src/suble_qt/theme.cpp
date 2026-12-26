@@ -13,9 +13,12 @@ namespace suble_qt::theme {
 namespace {
 QPalette DarkPalette() {
 	// The usual Qt dark set, dark enough for the editor colours that come with it.
-	QPalette p;
 	const QColor window(0x35, 0x35, 0x35), base(0x2a, 0x2a, 0x2a), text(0xf0, 0xf0, 0xf0),
 	             disabled(0x7f, 0x7f, 0x7f), highlight(0x2a, 0x82, 0xda);
+	// Built from the button and window colours, so the shades (Light, Midlight, Mid, Dark, Shadow) are
+	// worked out from them: a default palette would keep the light theme's, and Fusion etches disabled
+	// text with Light, which on this window would be a white copy behind every greyed-out item.
+	QPalette p(window, window);
 	p.setColor(QPalette::Window, window);
 	p.setColor(QPalette::WindowText, text);
 	p.setColor(QPalette::Base, base);

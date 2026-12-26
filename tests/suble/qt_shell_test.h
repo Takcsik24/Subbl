@@ -89,6 +89,7 @@
 #include <QImage>
 #include <QScrollBar>
 #include <QSlider>
+#include <QStyleOptionSlider>
 #include <QTableView>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
@@ -3192,6 +3193,83 @@ private Q_SLOTS:
 		suble_qt::colours::SetTheme("No Such Theme");
 		QCOMPARE(suble_qt::colours::CurrentTheme(), QString("Factory"));
 		QCOMPARE(suble_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+	}
+
+	void disabledMenuItemsHaveNoWhiteShadowInTheDarkTheme() {
+		// Fusion etches greyed-out text with the palette's Light; Suble's dark palette must have a dark
+		// one, or every disabled item in a menu has a white copy behind it
+		if (QApplication::style()->name().compare("fusion", Qt::CaseInsensitive) != 0)
+			QSKIP("the etched disabled text is Fusion's");
+		auto restore = qScopeGuard([] {
+			QSettings().remove("interface/theme");
+			suble_qt::theme::Apply();
+		});
+		suble_qt::theme::SetCurrent(suble_qt::theme::Mode::Dark);
+		suble_qt::theme::Apply();
+		QMenu menu;
+		menu.addAction("Paste Lines")->setEnabled(false);
+		menu.ensurePolished();
+		menu.adjustSize();
+		const QImage img = menu.grab().toImage().convertToFormat(QImage::Format_RGB32);
+		int bright = 0;
+		for (int y = 0; y < img.height(); ++y)
+			for (int x = 0; x < img.width(); ++x)
+				if (img.pixelColor(x, y).lightness() > 200) ++bright;
+		QCOMPARE(bright, 0);
+	}
+
+	void thePageSliderTicksAreInTheTextColour() {
+		// Qt's Windows 11 style draws a slider's ticks in the palette's text colour; Fusion draws them in
+		// a shade darker than the window, which a dark window hides, and in the highlight's outline while
+		// the slider has the keyboard's focus. Suble gives Fusion's the text colour; other styles keep
+		// their own (Windows Vista's, on Windows Server, draws the system's grey ones).
+		if (QApplication::style()->name().compare("fusion", Qt::CaseInsensitive) != 0)
+			QSKIP("Suble changes only Fusion's slider ticks");
+		auto restore = qScopeGuard([] {
+			QSettings().remove("interface/theme");
+			suble_qt::theme::Apply();
+		});
+		for (auto mode : {suble_qt::theme::Mode::Dark, suble_qt::theme::Mode::Light}) {
+			suble_qt::theme::SetCurrent(mode);
+			suble_qt::theme::Apply();
+			QTemporaryDir dir;
+			MainWindow w;
+			w.resize(1000, 700);
+			w.show();
+			QVERIFY(QTest::qWaitForWindowExposed(&w));
+			QVERIFY(w.OpenFile(WriteAss(dir)));
+			QString err;
+			QVERIFY2(w.OpenImages(WriteImages(dir, 5, 80, 120), &err), qPrintable(err));
+			QSlider *slider = w.seekBar();
+			QCOMPARE(slider->tickPosition(), QSlider::TicksBelow);
+			for (bool keyboard_focus : {false, true}) {
+				if (keyboard_focus) {
+					slider->setFocus(Qt::TabFocusReason);
+					QCoreApplication::processEvents();
+				}
+				const QImage img = slider->grab().toImage().convertToFormat(QImage::Format_RGB32);
+				QStyleOptionSlider opt;
+				opt.initFrom(slider);
+				opt.orientation = Qt::Horizontal;
+				opt.minimum = slider->minimum();
+				opt.maximum = slider->maximum();
+				opt.tickPosition = slider->tickPosition();
+				const QRect handle = slider->style()->subControlRect(QStyle::CC_Slider, &opt,
+				                                                     QStyle::SC_SliderHandle, slider);
+				// the ticks are under the handle; the colour nearest the text's among the pixels there
+				const QColor text = slider->palette().color(QPalette::Text);
+				const qreal dpr = img.devicePixelRatio();
+				int nearest = 1000;
+				for (int y = int((handle.bottom() + 1) * dpr); y < img.height(); ++y)
+					for (int x = 0; x < img.width(); ++x) {
+						const QColor c = img.pixelColor(x, y);
+						nearest = std::min(nearest, std::abs(c.lightness() - text.lightness()));
+					}
+				// Fusion's own would be the window's colour, 40% darker, or the highlight's outline
+				QVERIFY2(nearest < 80, qPrintable(QString("mode %1, focus %2: no tick near the text colour (%3 off)")
+				                                      .arg(int(mode)).arg(keyboard_focus).arg(nearest)));
+			}
+		}
 	}
 
 	void themeModeIsDarkByDefault() {

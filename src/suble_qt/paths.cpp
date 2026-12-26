@@ -37,6 +37,11 @@ QString InstalledDataFolder() {
 	// the app bundle's SharedSupport, as Aegisub's ?data there (GetBundleSharedSupportDirectory)
 	return QDir::cleanPath(ProgramFolder() + QStringLiteral("/../SharedSupport"));
 #elif defined(SUBLE_P_DATA)
+	// share/suble beside the program's bin folder first, so that a copy moved or mounted elsewhere
+	// (the AppImage, mounted at a new path each run) finds its own data; for an ordinary install
+	// that is the same folder as the one it was built for
+	const QString beside = QDir::cleanPath(ProgramFolder() + QStringLiteral("/../share/suble"));
+	if (QFileInfo(beside).isDir()) return beside;
 	return QStringLiteral(SUBLE_P_DATA);
 #else
 	return {};
