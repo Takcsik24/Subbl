@@ -3241,6 +3241,10 @@ private Q_SLOTS:
 		// Windows draws no icon on a dialog frame without the system menu
 		const auto ex = GetWindowLongPtrW(reinterpret_cast<HWND>(picker.winId()), GWL_EXSTYLE);
 		QVERIFY(ex & WS_EX_DLGMODALFRAME);
+		// and no icon handed to it, which Windows would show on that frame too
+		const HWND hwnd = reinterpret_cast<HWND>(picker.winId());
+		QCOMPARE(SendMessageW(hwnd, WM_GETICON, ICON_SMALL, 0), LRESULT(0));
+		QCOMPARE(SendMessageW(hwnd, WM_GETICON, ICON_BIG, 0), LRESULT(0));
 #endif
 		picker.close();
 		// and one with its own is left alone

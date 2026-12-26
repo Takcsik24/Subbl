@@ -19,6 +19,13 @@
 #include <QEvent>
 #include <QWindow>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace suble_qt {
 
 void TakeOffTheProgramIcon(QWidget *dialog) {
@@ -33,6 +40,16 @@ void TakeOffTheProgramIcon(QWidget *dialog) {
 	flags &= ~Qt::WindowSystemMenuHint;
 	flags |= Qt::CustomizeWindowHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint;
 	window->setFlags(flags);
+#ifdef Q_OS_WIN
+	// That frame hides only the window class's icon. Qt also hands every window the program's icon
+	// (a window's icon falls back to the application's, the exe's own), which Windows shows on any
+	// frame, so take that back too; Qt has no empty icon to give, as an empty one falls back again.
+	const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+	SendMessageW(hwnd, WM_SETICON, ICON_SMALL, 0);
+	SendMessageW(hwnd, WM_SETICON, ICON_BIG, 0);
+	SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+	             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#endif
 }
 
 namespace {
