@@ -702,6 +702,7 @@ if qt6_dep.found()
         'src/suble_qt/attachments_dialog.cpp',
         'src/suble_qt/autosave_dialog.cpp',
         'src/suble_qt/colours.cpp',
+        'src/suble_qt/dialog_icons.cpp',
         'src/suble_qt/edit_bar.cpp',
         'src/suble_qt/grid_delegate.cpp',
         'src/suble_qt/theme.cpp',

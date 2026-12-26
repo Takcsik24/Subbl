@@ -1,5 +1,7 @@
 #include "spellcheck_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "custom_words_dialog.h"
 #include "dictionary_dialog.h"
@@ -45,6 +47,7 @@ QPushButton *SpellcheckDialog::button(QString const& name) const {
 
 SpellcheckDialog::SpellcheckDialog(suble::Document &doc, QWidget *parent) : QDialog(parent), doc_(doc) {
 	setWindowTitle(T("Spell Checker"));
+	setWindowIcon(Icon("spellcheck_toolbutton"));   // as Aegisub's dialog_spellchecker.cpp: SetIcons(GETICONS(spellcheck_toolbutton))
 	setObjectName("spellChecker");
 
 	word_ = new QLineEdit(this);

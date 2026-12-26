@@ -54,6 +54,13 @@
 
 #include "../../src/suble_qt/search_dialog.h"
 #include "../../src/suble_qt/select_lines_dialog.h"
+#include "../../src/suble_qt/dialog_icons.h"
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>   // the dialog frame's extended style, for the icon test
+#endif
 #include <QClipboard>
 #include <algorithm>
 #include <cmath>
@@ -3193,6 +3200,55 @@ private Q_SLOTS:
 		suble_qt::colours::SetTheme("No Such Theme");
 		QCOMPARE(suble_qt::colours::CurrentTheme(), QString("Factory"));
 		QCOMPARE(suble_qt::colours::Get("Subtitle/Syntax/Tags"), QColor(90, 90, 90));
+	}
+
+	void dialogsWearAegisubsIconsOrNone() {
+		// Aegisub's dialogs that set an icon (SetIcons(GETICONS(...))) wear their toolbar or menu
+		// picture; the others show none, where Qt would give them the program's
+		auto same = [](QWidget const &d, const char *name) {
+			return d.windowIcon().cacheKey() == suble_qt::Icon(name).cacheKey() && !d.windowIcon().isNull();
+		};
+		QTemporaryDir dir;
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		suble::Document &doc = w.document();
+		QVERIFY(same(suble_qt::AttachmentsDialog(doc), "attach_button"));
+		QVERIFY(same(suble_qt::AutosaveDialog(), "open_toolbutton"));
+		QVERIFY(same(suble_qt::FontsCollectorDialog(doc, dir.path()), "font_collector_button"));
+		QVERIFY(same(suble_qt::ExportDialog("", "UTF-8", suble::ExportFormat::Ass), "export_menu"));
+		QVERIFY(same(suble_qt::OptionsDialog(3), "options_button"));
+#ifdef SUBLE_HUNSPELL
+		QVERIFY(same(suble_qt::SpellcheckDialog(doc), "spellcheck_toolbutton"));
+#endif
+		QVERIFY(same(suble_qt::StyleManagerDialog(doc, {}), "style_toolbutton"));
+		QVERIFY(same(suble_qt::StyleEditorDialog(AssStyle(), {}), "style_toolbutton"));
+		QVERIFY(same(suble_qt::PropertiesDialog(doc.Ass()), "properties_toolbutton"));
+		QVERIFY(same(suble_qt::SelectLinesDialog(doc), "select_lines_button"));
+		QVERIFY(same(suble_qt::StylingAssistantDialog(doc), "styling_toolbutton"));
+		QVERIFY(same(suble_qt::TranslationAssistantDialog(doc), "translation_toolbutton"));
+
+		// one without: its title bar keeps the close button but not the system menu, which carries
+		// the icon on Windows (only there does Suble take it off; here the tests ask for it)
+		suble_qt::InstallDialogIcons(QCoreApplication::instance(), true);
+		suble_qt::ColorPickerDialog picker(agi::Color(255, 255, 255), false, &w);
+		picker.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&picker));
+		QVERIFY(picker.isVisible());
+		QVERIFY(!(picker.windowHandle()->flags() & Qt::WindowSystemMenuHint));
+		QVERIFY(picker.windowHandle()->flags() & Qt::WindowCloseButtonHint);
+		QVERIFY(picker.windowHandle()->flags() & Qt::WindowTitleHint);
+#ifdef Q_OS_WIN
+		// Windows draws no icon on a dialog frame without the system menu
+		const auto ex = GetWindowLongPtrW(reinterpret_cast<HWND>(picker.winId()), GWL_EXSTYLE);
+		QVERIFY(ex & WS_EX_DLGMODALFRAME);
+#endif
+		picker.close();
+		// and one with its own is left alone
+		suble_qt::FontsCollectorDialog fonts(doc, dir.path(), &w);
+		fonts.show();
+		QVERIFY(QTest::qWaitForWindowExposed(&fonts));
+		QVERIFY(fonts.windowHandle()->flags() & Qt::WindowSystemMenuHint);
+		fonts.close();
 	}
 
 	void disabledMenuItemsHaveNoWhiteShadowInTheDarkTheme() {

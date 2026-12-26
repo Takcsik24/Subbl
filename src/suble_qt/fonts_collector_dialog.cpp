@@ -1,5 +1,7 @@
 #include "fonts_collector_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "suble/document.h"
 
@@ -50,6 +52,7 @@ QColor LogColour(int colour, QPalette const& palette) {
 FontsCollectorDialog::FontsCollectorDialog(suble::Document &doc, QString const& script_folder, QWidget *parent)
 : QDialog(parent), doc_(doc), script_folder_(script_folder) {
 	setWindowTitle(T("Fonts Collector"));
+	setWindowIcon(Icon("font_collector_button"));   // as Aegisub's dialog_fonts_collector.cpp: SetIcons(GETICONS(font_collector_button))
 	setObjectName("fontsCollector");
 
 	auto *mode_box = new QGroupBox(T("Action"), this);

@@ -1,5 +1,7 @@
 #include "autosave_dialog.h"
 
+#include "icons.h"
+
 #include "i18n.h"
 #include "paths.h"
 
@@ -47,6 +49,7 @@ QString Autosave::PathFor(QString const& name, QDateTime const& when) {
 
 AutosaveDialog::AutosaveDialog(QWidget *parent) : QDialog(parent) {
 	setWindowTitle(T("Open autosave file"));
+	setWindowIcon(Icon("open_toolbutton"));   // as Aegisub's dialog_autosave.cpp: SetIcons(GETICONS(open_toolbutton))
 	setObjectName("autosave");
 
 	auto *files_box = new QGroupBox(T("Files"), this);
