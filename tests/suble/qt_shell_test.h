@@ -1502,9 +1502,12 @@ private Q_SLOTS:
 		QString clipped = QString::fromStdString(w.document().Line(text)->Text.get());
 		QVERIFY2(clipped.contains("\\clip(100,120,300,520)"), qPrintable(clipped));
 
-		// the page outside it is shaded, the rectangle drawn, and every corner is a feature
+		// the page outside it is shaded, the rectangle drawn, and every corner is a feature: Aegisub's
+		// ClipCorner, a small circle (DRAG_SMALL_CIRCLE), not the drag tool's square
 		auto const &marks = w.screen()->CurrentToolMarks().front();
-		QCOMPARE(marks.handles.size(), size_t(4));
+		QCOMPARE(marks.small_circles.size(), size_t(4));
+		QVERIFY(marks.handles.empty());
+		QCOMPARE(marks.active_small_circle, size_t(-1));
 		bool shaded = false, outlined = false;
 		for (auto const &drawn : marks.shapes) {
 			if (drawn.kind == suble_qt::VisualTools::Shape::Kind::Shade) shaded = !drawn.inverted;
@@ -1515,6 +1518,11 @@ private Q_SLOTS:
 		// a corner drags on its own, with the one across from it staying put
 		QVERIFY(w.screen()->on_press(0, QPointF(300 / units, 520 / units), QPoint(0, 0)));
 		w.screen()->on_drag(QPointF(200, 300), QPoint(0, 0));
+		{
+			// while it is dragged it is Aegisub's active feature, in the brighter highlight
+			auto const &dragged = w.screen()->CurrentToolMarks().front();
+			QCOMPARE(dragged.active_small_circle, size_t(3));   // the bottom right one
+		}
 		w.screen()->on_release();
 		clipped = QString::fromStdString(w.document().Line(text)->Text.get());
 		QVERIFY2(clipped.contains("\\clip(100,120,400,600)"), qPrintable(clipped));

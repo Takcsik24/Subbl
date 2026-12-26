@@ -114,6 +114,8 @@ public:
 		std::vector<VisualTools::Shape> shapes;   ///< what the rotation and clip tools draw
 		std::vector<VisualTools::Marks::Point> points;   ///< the vector clip's control points
 		std::vector<QPointF> triangles; ///< Aegisub's DRAG_BIG_TRIANGLE features (an \org point)
+		std::vector<QPointF> small_circles;   ///< Aegisub's DRAG_SMALL_CIRCLE features (the clip's corners)
+		size_t active_small_circle = size_t(-1);   ///< the one being dragged
 		std::vector<QPointF> handles;   ///< Aegisub's position features: a square with a cross
 		std::vector<bool> selected;     ///< which belong to selected lines
 		size_t active_handle = size_t(-1);   ///< the one being dragged, drawn in its own colour
@@ -122,6 +124,7 @@ public:
 		bool operator==(ToolMarks const &o) const {
 			return page == o.page && handles == o.handles && selected == o.selected && points == o.points &&
 			       active_handle == o.active_handle && triangles == o.triangles &&
+			       small_circles == o.small_circles && active_small_circle == o.active_small_circle &&
 			       scale_at == o.scale_at && scale_x == o.scale_x && scale_y == o.scale_y &&
 			       shapes.size() == o.shapes.size() &&
 			       std::equal(shapes.begin(), shapes.end(), o.shapes.begin(),

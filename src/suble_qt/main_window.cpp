@@ -2453,7 +2453,7 @@ void MainWindow::RefreshToolMarks() {
 		if (units > 0) tools_.SetViewScale(screen_->Scale() / units);
 		const auto marks = tools_.MarksFor(page);
 		if (marks.handles.empty() && !marks.scale_at && marks.shapes.empty() && marks.triangles.empty() &&
-		    marks.points.empty())
+		    marks.points.empty() && marks.small_circles.empty())
 			continue;
 		if (units <= 0) continue;
 		ScreenWidget::ToolMarks out;
@@ -2464,6 +2464,8 @@ void MainWindow::RefreshToolMarks() {
 		for (auto &shape : out.shapes)
 			for (QPointF &point : shape.points) point /= units;
 		for (QPointF const &point : marks.triangles) out.triangles.push_back(point / units);
+		for (QPointF const &point : marks.small_circles) out.small_circles.push_back(point / units);
+		out.active_small_circle = marks.active_small_circle;
 		for (QPointF const &handle : marks.handles) out.handles.push_back(handle / units);
 		out.selected = marks.selected;
 		out.active_handle = marks.active_handle;

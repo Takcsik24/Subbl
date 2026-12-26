@@ -127,6 +127,8 @@ public:
 		std::vector<Point> points;           ///< the vector clip's control points
 		std::vector<Shape> shapes;           ///< what the rotation, clip and vector clip tools draw
 		std::vector<QPointF> triangles;      ///< Aegisub's DRAG_BIG_TRIANGLE features (the \org point)
+		std::vector<QPointF> small_circles;  ///< Aegisub's DRAG_SMALL_CIRCLE features (the clip's corners)
+		size_t active_small_circle = size_t(-1);   ///< which of them is being dragged
 		std::vector<QPointF> handles;        ///< one per line that can be dragged on this page
 		std::vector<bool> selected;          ///< which of them belong to selected lines
 		size_t active_handle = size_t(-1);   ///< which of them is the line being dragged
