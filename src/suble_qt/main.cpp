@@ -3,7 +3,6 @@
 #include "paths.h"
 #include "translations.h"
 #include "main_window.h"
-#include "dialog_icons.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -54,7 +53,6 @@ int main(int argc, char **argv) {
 	suble_qt::paths::Init();   // ?data, ?user and the portable folder
 	suble_qt::language::Load();   // the interface language, before anything is built
 	suble_qt::theme::Apply();     // dark or light, before any window is built
-	suble_qt::InstallDialogIcons(&app);   // a dialog shows no icon unless it has its own, as Aegisub's
 	suble_qt::MainWindow window;
 	window.showMaximized();   // Aegisub starts maximized when it was left maximized; Suble always does
 	// the files it was started with, as Aegisub opens its command line once its window is up (main.cpp)
