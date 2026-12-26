@@ -12,6 +12,8 @@
 #include "autosave_dialog.h"
 #include "export_dialog.h"
 #include "fonts_collector_dialog.h"
+#include "automation.h"
+#include "automation_dialog.h"
 #include "log_window.h"
 #include "i18n.h"
 #include "options_dialog.h"
@@ -189,8 +191,154 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 	pane_zoom_ = window_scale_;
 	ShowZoom();
 	doc_.Subscribe([this](suble::DocumentChange const &c) { OnDocumentChanged(c); });
+	// Automation: the scripts every file shares and the ones this file names (Aegisub's
+	// config::global_scripts and c->local_scripts), and the menu that lists their macros
+	local_scripts_ = std::make_unique<automation::LocalScriptManager>(
+	    doc_, [this] { return path_.isEmpty() ? opened_from_ : path_; }, this);
+	local_scripts_->AddScriptChangeListener([this] { RegenerateAutomationMenu(); });
+	global_scripts_listener_ = automation::GlobalScripts().AddScriptChangeListener([this] { RegenerateAutomationMenu(); });
+	RegenerateAutomationMenu();
 	UpdateUi();
 	statusBar()->showMessage(T("Ready"));
+}
+
+MainWindow::~MainWindow() {
+	automation::GlobalScripts().RemoveScriptChangeListener(global_scripts_listener_);
+	delete automation_manager_;
+}
+
+// ---- Automation ----
+
+std::unique_ptr<automation::DocumentHost> MainWindow::MakeAutomationHost() {
+	automation::DocumentHost::Hooks hooks;
+	hooks.filename = [this] { return path_.isEmpty() ? opened_from_ : path_; };
+	QPointer<MainWindow> self(this);
+	hooks.status = [self](QString const &text, int timeout) { if (self) self->statusBar()->showMessage(text, timeout); };
+	hooks.window = this;
+	return std::make_unique<automation::DocumentHost>(doc_, std::move(hooks));
+}
+
+automation::Macro *MainWindow::FindMacro(std::string const &name) const {
+	for (automation::Macro *macro : automation::GlobalScripts().GetMacros())
+		if (macro->Name() == name) return macro;
+	for (automation::Macro *macro : local_scripts_->GetMacros())
+		if (macro->Name() == name) return macro;
+	return nullptr;
+}
+
+bool MainWindow::RunMacro(std::string const &name) {
+	automation::Macro *macro = FindMacro(name);
+	if (!macro) return false;
+	auto host = MakeAutomationHost();
+	if (!macro->Validate(*host)) return false;
+	macro->Run(*host);
+	FollowSelection();
+	UpdateUi();
+	return true;
+}
+
+void MainWindow::ValidateAutomationMenu(QMenu *menu) {
+	std::unique_ptr<automation::DocumentHost> host;
+	for (QAction *action : menu->actions()) {
+		const QString name = action->data().toString();
+		if (name.isEmpty()) continue;
+		automation::Macro *macro = FindMacro(name.toStdString());
+		if (!macro) continue;
+		if (!host) host = MakeAutomationHost();
+		if (macro->HasValidation()) action->setEnabled(macro->Validate(*host));
+		if (macro->IsToggle()) action->setChecked(macro->IsActive(*host));
+		action->setStatusTip(macro->Help());
+	}
+}
+
+void MainWindow::RegenerateAutomationMenu() {
+	if (!automation_menu_) return;
+	// Remove everything but automation manager and the separator
+	const QList<QAction *> items = automation_menu_->actions();
+	for (int i = int(items.size()) - 1; i >= 2; --i) {
+		QAction *item = items[i];
+		automation_menu_->removeAction(item);
+		if (QMenu *sub = item->menu()) sub->deleteLater();
+		item->deleteLater();
+	}
+
+	auto macros = automation::GlobalScripts().GetMacros();
+	auto local = local_scripts_->GetMacros();
+	macros.insert(macros.end(), local.begin(), local.end());
+	if (macros.empty()) {
+		automation_menu_->addAction(T("No Automation macros loaded"))->setEnabled(false);
+		return;
+	}
+
+	// Aegisub's AutomationMenu::WorkItem: a '/' in a macro's name puts it in a submenu
+	struct WorkItem {
+		QString displayname;
+		automation::Macro *command = nullptr;
+		std::vector<WorkItem> subitems;
+
+		WorkItem *FindOrMakeSubitem(QString const &name) {
+			auto sub = std::find_if(subitems.begin(), subitems.end(), [&](WorkItem const &item) { return item.displayname == name; });
+			if (sub != subitems.end()) return &*sub;
+			subitems.push_back({name, nullptr, {}});
+			return &subitems.back();
+		}
+
+		void Sort(QCollator const &comp) {
+			if (command) return;
+			for (auto &sub : subitems)
+				sub.Sort(comp);
+			std::sort(subitems.begin(), subitems.end(), [&](WorkItem const &a, WorkItem const &b) {
+				return comp.compare(a.displayname, b.displayname) < 0;
+			});
+		}
+	};
+
+	WorkItem top;
+	for (automation::Macro *macro : macros) {
+		const QStringList sections = macro->Display().split('/');
+		WorkItem *parent = &top;
+		for (int i = 0; i < sections.size(); ++i) {
+			if (i == sections.size() - 1)
+				parent->subitems.push_back({sections[i], macro, {}});
+			else
+				parent = parent->FindOrMakeSubitem(sections[i]);
+		}
+	}
+	QCollator collator;
+	top.Sort(collator);
+
+	std::function<void(WorkItem const &, QMenu *)> generate = [&](WorkItem const &item, QMenu *parent) {
+		for (auto const &sub : item.subitems) {
+			if (sub.command) {
+				QAction *action = parent->addAction(sub.displayname);
+				const std::string name = sub.command->Name();
+				action->setData(QString::fromStdString(name));
+				action->setStatusTip(sub.command->Help());
+				action->setCheckable(sub.command->IsToggle());
+				connect(action, &QAction::triggered, this, [this, name] { RunMacro(name); });
+			}
+			else {
+				QMenu *submenu = parent->addMenu(sub.displayname);
+				connect(submenu, &QMenu::aboutToShow, this, [this, submenu] { ValidateAutomationMenu(submenu); });
+				generate(sub, submenu);
+			}
+		}
+	};
+	generate(top, automation_menu_);
+}
+
+QDialog *MainWindow::AutomationManager() {
+	if (automation_manager_) {
+		automation_manager_->show();
+		automation_manager_->raise();
+		automation_manager_->activateWindow();
+		return automation_manager_;
+	}
+	auto *dialog = new AutomationDialog(*local_scripts_, automation::GlobalScripts(), this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	automation_manager_ = dialog;
+	dialog->show();
+	return dialog;
 }
 
 QPlainTextEdit *MainWindow::editBox() const { return edit_box_; }
@@ -338,6 +486,9 @@ void MainWindow::BuildMenus() {
 	auto *automation = AddMenu(T("A&utomation"));
 	AddAction(automation, "am/manager", T("&Automation Manager..."));
 	automation->addSeparator();
+	automation_menu_ = automation;
+	// Aegisub's CommandManager asks each entry's Validate and IsActive as the menu opens
+	connect(automation, &QMenu::aboutToShow, this, [this, automation] { ValidateAutomationMenu(automation); });
 
 	auto *view = AddMenu(T("Vie&w"));
 	AddAction(view, "app/language", T("&Language..."));
@@ -947,6 +1098,7 @@ void MainWindow::WireActions() {
 	on("screen/open", [this] { OpenImagesDialog(); });
 	on("screen/close", [this] { doc_.ClearPages(); });
 	on("app/options", [this] { OpenOptions(); });
+	on("am/manager", [this] { AutomationManager(); });
 	on("image/mode/link", [this] { ChangeImageModeFromMenu(true); });
 	on("image/mode/embed", [this] { ChangeImageModeFromMenu(false); });
 	{
@@ -2969,7 +3121,9 @@ void MainWindow::UpdateUi() {
 bool MainWindow::NewDocument() {
 	if (!ConfirmDiscard()) return false;
 	path_.clear();
+	opened_from_.clear();
 	doc_.NewEmpty();
+	local_scripts_->Reload();
 	RefreshPages();
 	UpdateUi();
 	return true;
@@ -3081,6 +3235,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error, QString const &ch
 		return fail(QString::fromStdString(err));
 	// An imported ASS script has no project yet, so Save asks for a .suble name.
 	path_ = project ? path : QString();
+	opened_from_ = path;
 	RecentAdd("Subtitle", path);
 	if (project) BackupOnOpen(path);
 	DecideLoadLinked();
@@ -3089,6 +3244,7 @@ bool MainWindow::OpenFile(QString const &path, QString *error, QString const &ch
 	ApplyDefaultZoom();   // a newly opened project starts at the default zoom (or fitted if wider)
 	FollowSelection();
 	UpdateUi();
+	local_scripts_->Reload();   // Aegisub's LocalScriptManager listens for a file being opened
 	return true;
 }
 

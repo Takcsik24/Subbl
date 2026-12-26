@@ -622,6 +622,48 @@ Advanced: Video entry renamed Text Rendering; Subtitles provider renamed Text pr
 - Aegisub Lua scripts and macros run unchanged where they do not depend on time or video.
 - Unknown header sections and extradata are preserved.
 
+### Automation
+
+Automation 4 Lua as Aegisub has it, through a small host of Suble's own (`src/suble_qt/automation.cpp`,
+the lean host of `docs/suble/spike-headless`) that follows Aegisub's `LuaScript`, `LuaCommand`,
+`LuaThreadedCall`, `LuaProgressSink`, `AutoloadScriptManager` and `LocalScriptManager` line by line.
+The subtitles object scripts change (`LuaAssFile`) and the `aegisub.*` functions are Aegisub's own
+files, shared with it through `auto4_host.h`, so a script sees exactly what it sees in Aegisub.
+
+- **Scripts**: `.lua` and `.moon` files, loaded from the autoload folders when Suble starts (Aegisub's
+  "Path/Automation/Autoload", `?user/automation/autoload/|?data/automation/autoload/`, several at once as
+  Aegisub loads them), with Aegisub's include folders ("Path/Automation/Include") and its `?cache/auto4cache`
+  for compiled MoonScript. The ones a file names in its "Automation Scripts" are loaded when it is opened,
+  after Aegisub's question whether to trust their authors; `~` is the file's own folder and `$` the
+  "Path/Automation/Base" folder, which Suble decodes (Aegisub uses that option undecoded there, so a `$`
+  script is never found). A new file has none.
+- **Automation menu**: Automation Manager, a separator, then every macro, sorted, a `/` in a macro's name
+  making a submenu, or "No Automation macros loaded" (Aegisub's `AutomationMenu`). As the menu opens,
+  each macro's validation function decides whether its entry can be used and gives the help shown in
+  the status bar, and a macro with an is-active function is a check entry, ticked while it is active.
+- **Running a macro**: on a background thread behind Aegisub's progress window (a raised panel with no
+  caption: the title, a bar, the task, Cancel, and below them what the script writes out with
+  `aegisub.debug.out` up to "Automation/Trace Level", 3). A run that wrote something, or failed, leaves the
+  window open with a Close button so it can be read. Its changes are one undo step named after the
+  macro, or one per undo point the script set; the lines it returns become the selection. A run that
+  fails or is cancelled changes nothing. Aegisub's Windows taskbar progress is left out.
+- **Automation Manager**: Aegisub's list (L for the file's own scripts, G for the autoload ones; red for
+  a script that failed to load, yellow for one with warnings) with Add, Remove, Reload, Show Info and
+  Rescan Autoload Dir; modeless, as Aegisub's. Adding and removing changes the file's "Automation Scripts".
+- **Messages**: errors and warnings that Aegisub gives with `wxLogError` and `wxLogWarning` (a script that
+  failed to load, a macro's validation error) are shown together in one message box, and go to the log.
+- **What a script can reach**: `text_extents` measures as Aegisub does (GDI on Windows, the toolkit's own
+  text measuring elsewhere, which there is Qt's); `aegisub.dialog.open` and `.save` are Qt's file dialogs;
+  the clipboard, `decode_path` (with `?script` for the file's folder), `file_name`, `gettext`,
+  `project_properties` and `set_status_text` work as in Aegisub. As in Aegisub with no video or audio
+  open, `frame_from_ms`, `ms_from_frame`, `video_size`, `keyframes` and `get_audio_selection` give nothing
+  (risks 5 and 6 below).
+- **Bundled**: Aegisub's include files, and of its autoload scripts the ones that suit pages: Clean Tags,
+  Strip tags, Add edgeblur and Make fullwidth. Kara-templater, karaoke auto-leadin and select overlaps
+  are about karaoke and timing, which Suble does not have, and are left out.
+- *Later*: script dialogs (`aegisub.dialog.display`); export filters in File > Export, which are already
+  registered and listed; the Automation page of the options; hotkeys for macros.
+
 ### Packages
 
 Suble is packaged as Aegisub is, on each system, from `packages/suble`; the icon every package uses is
@@ -641,8 +683,12 @@ icon as its corner logo), and the About picture at 1x and 2x.
   `aegisub3.iss` and its fragments, installing the same staged files without `config.ini`, so an
   installed copy keeps its settings in `%APPDATA%\Suble`. It registers `.suble` as Aegisub registers its
   own types, opening in Suble only when nothing else opens it already, and runs the VC++ runtime.
-  Left out from Aegisub's: automation scripts and DependencyControl, codecs, the update checker,
-  `installer_config.json` and the migration from old Aegisub installations.
+  Automation is installed as Aegisub's `fragment_automation.iss` installs it: the include files with the
+  program, read-only, and the bundled macros as the "Automation Scripts > Bundled macros" component.
+  Left out from Aegisub's: the karaoke and timing macros, the demos and DependencyControl, codecs, the
+  update checker, `installer_config.json` and the migration from old Aegisub installations.
+- **Automation files**: every package carries Aegisub's `automation/include` and the bundled autoload
+  scripts in `automation/` beside the other data (`?data/automation`), as Aegisub's packages do.
 - **Linux**, `meson install --tags suble`: the program into `bin`, its data into `share/suble`
   (Aegisub's `P_DATA`), a desktop entry, metainfo, hicolor icons and a MIME type for `.suble`, under the
   ID `io.github.takcsik24.Suble`. An installed copy takes its dictionaries from `/usr/share/hunspell`, as
@@ -672,7 +718,8 @@ icon as its corner logo), and the About picture at 1x and 2x.
 
 - `packages/suble/NOTICES.txt` holds the licence texts that travel with a Windows build: Suble and
   Aegisub's own (the 3-clause BSD `LICENCE`), each library the build links (Qt, libass, HarfBuzz,
-  FriBidi, GNU libiconv, FreeType, ICU, Hunspell with MySpell's notice), and the third-party code Qt
+  FriBidi, GNU libiconv, FreeType, ICU, Hunspell with MySpell's notice, LuaJIT with Lua's notice, and
+  LPeg, which Aegisub's Lua support carries), and the third-party code Qt
   carries in the parts of it Suble ships (Qt Core, GUI, Widgets and Network on Windows x64, as qtbase's
   `qt_attribution.json` files give them). `tools/make-notices.py` builds it, pinned to the versions
   the build uses; run it again after updating a wrap or the Qt version.
@@ -693,7 +740,7 @@ icon as its corner logo), and the About picture at 1x and 2x.
 5. Scripts that read or write times on a page-slot timeline. *To test once Automation is in.* If scripts that need real timecodes misbehave on page slots, Suble may warn when such a script is run; to be decided on what the test shows.
 6. Scripts that assume a single `PlayRes` when pages differ. *To test once Automation is in.*
 7. Whether target users' scripts use the Effect field. *Resolved:* only `bubble N` and `text N` mean anything to Suble; any other Effect text is left alone and ignored, and the owner expects those two to be rare outside Suble. libass gives no meaning to them either: it acts only on an Effect starting exactly with `Banner;`, `Scroll up;` or `Scroll down;` and passes anything else with a debug message (`ass_parse.c` `ass_apply_transition_effects`). Karaoke templates do not matter to Suble, which keeps no timings; Aegisub's Apply karaoke template is offered only when a line's Effect starts with `template` (`kara-templater.lua` `macro_can_template`), and karaoke tags are warned about. Automation scripts that rewrite Effect belong to editing, which comes after the translating and checking the bubbles serve; editors mask the original text and drop the bubble lines and their numbers anyway.
-8. Licences of reused code, Qt PDF and added libraries. *Resolved:* section 14's licences note covers the Windows build, and Suble does not use Qt PDF. Aegisub's icons are part of the Aegisub project and under its `LICENCE`; the perspective tool's icons come from arch1t3cht's fork, which uses Aegisub's licence and is meant to go upstream. `subprojects/iconv`, as Aegisub vendors it, had `COPYING` (the GPL, for libiconv's program) but not the `COPYING.LIB` its README names for the library, which upstream Aegisub lacks too; Suble adds it, the GNU Library General Public License version 2 that libiconv 1.13's headers name, as libiconv ships it, and `NOTICES.txt` takes the library's text from it. LuaJIT and Lua join the notices when Automation links them.
+8. Licences of reused code, Qt PDF and added libraries. *Resolved:* section 14's licences note covers the Windows build, and Suble does not use Qt PDF. Aegisub's icons are part of the Aegisub project and under its `LICENCE`; the perspective tool's icons come from arch1t3cht's fork, which uses Aegisub's licence and is meant to go upstream. `subprojects/iconv`, as Aegisub vendors it, had `COPYING` (the GPL, for libiconv's program) but not the `COPYING.LIB` its README names for the library, which upstream Aegisub lacks too; Suble adds it, the GNU Library General Public License version 2 that libiconv 1.13's headers name, as libiconv ships it, and `NOTICES.txt` takes the library's text from it. LuaJIT (with Lua's notice) and LPeg are in the notices now that Automation links them; the bundled scripts carry their own licences in the files (Clean Tags' MIT notice) or are Aegisub's.
 
 ## 16. Phases
 

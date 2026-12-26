@@ -52,6 +52,13 @@ cp -R "${SRC_DIR}/dictionaries" "${APP}/Contents/SharedSupport/dictionaries"
 # Aegisub's gettext catalogues, which Suble reads as they are
 mkdir -p "${APP}/Contents/SharedSupport/locale"
 cp "${SRC_DIR}"/po/*.po "${APP}/Contents/SharedSupport/locale/"
+# Aegisub's Lua include files and the autoload scripts that suit pages, where Aegisub.app keeps its automation
+mkdir -p "${APP}/Contents/SharedSupport/automation/autoload"
+cp -R "${SRC_DIR}/automation/include" "${APP}/Contents/SharedSupport/automation/include"
+find "${APP}/Contents/SharedSupport/automation/include" -name meson.build -delete
+for script in cleantags-autoload.lua macro-1-edgeblur.lua macro-2-mkfullwitdh.lua strip-tags.lua; do
+  cp "${SRC_DIR}/automation/autoload/${script}" "${APP}/Contents/SharedSupport/automation/autoload/"
+done
 
 echo "---- Bundling Qt and the libraries ----"
 # The program loads Qt through @rpath, and meson gives it no rpath for Qt's

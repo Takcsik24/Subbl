@@ -44,6 +44,11 @@ class QTimer;
 
 namespace suble_qt {
 
+namespace automation {
+class DocumentHost;
+class LocalScriptManager;
+class Macro;
+}
 class SearchDialog;
 class SelectLinesDialog;
 
@@ -57,6 +62,7 @@ class ScreenWidget;
 class MainWindow : public QMainWindow {
 public:
 	explicit MainWindow(QWidget *parent = nullptr);
+	~MainWindow() override;
 
 	// Panels, exposed so tests can check the layout.
 	QListWidget *pagesPanel() const { return pages_; }
@@ -248,7 +254,30 @@ public:
 	QToolBar *mainToolBar() const { return toolbar_; }
 	QAction *actionByName(const QString &name) const;
 
+	// ---- Automation ----
+	/// The scripts the open file names (Aegisub's c->local_scripts)
+	automation::LocalScriptManager &LocalScripts() { return *local_scripts_; }
+	QMenu *automationMenu() const { return automation_menu_; }
+	/// What a macro sees of this window's document
+	std::unique_ptr<automation::DocumentHost> MakeAutomationHost();
+	/// Automation > Automation Manager: shows the (modeless) manager, or raises the open one.
+	QDialog *AutomationManager();
+	/// Run a macro by its command name ("automation/lua/<script>/<macro>"), as Aegisub's cmd::call:
+	/// only when its validation function lets it. Returns false when there is no such macro or it
+	/// may not run now.
+	bool RunMacro(std::string const &name);
+	/// Ask each macro entry of a menu whether it may run now, and whether a toggle is on
+	void ValidateAutomationMenu(QMenu *menu);
+
 private:
+	void RegenerateAutomationMenu();
+	automation::Macro *FindMacro(std::string const &name) const;
+
+	QMenu *automation_menu_ = nullptr;
+	std::unique_ptr<automation::LocalScriptManager> local_scripts_;
+	int global_scripts_listener_ = 0;
+	QPointer<QDialog> automation_manager_;
+	QString opened_from_;   ///< the file the document came from, the project or an imported script
 	QPointer<QDialog> styles_manager_;
 	QPointer<QDialog> line_style_editor_;   ///< the editor the edit box's Edit button opens
 	QPointer<QDialog> log_window_;

@@ -41,7 +41,7 @@ function Copy-ToDirectory {
 
 # Keep in sync with the number of Write-Step calls below.
 $script:stepNum = 0
-$script:stepTotal = 9
+$script:stepTotal = 10
 
 # Report progress both via an interactive bar and a textual trail for CI logs.
 function Write-Step {
@@ -91,6 +91,16 @@ Copy-ToDirectory (Join-Path $SourceRoot 'dictionaries\*') (Join-Path $PortableOu
 
 Write-Step 'Copying themes'
 Copy-ToDirectory (Join-Path $SourceRoot 'themes\*') (Join-Path $PortableOutputDir 'themes') -Recurse
+
+Write-Step 'Copying automation'
+# Aegisub's Lua include files, which scripts include, and the autoload scripts that suit pages (Aegisub's
+# fragment_automation.iss puts them in automation\include and automation\autoload)
+$automationInclude = Join-Path $PortableOutputDir 'automation\include'
+Copy-ToDirectory (Join-Path $SourceRoot 'automation\include\*') $automationInclude -Recurse
+Get-ChildItem -Path $automationInclude -Recurse -Filter 'meson.build' | Remove-Item -Force
+foreach ($script in 'cleantags-autoload.lua', 'macro-1-edgeblur.lua', 'macro-2-mkfullwitdh.lua', 'strip-tags.lua') {
+    Copy-ToDirectory (Join-Path $SourceRoot "automation\autoload\$script") (Join-Path $PortableOutputDir 'automation\autoload')
+}
 
 Write-Step 'Deploying Qt'
 windeployqt --release --no-translations (Join-Path $PortableOutputDir 'suble.exe') | Out-Host

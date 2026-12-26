@@ -731,8 +731,14 @@ if qt6_dep.found()
         'src/suble_qt/paths.cpp',
         'src/suble_qt/translations.cpp',
         'src/suble_qt/screen_widget.cpp',
+        'src/suble_qt/automation.cpp',
+        'src/suble_qt/automation_dialog.cpp',
+        'src/suble_qt/progress_dialog.cpp',
+        # Aegisub's subtitles object and aegisub.* functions for Lua, shared with it (auto4_host.h)
+        'src/auto4_lua_api.cpp',
+        'src/auto4_lua_assfile.cpp',
     )
-    suble_qt_deps = suble_core_deps + [qt6_dep]
+    suble_qt_deps = suble_core_deps + [qt6_dep, luajit]
     suble_qt_args = suble_defines + ['-DQT_NO_KEYWORDS']
     if host_machine.system() != 'windows' and host_machine.system() != 'darwin'
         # where an installed copy keeps its data, as Aegisub's P_DATA (<prefix>/share/aegisub)
@@ -789,6 +795,13 @@ if qt6_dep.found()
     if suble_linux_install
         suble_share = get_option('prefix') / get_option('datadir')
         install_subdir('themes', install_dir: suble_share / 'suble', install_tag: 'suble')
+        # Aegisub's Lua include files and the autoload scripts that suit pages (automation/meson.build
+        # installs them into Aegisub's own share folder the same way)
+        install_subdir('automation/include', install_dir: suble_share / 'suble' / 'automation', install_tag: 'suble',
+                       exclude_files: ['meson.build', 'aegisub/meson.build', 'aegisub/internal/meson.build'])
+        install_data('automation/autoload/cleantags-autoload.lua', 'automation/autoload/macro-1-edgeblur.lua',
+                     'automation/autoload/macro-2-mkfullwitdh.lua', 'automation/autoload/strip-tags.lua',
+                     install_dir: suble_share / 'suble' / 'automation' / 'autoload', install_tag: 'suble')
         # Aegisub's gettext catalogues, which Suble reads as they are, from ?data/locale
         suble_catalogues = []
         foreach lang : fs.read('po/LINGUAS').split()
@@ -849,7 +862,8 @@ if qt6_dep.found()
                    depends: suble_exe)
     endif
     qt6 = import('qt6')
-    suble_qt_test_args = suble_defines
+    # the tests load Aegisub's Lua include files and the autoload scripts Suble ships from the source tree
+    suble_qt_test_args = suble_defines + ['-DSUBLE_SOURCE_ROOT="@0@"'.format(meson.project_source_root().replace('\\', '/'))]
     suble_qt_test_moc_args = []
     if conf.has('WITH_HUNSPELL')
         suble_qt_test_args += '-DSUBLE_HUNSPELL'

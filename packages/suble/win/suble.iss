@@ -141,6 +141,8 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
 Name: "main"; Description: "Main Files"; Types: full compact custom basic; Flags: fixed
+Name: "macros"; Description: "Automation Scripts"; Types: full basic
+Name: "macros\bundled"; Description: "Bundled macros"; Types: full basic
 Name: "dictionaries"; Description: "Spellcheck Dictionaries"; Types: full basic
 Name: "dictionaries\en_US"; Description: "English (US)"; Types: full basic
 Name: "translations"; Description: "Suble Translations"; Types: full basic
@@ -153,7 +155,11 @@ Name: "startmenuicon"; Description: "{cm:StartMenuIcon}"; GroupDescription: "{cm
 DestDir: {tmp}; Flags: dontcopy; Source: {#PICTURES_DIR}\wizard.bmp; DestName: welcome.bmp
 DestDir: {tmp}; Flags: dontcopy; Source: {#PICTURES_DIR}\wizard-small.bmp; DestName: aegisub.bmp
 ; the program as the portable copy has it, without what makes that copy portable
-Source: "{#STAGED_DIR}\*"; DestDir: {app}; Excludes: "\config.ini,\portable.txt,\locale,\dictionaries,vc_redist*.exe"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
+Source: "{#STAGED_DIR}\*"; DestDir: {app}; Excludes: "\config.ini,\portable.txt,\locale,\dictionaries,\automation,vc_redist*.exe"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
+; Automation as Aegisub's fragment_automation.iss installs it: the include files with the program, read-only,
+; and the bundled macros as their own component
+Source: "{#STAGED_DIR}\automation\include\*"; DestDir: {app}\automation\include; Flags: ignoreversion overwritereadonly uninsremovereadonly recursesubdirs createallsubdirs; Attribs: readonly; Components: main
+Source: "{#STAGED_DIR}\automation\autoload\*"; DestDir: {app}\automation\autoload; Flags: ignoreversion overwritereadonly uninsremovereadonly; Attribs: readonly; Components: macros\bundled
 Source: "{#STAGED_DIR}\dictionaries\catalog.json"; DestDir: {app}\dictionaries; Flags: ignoreversion; Components: main
 Source: "{#STAGED_DIR}\dictionaries\en_US.*"; DestDir: {app}\dictionaries; Flags: ignoreversion; Components: dictionaries\en_US
 Source: "{#STAGED_DIR}\dictionaries\README_en_US.txt"; DestDir: {app}\dictionaries; Flags: ignoreversion; Components: dictionaries\en_US

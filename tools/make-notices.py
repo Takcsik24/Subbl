@@ -74,6 +74,17 @@ LIBRARIES = [
              'the MPL 1.1.',
          texts=[GH + '/hunspell/hunspell/v1.7.2/license.hunspell', GH + '/hunspell/hunspell/v1.7.2/license.myspell',
                 GH + '/hunspell/hunspell/v1.7.2/COPYING.MPL']),
+    # Automation, at the commit subprojects/luajit.wrap pins
+    dict(name='LuaJIT', version='2.1 (04dca79)',
+         licence='MIT License (LuaJIT carries code from Lua 5.1, under the MIT License too; the text below '
+                 'gives both)',
+         how='Linked into suble.exe, for Automation.',
+         texts=[GH + '/LuaJIT/LuaJIT/04dca7911ea255f37be799c18d74c305b921c1a6/COPYRIGHT']),
+    dict(name='LPeg', version='0.10', licence='MIT License',
+         copyright=['Copyright (C) 2007 Lua.org, PUC-Rio.'],
+         how='Linked into suble.exe, as part of Aegisub\'s Lua support (libaegisub/lua/modules/lpeg.c), which '
+             'scripts reach as the "re" module.',
+         texts=[SPDX + '/MIT.txt']),
 ]
 
 # Qt's own third-party code, by the folder of its qt_attribution.json in qtbase. Qt says to acknowledge

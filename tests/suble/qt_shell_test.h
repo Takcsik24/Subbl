@@ -25,6 +25,9 @@
 #include "../../src/suble_qt/translation_assistant_dialog.h"
 #include "../../src/suble_qt/icons.h"
 #include "../../src/suble_qt/main_window.h"
+#include "../../src/suble_qt/automation.h"
+#include "../../src/suble_qt/automation_dialog.h"
+#include "../../src/suble_qt/progress_dialog.h"
 #include "../../src/suble_qt/screen_widget.h"
 #include "../../src/suble_qt/colours.h"
 #include "../../src/suble_qt/grid_delegate.h"
@@ -84,6 +87,7 @@
 #include <QTextCursor>
 #include <QListWidget>
 #include <QMenu>
+#include <QTimer>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QImage>
@@ -134,6 +138,12 @@ private Q_SLOTS:
 		QSettings().setValue("screen/fit_widest", false);   // the other tests set their own zoom; one test turns it on
 		// Aegisub copies a file as it was when it opens it; the test that checks that turns it on.
 		QSettings().setValue("autosave/backup", false);
+		// Automation's errors and warnings come here instead of a message box that would wait for a click
+		suble_qt::automation::SetMessageHandler([](QString const &message, bool error) {
+			AutomationMessages() << (error ? "E " : "W ") + message;
+		});
+		// Aegisub's include files, which the scripts include, from the source tree
+		QSettings().setValue("path/automation/include", QStringLiteral(SUBLE_SOURCE_ROOT "/automation/include/"));
 	}
 
 	/// After every test, whatever it did or where it stopped. A test that fails part way through never
@@ -6981,5 +6991,274 @@ private Q_SLOTS:
 		MainWindow empty;
 		QVERIFY(empty.SetImageMode(true));
 		QVERIFY(empty.document().LinkImages());
+	}
+
+	static QStringList &AutomationMessages() {
+		static QStringList messages;
+		return messages;
+	}
+
+	static void WriteText(QString const &path, QByteArray const &text) {
+		QFile f(path);
+		QVERIFY(f.open(QIODevice::WriteOnly));
+		f.write(text);
+	}
+
+	/// Load the scripts in `folder` as the autoload scripts, as at start
+	static void Autoload(QString const &folder) {
+		auto &global = suble_qt::automation::GlobalScripts();
+		global.SetPath(folder);
+		global.Reload();
+	}
+
+	/// Watch for the progress window: once a run is over and left it open for its log, keep the log and
+	/// close it, as the person reading it would.
+	static void CloseProgressWhenDone(QString *log) {
+		suble_qt::automation::SetProgressWindowObserver([log](QWidget *window) {
+			auto *dialog = static_cast<suble_qt::ProgressDialog *>(window);
+			auto *timer = new QTimer(dialog);
+			QObject::connect(timer, &QTimer::timeout, dialog, [dialog, log] {
+				if (dialog->CancelButton()->text() != suble_qt::T("Close")) return;
+				*log = dialog->LogText();
+				dialog->CancelButton()->click();
+			});
+			timer->start(10);
+		});
+	}
+
+	/// The entries of a menu after Aegisub's first two (Automation Manager and the separator)
+	static QStringList MacroEntries(QMenu *menu) {
+		QStringList names;
+		const auto actions = menu->actions();
+		for (int i = 2; i < actions.size(); ++i) names << actions[i]->text();
+		return names;
+	}
+
+	static QAction *MacroEntry(QMenu *menu, QString const &text) {
+		for (QAction *action : menu->actions())
+			if (action->text() == text) return action;
+		return nullptr;
+	}
+
+	void automationRunsTheAutoloadScriptsMacros() {
+		using namespace suble_qt;
+		QTemporaryDir dir;
+		QDir(dir.path()).mkpath("autoload");
+		WriteText(dir.filePath("autoload/test.lua"), R"LUA(
+script_name = "Test macros"
+script_description = "For the tests"
+script_author = "Suble"
+script_version = "1"
+aegisub.register_macro("Upper", "Upper-cases the selected lines", function(subs, sel)
+	for _, i in ipairs(sel) do local l = subs[i]; l.text = l.text:upper(); subs[i] = l end
+	aegisub.set_undo_point("Upper")
+end)
+aegisub.register_macro("Tools/Needs two", "Only with two lines", function() end,
+	function(subs, sel) return #sel == 2, "Select two lines" end)
+aegisub.register_macro("Add line", "Appends a line", function(subs, sel)
+	local l = subs[sel[1]]; l.text = "Added"; subs.append(l)
+	return {#subs}
+end)
+aegisub.register_macro("Fail", "Throws", function() error("broken on purpose") end)
+aegisub.register_macro("Say", "Logs", function()
+	aegisub.debug.out("hello %d", 5)
+	aegisub.debug.out(5, "too detailed")
+end)
+aegisub.register_macro("Measure", "Measures", function(subs, sel)
+	local style
+	for i = 1, #subs do if subs[i].class == "style" then style = subs[i] break end end
+	local w, h = aegisub.text_extents(style, "Hello")
+	local l = subs[sel[1]]
+	l.text = string.format("%d %d %s %s", w > 0 and 1 or 0, h, tostring(aegisub.video_size()), tostring(aegisub.file_name()))
+	subs[sel[1]] = l
+end)
+)LUA");
+		AutomationMessages().clear();
+		Autoload(dir.filePath("autoload"));
+		QVERIFY2(AutomationMessages().isEmpty(), qPrintable(AutomationMessages().join('\n')));
+
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAss(dir)));
+		auto &doc = w.document();
+
+		// the macros are in the Automation menu, sorted, a '/' making a submenu (Aegisub's AutomationMenu)
+		QMenu *menu = w.automationMenu();
+		QCOMPARE(MacroEntries(menu), (QStringList{"Add line", "Fail", "Measure", "Say", "Tools", "Upper"}));
+		QMenu *tools = MacroEntry(menu, "Tools")->menu();
+		QVERIFY(tools);
+		QAction *needs_two = MacroEntry(tools, "Needs two");
+		QVERIFY(needs_two);
+
+		// the validation function decides whether it may run, and what its help says
+		doc.SetSelection({0}, 0);
+		w.ValidateAutomationMenu(tools);
+		QVERIFY(!needs_two->isEnabled());
+		QCOMPARE(needs_two->statusTip(), QString("Select two lines"));
+		QVERIFY(!w.RunMacro("automation/lua/test/Tools/Needs two"));
+		doc.SetSelection({0, 1}, 0);
+		w.ValidateAutomationMenu(tools);
+		QVERIFY(needs_two->isEnabled());
+
+		// a macro changes the selected lines in one undo step named as the script named it
+		MacroEntry(menu, "Upper")->trigger();
+		QCOMPARE(LineText(doc, 0), QString("HELLO"));
+		QCOMPARE(LineText(doc, 1), QString("WORLD"));
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("Upper"));
+		doc.Undo();
+		QCOMPARE(LineText(doc, 0), QString("Hello"));
+
+		// what a macro returns is the new selection; with no undo point its name is the undo step's
+		doc.SetSelection({0}, 0);
+		QVERIFY(w.RunMacro("automation/lua/test/Add line"));
+		QCOMPARE(doc.LineCount(), 3);
+		QCOMPARE(LineText(doc, 2), QString("Added"));
+		QCOMPARE(doc.Selection(), std::vector<int>{2});
+		QCOMPARE(doc.ActiveRow(), 2);
+		QCOMPARE(QString::fromStdString(doc.UndoDescription()), QString("Add line"));
+
+		// an error is shown in the progress window, and nothing is changed
+		QString log;
+		CloseProgressWhenDone(&log);
+		const std::string before = doc.ScriptText();
+		QVERIFY(w.RunMacro("automation/lua/test/Fail"));
+		QVERIFY2(log.contains("Lua reported a runtime error") && log.contains("broken on purpose"), qPrintable(log));
+		QCOMPARE(doc.ScriptText(), before);
+
+		// what a macro writes out stays to be read, up to Aegisub's trace level (3)
+		log.clear();
+		QVERIFY(w.RunMacro("automation/lua/test/Say"));
+		QCOMPARE(log, QString("hello 5"));
+
+		// text_extents measures with the style; there is no video, as in Aegisub with none open
+		doc.SetSelection({0}, 0);
+		QVERIFY(w.RunMacro("automation/lua/test/Measure"));
+		const QStringList measured = LineText(doc, 0).split(' ');
+		QCOMPARE(measured.size(), 4);
+		QCOMPARE(measured[0], QString("1"));
+		QVERIFY2(std::abs(measured[1].toInt() - 40) <= 2, qPrintable(LineText(doc, 0)));
+		QCOMPARE(measured[2], QString("nil"));
+		QCOMPARE(measured[3], QString("in.ass"));
+		suble_qt::automation::SetProgressWindowObserver(nullptr);
+
+		// the Automation Manager lists the script as a global one and tells what it provides
+		auto *manager = static_cast<AutomationDialog *>(w.AutomationManager());
+		QCOMPARE(manager->list()->topLevelItemCount(), 1);
+		QTreeWidgetItem *item = manager->list()->topLevelItem(0);
+		QCOMPARE(item->text(0), QString("G"));
+		QCOMPARE(item->text(1), QString("Test macros"));
+		QCOMPARE(item->text(2), QString("test.lua"));
+		item->setSelected(true);
+		QVERIFY(!manager->removeButton()->isEnabled());   // only the file's own scripts can be removed
+		QVERIFY(manager->reloadButton()->isEnabled());
+		QVERIFY2(manager->InfoText().contains("Macro: Upper (automation/lua/test/Upper)"), qPrintable(manager->InfoText()));
+		QVERIFY(manager->InfoText().contains("Correctly loaded"));
+
+		// with nothing in the autoload folders the menu says so
+		Autoload(QString());
+		QCOMPARE(MacroEntries(menu), QStringList{T("No Automation macros loaded")});
+		QCOMPARE(manager->list()->topLevelItemCount(), 0);
+	}
+
+	void automationReportsScriptsThatFailToLoad() {
+		using namespace suble_qt;
+		QTemporaryDir dir;
+		QDir(dir.path()).mkpath("autoload");
+		WriteText(dir.filePath("autoload/broken.lua"), "this is not lua");
+		WriteText(dir.filePath("autoload/notes.txt"), "not a script, and not looked at");
+		AutomationMessages().clear();
+		Autoload(dir.filePath("autoload"));
+		// Aegisub's messages: the script's own error, then the note about the autoload folder
+		QCOMPARE(AutomationMessages().size(), 2);
+		QVERIFY(AutomationMessages()[0].startsWith("E Failed to load Automation script"));
+		QVERIFY(AutomationMessages()[1].startsWith("W A script in the Automation autoload directory failed to load."));
+		auto const &scripts = automation::GlobalScripts().GetScripts();
+		QCOMPARE(scripts.size(), size_t(1));
+		QVERIFY(!scripts.front()->GetLoadedState());
+		Autoload(QString());
+	}
+
+	void automationLoadsTheFilesOwnScriptsWhenTrusted() {
+		using namespace suble_qt;
+		QTemporaryDir dir;
+		WriteText(dir.filePath("local.lua"), R"LUA(
+script_name = "Local"
+aegisub.register_macro("Mark", "", function(subs, sel)
+	local l = subs[sel[1]]; l.text = "marked"; subs[sel[1]] = l
+end)
+)LUA");
+		QString path = WriteAss(dir);
+		{
+			QFile f(path);
+			QVERIFY(f.open(QIODevice::Append));
+			f.write("\n[Aegisub Project Garbage]\nAutomation Scripts: ~local.lua\n");
+		}
+
+		// a file's scripts load only when the person trusts them, as Aegisub asks
+		MainWindow refused;
+		QString asked;
+		refused.LocalScripts().ask_trust = [&](QString const &list) { asked = list; return false; };
+		QVERIFY(refused.OpenFile(path));
+		QVERIFY2(asked.contains("~local.lua"), qPrintable(asked));
+		QVERIFY(refused.LocalScripts().GetScripts().empty());
+
+		MainWindow w;
+		w.LocalScripts().ask_trust = [](QString const &) { return true; };
+		QVERIFY(w.OpenFile(path));
+		QCOMPARE(w.LocalScripts().GetScripts().size(), size_t(1));
+		QCOMPARE(MacroEntries(w.automationMenu()), QStringList{"Mark"});
+		QVERIFY(w.RunMacro("automation/lua/local/Mark"));
+		QCOMPARE(LineText(w.document(), 0), QString("marked"));
+
+		// in the manager it is the file's own (L) and can be removed, which takes it off the file's list
+		auto *manager = static_cast<AutomationDialog *>(w.AutomationManager());
+		QCOMPARE(manager->list()->topLevelItem(0)->text(0), QString("L"));
+		manager->list()->topLevelItem(0)->setSelected(true);
+		QVERIFY(manager->removeButton()->isEnabled());
+		manager->removeButton()->click();
+		QVERIFY(w.LocalScripts().GetScripts().empty());
+		QCOMPARE(QString::fromStdString(w.document().Ass().Properties.automation_scripts), QString());
+
+		// a script added to the file is written as Aegisub writes it, beside the file with "~"
+		w.LocalScripts().Add(automation::CreateFromFile(dir.filePath("local.lua").toStdString(), true));
+		QCOMPARE(QString::fromStdString(w.document().Ass().Properties.automation_scripts), QString("~local.lua"));
+
+		// a new file has none
+		w.document().Undo();   // the mark: nothing to save, so nothing is asked
+		w.NewDocument();
+		QVERIFY(w.LocalScripts().GetScripts().empty());
+		QCOMPARE(MacroEntries(w.automationMenu()), QStringList{T("No Automation macros loaded")});
+	}
+
+	void automationShipsAegisubsScriptsThatSuitPages() {
+		using namespace suble_qt;
+		QTemporaryDir dir;
+		QDir(dir.path()).mkpath("autoload");
+		for (const char *name : {"cleantags-autoload.lua", "macro-1-edgeblur.lua", "macro-2-mkfullwitdh.lua", "strip-tags.lua"})
+			QVERIFY(QFile::copy(QStringLiteral(SUBLE_SOURCE_ROOT "/automation/autoload/") + name, dir.filePath("autoload/") + name));
+		AutomationMessages().clear();
+		Autoload(dir.filePath("autoload"));
+		QVERIFY2(AutomationMessages().isEmpty(), qPrintable(AutomationMessages().join('\n')));
+		for (auto const &script : automation::GlobalScripts().GetScripts())
+			QVERIFY2(script->GetLoadedState(), qPrintable(QString::fromStdString(script->GetDescription())));
+
+		MainWindow w;
+		QVERIFY(w.OpenFile(WriteAssWithTags(dir, "{\\b1}{\\b1}Hi")));
+		auto &doc = w.document();
+		QCOMPARE(MacroEntries(w.automationMenu()),
+		         (QStringList{"Add edgeblur", "Clean Tags", "Make fullwidth", "Strip tags"}));
+		doc.SetSelection({0}, 0);
+		QVERIFY(w.RunMacro("automation/lua/cleantags-autoload/Clean Tags"));
+		QCOMPARE(LineText(doc, 0), QString("{\\b1\\b1}Hi"));   // Aegisub's cleantags joins the blocks
+		QVERIFY(w.RunMacro("automation/lua/macro-1-edgeblur/Add edgeblur"));
+		QCOMPARE(LineText(doc, 0), QString("{\\be1}{\\b1\\b1}Hi"));
+		QVERIFY(w.RunMacro("automation/lua/strip-tags/Strip tags"));
+		QCOMPARE(LineText(doc, 0), QString("Hi"));
+		QString log;
+		CloseProgressWhenDone(&log);
+		QVERIFY(w.RunMacro("automation/lua/macro-2-mkfullwitdh/Make fullwidth"));
+		automation::SetProgressWindowObserver(nullptr);
+		QCOMPARE(LineText(doc, 0), QString::fromUtf8("Ｈｉ"));
+		QVERIFY(log.contains("Processing line"));
+		Autoload(QString());
 	}
 };
