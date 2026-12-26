@@ -732,9 +732,13 @@ void VisualTools::AddClipShapes(Marks &marks, AssDialogue const &line) const {
 	rect.pen_width = 2;
 	marks.shapes.push_back(rect);
 
-	for (QPointF const &corner : {clip.topLeft(), clip.topRight(), clip.bottomLeft(), clip.bottomRight()})
-		marks.handles.push_back(corner);
-	marks.selected.assign(marks.handles.size(), true);
+	// ClipCorner is a DRAG_SMALL_CIRCLE feature; the one being dragged is Aegisub's active feature
+	// (a new rectangle being drawn has none): the corner across from the one that stays put
+	for (QPointF const &corner : {clip.topLeft(), clip.topRight(), clip.bottomLeft(), clip.bottomRight()}) {
+		if (dragging_ && !clip_drag_ && corner.x() != clip_start_.x() && corner.y() != clip_start_.y())
+			marks.active_small_circle = marks.small_circles.size();
+		marks.small_circles.push_back(corner);
+	}
 }
 
 VisualTools::Marks VisualTools::MarksFor(size_t page) const {

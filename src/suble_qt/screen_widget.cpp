@@ -434,6 +434,17 @@ void ScreenWidget::DrawToolMarks(QPainter &p) {
 			p.drawPolygon(triangle);
 		}
 
+		// Aegisub's DRAG_SMALL_CIRCLE feature, the clip's corners: a circle of 3 pixels, filled as
+		// DrawAllFeatures fills a feature, the brighter highlight for the one being dragged
+		for (size_t i = 0; i < marks.small_circles.size(); ++i) {
+			const QPointF at = to_view(marks.small_circles[i]);
+			QColor fill = i == marks.active_small_circle ? kHighlightActive : kHighlight;
+			fill.setAlphaF(0.3f);
+			p.setPen(QPen(kLineSecondary, 1));
+			p.setBrush(fill);
+			p.drawEllipse(at, 3, 3);
+		}
+
 		for (size_t i = 0; i < marks.handles.size(); ++i) {
 			const QPointF at(page.x() + marks.handles[i].x() * scale_,
 			                 page.y() + marks.handles[i].y() * scale_);
